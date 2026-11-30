@@ -34,6 +34,8 @@ def edit_title(*, actor, pk, revision, reason, data):
             raise ValidationError('Tipo pagar/receber e abertura pertencem ao documento de origem.')
     if title.operations.exists() and (data['direction']!=title.direction or data['opening']!=title.opening):
         raise ValidationError('Título com histórico bancário não permite trocar pagar/receber ou abertura.')
+    if data['category']=='OPERATING' and title.category!='OPERATING':
+        raise ValidationError('Registre despesas operacionais no módulo Despesas.')
     cutoff=Company.objects.get(pk=1).cutover_date
     if data['opening']:
         if data['date']>=cutoff:raise ValidationError('Pendência de abertura exige origem anterior ao corte.')
@@ -51,15 +53,40 @@ def edit_title(*, actor, pk, revision, reason, data):
         account_for(data['account'].pk,max(cutoff,data['due_date']),active=data['account'].pk!=title.account_id)
     before=snapshot(title)
     for key,value in data.items():setattr(title,key,value)
-    title.revision+=1;title.full_clean()
+    return save_revision(title, actor, reason, before, FIELDS)
+
+
+def save_revision(title, actor, reason, before, fields):
+    title.revision+=1
+    title.full_clean()
     after=snapshot(title)
     entry=FinancialTitleRevision.objects.create(title=title,number=title.revision,actor=actor,reason=reason.strip(),before=before,after=after)
     if connection.vendor=='postgresql':
         with connection.cursor() as cursor:cursor.execute("SELECT set_config('mvet.title_edit',%s,true)",[str(entry.pk)])
     try:
-        with transaction.atomic():title.save(update_fields=FIELDS)
+        with transaction.atomic():title.save(update_fields=fields)
     finally:
         if connection.vendor=='postgresql':
             with connection.cursor() as cursor:cursor.execute("SELECT set_config('mvet.title_edit','',true)")
     audit(actor,title,'edit_financial_title',before,{**after,'reason':reason.strip()})
     return title
+
+
+@transaction.atomic
+def reclassify_title(*, actor, pk, revision, category, reason):
+    master(actor)
+    domain_lock()
+    title = Title.objects.select_for_update().get(pk=pk)
+    if title.revision != revision:
+        raise ValidationError('O título mudou. Reabra a reclassificação.')
+    if not reason.strip() or len(reason) > 500:
+        raise ValidationError('Informe o motivo da reclassificação (até 500 caracteres).')
+    if category not in dict(Title.CATEGORIES) or category == 'OPERATING':
+        raise ValidationError('Selecione uma classificação gerencial válida.')
+    if title.opening != (category == 'OPENING'):
+        raise ValidationError('Preserve a condição de abertura do título.')
+    if title.category == category:
+        raise ValidationError('A classificação selecionada já é a atual.')
+    before = snapshot(title)
+    title.category = category
+    return save_revision(title, actor, reason, before, ['category', 'revision'])

@@ -46,6 +46,7 @@ class ExpenseSummaryTests(Fixture,TestCase):
         today = self.today.replace(day=15)
         from apps.core.models import Company
         Company.objects.filter(pk=1).update(cutover_date=today.replace(day=1))
+        finance.save_account(actor=self.admin, pk=self.account.pk, data={'opening_date':today.replace(day=1)})
         overdue = self.expense(description='Pendente vencida', document_date=today.replace(day=1),
             competence=today, due_date=today-timedelta(days=1))
         due_today = self.expense(description='Pendente hoje', document_date=today.replace(day=1),

@@ -24,6 +24,9 @@ class ExportTests(Fixture, TestCase):
             paid = book.read('xl/worksheets/sheet3.xml').decode()
         self.assertIn('22.50', summary)
         self.assertIn('12.50', summary)
+        self.assertIn('Valor da venda', detail)
+        self.assertIn('Base da comissão', detail)
+        self.assertIn('950.00', detail)
         self.assertIn('900.00', detail)
         self.assertIn('5.0000', detail)
         self.assertIn('PIX', paid)
@@ -68,8 +71,8 @@ class ExportTests(Fixture, TestCase):
         dataset = render.call_args.args[0]
         self.assertEqual(dataset.rows[0][-1], D('-10'))
         detail = dataset.sections[0]
-        self.assertEqual(detail.rows[0][7], D('5'))
-        self.assertTrue(any(row[12] < 0 for row in detail.rows))
+        self.assertEqual(detail.rows[0][detail.headers.index('Percentual aplicado (%)')], D('5'))
+        self.assertTrue(any(row[detail.headers.index('Liberada / ajuste')] < 0 for row in detail.rows))
 
 
 class CompactPDFTests(SimpleTestCase):
@@ -87,7 +90,7 @@ class CompactPDFTests(SimpleTestCase):
             plan = N(payee_id=person.pk, customer='Cliente sintético com nome completo',
                      sale=N(reference=f'NF-SINTETICA-{i:03}', date=date(2026,10,1)))
             events.append(N(installment=N(plan=plan,number=1),date=date(2026,10,2),
-                            command=N(reason='Recebimento Pix'),received=D('50'),released=D('1'),paid=D(0),pending=D('1'),
+                            sale_value=D('60'),command=N(reason='Recebimento Pix'),received=D('50'),released=D('1'),paid=D(0),pending=D('1'),
                             terms=dict(base='50',rate='2',total='1',installment_forecast='1')))
         return row, events
 

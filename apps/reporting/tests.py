@@ -74,7 +74,7 @@ class ReportingTests(ReportingFixture,TestCase):
     def test_purchase_principal_transfer_and_opening_are_excluded(self):
         p=self.purchase();self.pay(p.installments.first().financial_title)
         self.pay(self.title())
-        self.title(category='FINANCIAL',opening=True,date=self.company.cutover_date-timedelta(days=1))
+        self.title(category='OPENING',opening=True,date=self.company.cutover_date-timedelta(days=1))
         account=finance.save_account(actor=self.actor,data=dict(name='Destino',kind='BANK',opening_date=self.today,opening_balance=D('0')))
         finance.transfer(actor=self.actor,key=uuid4(),source_id=self.account.pk,destination_id=account.pk,date=self.today,amount=D('25'),notes='',planned=False)
         self.assertEqual(s.dre(self.period)['result'],0)

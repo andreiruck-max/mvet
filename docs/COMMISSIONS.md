@@ -47,3 +47,5 @@ Controle e conferência de comissões oferecem períodos prontos para as datas d
 ### Valor manual na definição de comissão (22/10/2026)
 
 A tela Definir comissão da venda aceita valor total manual em R$, opcional. Preenchido, prevalece sobre o percentual; vazio mantém a prioridade percentual manual, padrão do comissionado e padrão global. Zero é valor explícito. O total manual é auditado, rateado nas parcelas e substitui a comissão da venda sem duplicar custo. Funciona também sem percentual configurado.
+
+A composição da apuração mensal, o PDF e a aba **Liberações e ajustes** do Excel mostram **Valor da venda** e **Base da comissão** em colunas distintas. Produtos de R$ 1.000, desconto de R$ 100 e frete recebido de R$ 50 resultam em venda de R$ 950 e base de produtos de R$ 900. Para parceiro remunerado pelo lucro, a segunda coluna mantém o lucro aplicado ao evento. O total da venda é uma referência repetida nas parcelas, não um valor a somar por liberação. Novos eventos guardam esse total e os termos aplicados. Para eventos anteriores, a referência é o valor atual da venda e a base continua sendo a histórica do evento.

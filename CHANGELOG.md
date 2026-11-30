@@ -1,3 +1,5 @@
+30/11/2026 — MVet 2.0: classificação explícita de títulos e movimentos manuais, consulta de caixa por classificação, reclassificação administrativa auditada e valor da venda separado da base na apuração mensal de comissões e exportações. ADR 0063.
+
 18/11/2026 — Comissões: valor da venda (produtos − desconto + frete recebido) exibido separadamente da base no controle, conferência e detalhe. Cálculos e valores das comissões preservados.
 
 17/11/2026 — Movimentações no modal bancário, troca de conta e consulta Bling na abertura, indicador de igualdade de saldos com estado de atualização e relatório de retiradas de sócios fora da DRE.

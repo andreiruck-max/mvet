@@ -115,6 +115,18 @@ def build(kind, user, query):
             result.rows.append([p.sku,p.name,qty]+([cost,location_values(p).get(location.pk if location else None, Decimal(0)) if p.kind != 'KIT' else None] if costs else [])+[p.unit]+([sale_price(p, cost, markup) if cost is not None else None] if show_prices else []))
         # Local balances are a separate sheet; never infer Full from a global total.
         result.locations = Dataset('Estoque por local',['SKU','PRODUTO','LOCAL','QTD'],[[p.sku,p.name,str(b.location),b.quantity] for p in rows for b in p.balances.all() if location and b.location_id == location.pk])
+    elif kind == 'cash' and d.get('category'):
+        from apps.finance.selectors import classified_cash_report
+        flow = classified_cash_report(d)
+        columns = [('Pago','paid'), ('Recebido','received'), ('A pagar','payable'), ('A receber','receivable')]
+        result = Dataset('Fluxo por classificação', ['Data','Classificação',*[label for label,_ in columns]],
+            [[r['date'],r['label'],*[r[key] for _,key in columns]] for r in flow['rows']],
+            'Baixas pela data efetiva, líquidas de estornos. Pendentes pelo principal em aberto. '
+            + ('Vencidos projetados para hoje.' if d['mode']=='projected' else 'Pendentes por vencimento.'),
+            totals={label:flow['totals'][key] for label,key in columns})
+        if d['category']=='all_classified':
+            result.sections = [Dataset('Resumo por classificação', ['Classificação',*[label for label,_ in columns]],
+                [[label,*[amounts[key] for _,key in columns]] for label,amounts in flow['by_category']])]
     elif kind == 'cash':
         from apps.finance.selectors import daily_cash
         rows,unallocated = daily_cash(d['start'],d['end'],d['account'].pk if d.get('account') else None,active_only=True)
@@ -124,7 +136,7 @@ def build(kind, user, query):
         result = Dataset('Fluxo de Caixa',['Data','Conta','Saldo inicial realizado','Entradas realizadas','Saídas realizadas','Saldo realizado','Saldo projetado'],[[r['date'],str(r['account']),r['initial'],r['credits'],r['debits'],r['final'],r['projected']] for r in rows],f'Quadro por conta: {label}. Pendências sem conta fora do quadro por banco: pagar R$ {unallocated["pay"]:.2f}; receber R$ {unallocated["receive"]:.2f}.',cash=rows,cash_mode=mode)
     elif kind == 'titles':
         from apps.finance.selectors import titles
-        result = Dataset('Contas a pagar e receber',['Tipo','Descrição','Favorecido','Vencimento','Valor','Baixado','Pendente','Situação','Conta prevista'],[[t.get_direction_display(),t.description,t.counterparty,t.due_date,t.amount,t.settled,t.remaining,t.display_status,str(t.account or '')] for t in bound(titles(d))])
+        result = Dataset('Contas a pagar e receber',['Tipo','Descrição','Favorecido','Vencimento','Valor','Baixado','Pendente','Situação','Conta prevista','Classificação'],[[t.get_direction_display(),t.description,t.counterparty,t.due_date,t.amount,t.settled,t.remaining,t.display_status,str(t.account or ''),t.get_category_display()] for t in bound(titles(d))])
     elif kind == 'expenses':
         from apps.expenses.selectors import expenses
         def historical_category(e):

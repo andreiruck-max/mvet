@@ -6,6 +6,7 @@ urlpatterns=[
     path('',views.cash,name='finance'),
     path('titulos/',views.title_list,name='financial_titles'),
     path('titulos/novo/',views.title_new,name='financial_title_new'),
+    path('titulos/<int:pk>/reclassificar/',views.title_reclassify,name='financial_title_reclassify'),
     path('titulos/<int:pk>/editar/',views.title_edit,name='financial_title_edit'),
     path('titulos/<int:pk>/',views.title_detail,name='financial_title'),
     path('titulos/<int:pk>/pagar-no-vencimento/',views.due_payment,name='financial_due_payment'),

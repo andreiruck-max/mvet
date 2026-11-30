@@ -117,3 +117,15 @@ Retiradas de sócios: classificação financeira específica, fora da DRE, relat
 **Cancelar somente este título / parcela** permite cancelar parcela de compra em aberto e sem baixa ativa, com motivo e permissão financeira. As demais parcelas permanecem intactas. Valor contratual e compra/estoque não são recalculados; cancelamento não é desconto da aquisição nem devolução física. Para parcela com baixa, estorne primeiro. Cancelamento integral posterior preserva parcelas que já estavam canceladas.
 
 ST/DIFAL recolhidos fora da NF podem ser registrados pela compra como obrigações fiscais próprias, sem ligação com parcelas do fornecedor. Informe credor fiscal, vencimento e conta prevista. Não cria saída bancária; liquide no financeiro. Classificação patrimonial evita duplicar os custos já incorporados. Não relance como despesa operacional.
+
+## Classificação do título e análise de caixa
+
+Em **Novo título**, **Novo crédito** e **Novo débito**, escolha a classificação no grupo correspondente. A ajuda abaixo do campo explica o efeito econômico. Despesas operacionais são lançadas em **Despesas**. Se já houver título de compra, despesa, comissão ou imposto para a obrigação, abra esse título e use a baixa integral ou parcial.
+
+Fretes de venda e de compra, impostos, comissões e taxas já apropriados afetam apenas o caixa pelo principal. O mesmo vale para amortização de principal, aquisição de imobilizado e aporte de sócio. Juros adicionais e descontos continuam com a política de liquidação do ADR 0013. A abertura exige origem anterior ao corte e marcação de pendência no título. Créditos e débitos diretos representam movimentos na conta e não criam saldos de abertura.
+
+No fluxo, escolha uma classificação ou **Resumo de todas as classificações**. Pago e recebido usam a data, a conta efetiva e o valor líquido do movimento bancário. Estornos reduzem a coluna da direção original na data do estorno. A pagar e a receber mostram o principal ainda pendente. Na visão realizada, o período seleciona o vencimento dessas pendências. Na projeção, as vencidas são trazidas para hoje. A conta autorizada para pagamento no vencimento tem prioridade sobre a conta prevista. Baixas futuras aparecem na data registrada e apenas o saldo restante continua previsto. Transferências entre contas não pertencem a uma classificação de título.
+
+O histórico da conta aceita o mesmo filtro e conserva os cartões de saldo integral da conta. Em **Contas a pagar e receber** e nas parcelas de compra, o período seleciona vencimentos. No extrato por classificação do fluxo, o período seleciona movimentos bancários e pendências pelas regras acima. Os filtros acompanham as exportações Excel e PDF.
+
+O administrador pode **Reclassificar título** na ficha, inclusive após a baixa. O histórico registra usuário, motivo, data e classificação anterior e nova. A reclassificação altera a leitura gerencial do título nos relatórios. Se a origem for uma despesa, a competência continua determinada pela categoria da despesa. A migração não reclassifica títulos antigos.

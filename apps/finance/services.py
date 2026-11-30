@@ -81,12 +81,15 @@ def create_title(*, actor, key, data, source="manual"):
     data={**data,'amount':number(data['amount'],CENT)}
     key, fingerprint, existing = repeat(Title,key,[actor.pk,{k:str(v.pk if hasattr(v,'pk') else v) for k,v in data.items()}])
     if existing: return existing
+    if data.get('category') not in dict(Title.CATEGORIES) or data['category']=='OPERATING':
+        raise ValidationError('Selecione a classificação. Registre despesas operacionais no módulo Despesas.')
+    if (data['category']=='OPENING') != bool(data.get('opening')):
+        raise ValidationError('Para uma abertura, selecione Pendência de abertura e marque a opção anterior ao corte.')
     title = Title(key=key,fingerprint=fingerprint,actor=actor,source=source,**data)
     number(title.amount,CENT)
     cutoff = Company.objects.get(pk=1).cutover_date
     if title.opening:
         if title.date >= cutoff: raise ValidationError('Pendência de abertura exige origem anterior ao corte.')
-        title.category='OPENING'
     else: validate_date(title.date, future=True)
     if title.due_date < title.date: raise ValidationError('Vencimento anterior à origem.')
     if title.account_id: account_for(title.account_id,max(cutoff,title.due_date))
@@ -100,7 +103,7 @@ def account_entry(*, actor, account_id, key, direction, date, description, amoun
     """Manual cash entry via the existing obligation and settlement ledger."""
     require(actor,'core.view_finance'); require(actor,'core.operate_finance')
     require(actor,'core.create_financial_titles')
-    if direction not in ('PAY','RECEIVE') or category not in dict(Title.CATEGORIES) or category=='OPENING':
+    if direction not in ('PAY','RECEIVE') or category not in dict(Title.CATEGORIES) or category in ('OPERATING','OPENING'):
         raise ValidationError('Tipo ou classificação inválidos.')
     require(actor,'core.pay_titles' if direction=='PAY' else 'core.receive_titles')
     domain_lock(); validate_date(date, future=True)
