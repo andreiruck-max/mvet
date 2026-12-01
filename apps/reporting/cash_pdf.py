@@ -7,8 +7,8 @@ from .pdf_layout import Report, p, fmt, table, NUMBER, HEADER, HEADING, SECTION,
 def render(dataset, company):
     report = Report('Saldos e fluxo de caixa', company)
     days = sorted({row['date'] for row in dataset.cash})
-    accounts = {row['account']: str(row['account'] or 'Sem conta definida') for row in dataset.cash}
-    lookup = {(row['account'], row['date']): row for row in dataset.cash}
+    accounts = {getattr(row['account'], 'pk', None): str(row['account'] or 'Sem conta definida') for row in dataset.cash}
+    lookup = {(getattr(row['account'], 'pk', None), row['date']): row for row in dataset.cash}
     projected = dataset.cash_mode == 'projected'
     keys = ['projected_credits', 'projected_debits', 'projected'] if projected else ['credits', 'debits', 'final']
     story = []

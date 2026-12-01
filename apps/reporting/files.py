@@ -61,8 +61,8 @@ def sheet_xml(dataset, company, *, horizontal=False):
         SubElement(cols,'col',min=str(i),max=str(i),width=str(width),customWidth='1')
     data=SubElement(root,'sheetData');merges=[]
     if horizontal:
-        days=sorted({r['date'] for r in dataset.cash});accounts={r['account']:str(r['account'] or 'Sem conta definida') for r in dataset.cash}
-        lookup={(r['account'],r['date']):r for r in dataset.cash}
+        days=sorted({r['date'] for r in dataset.cash});accounts={getattr(r['account'], 'pk', None):str(r['account'] or 'Sem conta definida') for r in dataset.cash}
+        lookup={(getattr(r['account'], 'pk', None),r['date']):r for r in dataset.cash}
         row=SubElement(data,'row',r='1',ht='28',customHeight='1');cell(row,1,'Conta',1)
         for j,day in enumerate(days):
             col=2+j*3;cell(row,col,day,1);merges.append(f'{column(col)}1:{column(col+2)}1')
