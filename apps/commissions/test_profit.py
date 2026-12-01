@@ -153,7 +153,7 @@ class PartnerStatementTests(Fixture, TestCase):
         from apps.reporting.test_pdf_layout import render_with_text
         sale_sheet = datasets(rows, events, [], start, end)
         part_sheet, *_, closing_sheet = sale_sheet.sections
-        self.assertEqual(closing_sheet.rows[0][1:], [950, 625, 325, D('43.88'), D('22.91')])
+        self.assertEqual(closing_sheet.rows[0][1:], [950, 625, 325, D('43.88'), D('32.91'), D('22.91')])
         self.assertEqual((len(sale_sheet.rows), len(part_sheet.rows)), (1,2))
         self.assertEqual(sale_sheet.rows[0][sale_sheet.headers.index('Comissão a receber')], D('22.91'))
         content, drawn = render_with_text(render_pdf,rows,events,[],start,end,'MVet')
@@ -201,7 +201,7 @@ class PartnerStatementTests(Fixture, TestCase):
         cancel(actor=self.actor,sale_id=self.sale.pk,reason='Cancelamento teste')
         sale, = self.statement(self.actor)[0][0]['partner_sales']
         self.assertEqual((sale['forecast'],sale['pending'],sale['cancelled']), (0,0,True))
-        self.assertEqual([value for _, value in self.statement(self.actor)[0][0]['closing']], [0, 0, 0, 0])
+        self.assertEqual([value for _, value in self.statement(self.actor)[0][0]['closing']], [0, 0, 0, 0, 0])
 
     def test_closing_distinguishes_sales_receipts_and_outstanding_across_months(self):
         from unittest.mock import patch
@@ -212,14 +212,45 @@ class PartnerStatementTests(Fixture, TestCase):
             return [amount for _, amount in row['closing']]
 
         # An earlier open sale still belongs to the portfolio even without any event.
-        self.assertEqual(totals(next_month), [0, 0, 950, 0])
+        self.assertEqual(totals(next_month), [0, 0, 950, 0, 0])
         first = self.receipt(self.plan_obj, '300')
         with patch('django.utils.timezone.localdate', return_value=next_month):
             self.receipt(self.plan_obj, '325', index=1, date=next_month)
             s.reverse_receipt(actor=self.actor, entry_id=first.pk, date=next_month,
                               key=uuid4(), reason='Estorno no mês seguinte')
-        self.assertEqual(totals(self.today), [950, 300, 650, D('43.88')])
-        self.assertEqual(totals(next_month), [0, 25, 625, 0])
+        self.assertEqual(totals(self.today), [950, 300, 650, D('43.88'), D('21.94')])
+        self.assertEqual(totals(next_month), [0, 25, 625, 0, D('-10.97')])
+
+    def test_old_sale_historical_terms_and_receipts_in_two_later_months(self):
+        from unittest.mock import patch
+        from .selectors import monthly
+        from .exports import datasets
+        self.payee.kind = 'REP'
+        self.payee.save(update_fields=['kind'])
+        sale = self.confirmed(invoice_number='HIST', products_amount=D(1000),
+                              discount=D(100), shipping_received=D(50))
+        plan = self.plan(sale_id=sale.pk)
+        self.payee.kind = 'PARTNER_PROFIT'
+        self.payee.save(update_fields=['kind'])
+        first_day = (self.today.replace(day=28) + timedelta(days=4)).replace(day=1)
+        following = (first_day.replace(day=28) + timedelta(days=4)).replace(day=1)
+        with patch('django.utils.timezone.localdate', return_value=following):
+            self.receipt(plan, date=first_day)
+            self.receipt(plan, index=1, date=following)
+        rows, events, start, end = monthly(self.actor, first_day, self.payee)
+        row, = rows
+        historical, = [record for record in row['partner_sales'] if record['plan_id'] == plan.pk]
+        self.assertEqual((historical['basis'], historical['base']), ('PRODUCTS', 900))
+        self.assertEqual((historical['month_received'], historical['month_released']), (475, D('22.50')))
+        self.assertEqual((row['released'], row['total']), (D('22.50'), D('22.50')))
+        sheet = datasets(rows, events, [], start, end, 'parts_received')
+        self.assertEqual(len(sheet.rows), 1)
+        self.assertEqual(sheet.rows[0][sheet.headers.index('Venda')], sale.reference)
+        closing, = sheet.sections
+        self.assertEqual(closing.rows[0][closing.headers.index('Total vendido no período')], 0)
+        self.assertEqual(closing.rows[0][closing.headers.index('Comissão liberada no período')], D('22.50'))
+        later = monthly(self.actor, following, self.payee)[0][0]
+        self.assertEqual((later['released'], later['total']), (D('22.50'), 45))
 
     def test_open_balance_uses_installments_even_after_discount_revision(self):
         from apps.sales.corrections import correct_sale, FIELDS

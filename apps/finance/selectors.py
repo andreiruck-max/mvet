@@ -25,6 +25,12 @@ def titles(data):
     return rows.order_by(data.get('sort') or 'due_date','pk')
 
 
+def pending_cash_titles(end):
+    return Title.objects.filter(status='OPEN', settled__lt=F('amount'), due_date__lte=end).annotate(
+        forecast_account_id=Case(When(due_payment__enabled=True, then=F('due_payment__account_id')),
+                                 default=F('account_id')))
+
+
 def daily_cash(start,end,account_id=None, *, active_only=False):
     """Bounded report. Actual ledger is immutable; balances are derived, never cached."""
     today=timezone.localdate()
@@ -49,14 +55,22 @@ def daily_cash(start,end,account_id=None, *, active_only=False):
             forecast[(row['account_id'],date)]+=row['total']
             forecast_credits[(row['account_id'],date)]+=row['credit'] or ZERO
             forecast_debits[(row['account_id'],date)]-=row['debit'] or ZERO
-    pending=Title.objects.filter(status='OPEN',settled__lt=F('amount'),due_date__lte=end).annotate(forecast_account_id=Case(When(due_payment__enabled=True,then=F('due_payment__account_id')),default=F('account_id')))
-    for row in pending.filter(forecast_account_id__in=ids).values('forecast_account_id','due_date').annotate(total=Sum(F('amount')-F('settled'),filter=Q(direction='RECEIVE')),pay=Sum(F('amount')-F('settled'),filter=Q(direction='PAY'))):
-        date=max(row['due_date'],today,opening_dates[row['forecast_account_id']])
-        if date<=end:
-            forecast[(row['forecast_account_id'],date)]+=(row['total'] or ZERO)-(row['pay'] or ZERO)
-            forecast_credits[(row['forecast_account_id'],date)]+=row['total'] or ZERO
-            forecast_debits[(row['forecast_account_id'],date)]+=row['pay'] or ZERO
-    unallocated=pending.filter(forecast_account_id__isnull=True).aggregate(pay=Sum(F('amount')-F('settled'),filter=Q(direction='PAY')),receive=Sum(F('amount')-F('settled'),filter=Q(direction='RECEIVE')))
+    pending = pending_cash_titles(end)
+    unallocated = {'pay': ZERO, 'receive': ZERO}
+    forecast_titles = pending.filter(Q(forecast_account_id__in=ids) | Q(forecast_account_id__isnull=True))
+    for row in forecast_titles.order_by().values('forecast_account_id', 'due_date').annotate(
+            receive=Sum(F('amount')-F('settled'), filter=Q(direction='RECEIVE')),
+            pay=Sum(F('amount')-F('settled'), filter=Q(direction='PAY'))):
+        bank = row['forecast_account_id']
+        received, paid = row['receive'] or ZERO, row['pay'] or ZERO
+        if bank is None:
+            unallocated['receive'] += received
+            unallocated['pay'] += paid
+        date = max(row['due_date'], today, opening_dates.get(bank, today))
+        if date <= end:
+            forecast[(bank,date)] += received - paid
+            forecast_credits[(bank,date)] += received
+            forecast_debits[(bank,date)] += paid
     result=[]
     for account in accounts:
         balance=account.opening_balance+prior.get(account.pk,ZERO) if account.opening_date<=start else ZERO
@@ -71,7 +85,17 @@ def daily_cash(start,end,account_id=None, *, active_only=False):
             projected+=credit-debit+forecast[(account.pk,date)]
             result.append(dict(account=account,date=date,initial=begin,credits=credit,debits=debit,final=balance,projected=projected,projected_credits=credit+forecast_credits[(account.pk,date)],projected_debits=debit+forecast_debits[(account.pk,date)],forecast=forecast[(account.pk,date)]))
             date+=timedelta(days=1)
-    return result, {k:v or ZERO for k,v in unallocated.items()}
+    if account_id is None and end >= today and any(unallocated.values()):
+        balance = sum((value for (bank, day), value in forecast.items() if bank is None and day < start), ZERO)
+        day = max(start, today)
+        while day <= end:
+            key = (None, day)
+            balance += forecast[key]
+            result.append(dict(account=None, date=day, initial=ZERO, credits=ZERO, debits=ZERO, final=ZERO,
+                               projected=balance, projected_credits=forecast_credits[key],
+                               projected_debits=forecast_debits[key], forecast=forecast[key]))
+            day += timedelta(days=1)
+    return result, unallocated
 
 
 def cash_summary(start, end, account_id=None, *, active_only=False):
@@ -85,8 +109,6 @@ def summarize_cash(rows, unallocated, end, account_id=None):
     final_rows = [row for row in rows if row['date'] == end]
     actual = sum((row['final'] for row in final_rows), ZERO)
     projected = sum((row['projected'] for row in final_rows), ZERO)
-    if not account_id and end >= timezone.localdate():
-        projected += unallocated['receive'] - unallocated['pay']
     return {'actual': actual, 'projected': projected, 'unallocated': unallocated, 'end': end}
 
 
@@ -96,7 +118,9 @@ def cash_matrix(rows, dates, mode='projected'):
     totals = {day: {'credits': ZERO, 'debits': ZERO, 'balance': ZERO} for day in dates}
     for row in rows:
         account = row['account']
-        group = accounts.setdefault(account.pk, {'account': account, 'by_date': {}})
+        if account is None and mode == 'actual':
+            continue
+        group = accounts.setdefault(account, {'account': account, 'by_date': {}})
         cell = {'date': row['date'],
                 'credits': row['credits'] if mode == 'actual' else row['projected_credits'],
                 'debits': row['debits'] if mode == 'actual' else row['projected_debits'],

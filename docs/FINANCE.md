@@ -41,7 +41,7 @@ Testes: crédito/débito, transferência conservativa, saldo diário, retroativo
 ## Operação implementada
 1. Financeiro → Contas financeiras: cadastre instituição/tipo, saldo e data inicial. Saldo é o do início daquele dia; não relance operações já incluídas nele. Saldo negativo é aceito. Conta utilizada só pode ser inativada e sua abertura fica protegida. Conta nunca utilizada pode ser excluída com confirmação/auditoria.
 2. Compras confirmadas geram um título a pagar por parcela, antes do recebimento físico. Vendas confirmadas geram recebível bruto (produtos − desconto + frete recebido). Não crie outro título para a mesma operação.
-3. Abra título pela parcela ou por Contas a pagar e receber. Ajuste vencimento e conta prevista. Datas de liberação de marketplaces não são adivinhadas. Sem conta definida, a pendência aparece em alerta fora dos quadros por banco.
+3. Abra título pela parcela ou por Contas a pagar e receber. Ajuste vencimento e conta prevista. Datas de liberação de marketplaces não são adivinhadas. Sem conta definida, a pendência aparece na projeção geral por vencimento.
 4. Marcar como pago / Registrar recebimento solicita conta efetiva, data, principal baixado, juros, desconto, valor efetivo e observação. Pagamento parcial mantém o restante pendente. Reenvio não duplica débito/crédito.
 5. Liquidação não é editada nem apagada: estorne com data/motivo e registre corretamente. Estorno reabre principal e preserva original/contraparte nas respectivas datas.
 
@@ -52,7 +52,7 @@ Novo título registra crédito/débito previsto; liquidar registra o realizado. 
 Principal/origem do título são imutáveis: para corrigir valor, estorne liquidações, cancele e recrie. Vencimento, conta e observação podem mudar com auditoria/revisão otimista. Uma venda tem um título agregado com pagamentos parciais e previsão do saldo restante; cronograma com parcelas de venda em vencimentos distintos é evolução posterior.
 
 ## Previsões e consultas
-Fluxo limitado a 62 dias por consulta. Realizado inclui original e estorno com efeito nas próprias datas; datas futuras mantêm o realizado atual. Projetado soma realizado, principal restante dos títulos e transferências previstas, sem duplicação. Títulos/previsões vencidos são carregados para hoje; o passado não recebe pendências atuais fictícias. Títulos sem conta são informados em alerta separado até a data final, inclusive quando filtrando um banco. Contas inativas preservam histórico e previsões, mas não recebem novas liquidações.
+Fluxo limitado a 62 dias por consulta. Realizado inclui original e estorno com efeito nas próprias datas; datas futuras mantêm o realizado atual. Projetado soma realizado, principal restante dos títulos e transferências previstas, sem duplicação. Títulos/previsões vencidos são carregados para hoje; o passado não recebe pendências atuais fictícias. Na visão geral, títulos sem conta compõem uma linha própria na projeção diária. Contas inativas preservam histórico e previsões, mas não recebem novas liquidações.
 Transferência prevista pode ser realizada na data efetiva ou cancelada. Alterar valor/contas exige cancelar e refazer. Transferência realizada exige estorno integral. Não confundir transferência financeira com transferência física Mercadovet ↔ Full.
 
 ## Integração e proteção
@@ -98,9 +98,9 @@ Extrato externo persistido por conta e comparação líquida por dia/período, c
 
 Em Títulos e na ficha da despesa, **Baixar total ou parcial** permite informar o principal da baixa; valor efetivo acompanha principal + juros − desconto, podendo ser corrigido. Histórico e saldo restante são preservados.
 
-**Pagar no vencimento** programa uma baixa automática exclusivamente no MVet. Selecione a conta e confirme. Não emite pagamento ao banco. O serviço `bling-worker` também executa essas baixas, mesmo sem conexão Bling. Com o Docker desligado não há execução; ao iniciar, processa vencimentos pendentes com a data original. Baixa somente o saldo restante, respeita cancelamentos, permissões e conta ativa. Revisar permite desativar; falha fica visível no título.
+**Pagar no vencimento** registra imediatamente a baixa do saldo restante na conta escolhida, com data igual ao vencimento. O operador agenda o pagamento no aplicativo do banco. Para desfazer uma baixa, estorne a operação. Programações criadas antes desta versão conservam a autorização anterior até o vencimento. Em **Revisar baixa automática**, o operador também pode confirmar a baixa desde já ou desativar a programação. Ver ADR 0064.
 
-**Somente realizado** inclui baixas registradas com data futura nas respectivas colunas. **Realizado + previsto** acrescenta apenas valores ainda não baixados e transferências previstas, sem duplicação. Saldo de hoje continua restrito a movimentos datados até hoje.
+**Somente realizado** inclui baixas registradas com data futura nas respectivas colunas. **Realizado + previsto** acrescenta apenas valores ainda não baixados e transferências previstas, sem duplicação. O saldo de hoje considera movimentos datados até hoje. Cada parcela em aberto entra no vencimento pelo principal restante. Na consulta de todas as contas, a linha Sem conta definida inclui as previsões sem banco nos totais diários da empresa.
 
 Compras a pagar usa **Todas não canceladas** por padrão. Compromissos incluem baixas de hoje e futuras: saem da soma no dia seguinte à data de pagamento. O saldo ainda disponível para pagar permanece separado. Grupos por mês/fornecedor abrem expandidos. Exportação respeita a mesma regra.
 

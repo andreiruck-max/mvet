@@ -129,11 +129,13 @@ def build(kind, user, query):
                 [[label,*[amounts[key] for _,key in columns]] for label,amounts in flow['by_category']])]
     elif kind == 'cash':
         from apps.finance.selectors import daily_cash
-        rows,unallocated = daily_cash(d['start'],d['end'],d['account'].pk if d.get('account') else None,active_only=True)
+        rows,_ = daily_cash(d['start'],d['end'],d['account'].pk if d.get('account') else None,active_only=True)
+        if d.get('mode') != 'projected':
+            rows = [row for row in rows if row['account'] is not None]
         if len(rows)>10000: raise ValidationError('Reduza o período ou selecione uma conta (máximo 10.000 posições).')
         mode=d.get('mode') or 'actual'
         label='Realizado + previsto' if mode=='projected' else 'Somente realizado'
-        result = Dataset('Fluxo de Caixa',['Data','Conta','Saldo inicial realizado','Entradas realizadas','Saídas realizadas','Saldo realizado','Saldo projetado'],[[r['date'],str(r['account']),r['initial'],r['credits'],r['debits'],r['final'],r['projected']] for r in rows],f'Quadro por conta: {label}. Pendências sem conta fora do quadro por banco: pagar R$ {unallocated["pay"]:.2f}; receber R$ {unallocated["receive"]:.2f}.',cash=rows,cash_mode=mode)
+        result = Dataset('Fluxo de Caixa',['Data','Conta','Saldo inicial realizado','Entradas realizadas','Saídas realizadas','Saldo realizado','Saldo projetado'],[[r['date'],str(r['account'] or 'Sem conta definida'),r['initial'],r['credits'],r['debits'],r['final'],r['projected']] for r in rows],f'Quadro por conta: {label}. Os títulos em aberto entram na projeção por vencimento.',cash=rows,cash_mode=mode)
     elif kind == 'titles':
         from apps.finance.selectors import titles
         result = Dataset('Contas a pagar e receber',['Tipo','Descrição','Favorecido','Vencimento','Valor','Baixado','Pendente','Situação','Conta prevista','Classificação'],[[t.get_direction_display(),t.description,t.counterparty,t.due_date,t.amount,t.settled,t.remaining,t.display_status,str(t.account or ''),t.get_category_display()] for t in bound(titles(d))])

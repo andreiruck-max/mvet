@@ -63,6 +63,7 @@ O fechamento apresenta os seguintes valores por parceiro:
 - **Total vendido no período** e **comissão total das vendas do período** somam cada venda ativa do mês uma vez, pelo valor comercial e pela comissão prevista vigente.
 - **Recebido no período** soma os recebimentos de clientes registrados em Comissões, líquidos de estornos pela data do evento, inclusive de vendas anteriores.
 - **A receber dos clientes** soma o saldo das parcelas das vendas ativas até a data de fechamento, incluindo vendas anteriores em aberto. O cálculo usa o cronograma vigente, que pode divergir do valor comercial após uma revisão.
+- **Comissão liberada no período** soma as liberações líquidas pela data do evento, inclusive recebimentos parciais de vendas anteriores. Planos históricos de um parceiro preservam a base de produtos e os percentuais contratados na venda. A coluna **Liberada no mês** mostra a parte de cada parcela que compõe esse total.
 - **Comissão liberada a receber** é o saldo das liberações até o fechamento, já descontados os pagamentos ao parceiro e consideradas as compensações anteriores.
 
 Valores comerciais, custos, situação da venda e cronograma usam as condições na emissão. Recebimentos, liberações e pagamentos seguem a data efetiva. O saldo de clientes se refere aos planos de comissão do parceiro.

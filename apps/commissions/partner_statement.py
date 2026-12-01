@@ -11,12 +11,14 @@ from .services import rounded
 ZERO = Decimal('0.00')
 NOTES = ('Vendido e comissão total usam as vendas ativas do mês. Recebido soma os recebimentos '
          'líquidos registrados no mês, inclusive de vendas anteriores. A receber dos clientes é o '
-         'saldo das parcelas em aberto no fechamento, pelo cronograma vigente na emissão.')
+         'saldo das parcelas em aberto no fechamento. A comissão liberada no período soma as liberações '
+         'e os estornos pela data efetiva, inclusive de vendas de meses anteriores.')
 TOTAL_COLUMNS = (
     ('sold', 'Total vendido no período'),
     ('received', 'Recebido no período'),
     ('outstanding', 'A receber dos clientes'),
     ('commission', 'Comissão total das vendas do período'),
+    ('earned', 'Comissão liberada no período'),
 )
 
 
@@ -29,10 +31,11 @@ def statements(people, events, start, end, *, show_costs):
         installment = event.installment
         if installment.plan.payee.kind != 'PARTNER_PROFIT':
             continue
-        balance = balances.setdefault(installment.pk, dict(received=ZERO, month_received=ZERO, released=ZERO, paid=ZERO))
+        balance = balances.setdefault(installment.pk, dict(received=ZERO, month_received=ZERO, month_released=ZERO, released=ZERO, paid=ZERO))
         balance['received'] += event.received
         if event.date >= start:
             balance['month_received'] += event.received
+            balance['month_released'] += event.released
         balance['released'] += event.released
         balance['paid'] += event.paid
         if event.date >= start or event.pending or any(
@@ -42,7 +45,7 @@ def statements(people, events, start, end, *, show_costs):
     open_parts = Installment.objects.filter(plan_id=OuterRef('pk')).annotate(
         received_to_cutoff=Sum('entries__received', filter=Q(entries__date__lte=end), default=ZERO)
     ).filter(received_to_cutoff__lt=F('amount'))
-    plans = CommissionPlan.objects.filter(payee__in=partners, basis='PROFIT', sale__date__lte=end).filter(
+    plans = CommissionPlan.objects.filter(payee__in=partners, sale__date__lte=end).filter(
         Q(sale__date__gte=start) | Q(pk__in=movement_plans) | (Q(cancelled=False) & Exists(open_parts))).select_related(
         'sale','payee').prefetch_related('sale__items','installments').order_by('sale__date', 'sale_id')
     result = {}
@@ -51,7 +54,7 @@ def statements(people, events, start, end, *, show_costs):
         parts = []
         full_count = partial_count = 0
         for item in plan.installments.all():
-            balance = balances.get(item.pk, dict(received=ZERO, month_received=ZERO, released=ZERO, paid=ZERO))
+            balance = balances.get(item.pk, dict(received=ZERO, month_received=ZERO, month_released=ZERO, released=ZERO, paid=ZERO))
             received = balance['received']
             full_count += int(received >= item.amount)
             partial_count += int(0 < received < item.amount)
@@ -64,10 +67,11 @@ def statements(people, events, start, end, *, show_costs):
         row = dict(in_period=sale.date >= start, plan_id=plan.pk, reference=sale.reference, date=sale.date, customer=plan.customer or sale.customer_name,
             products='\n'.join(f'{number_format(item.quantity.normalize())} × {item.name_snapshot}'
                                for item in sale.items.all()), value=plan.sale_value,
-            base=plan.base, rate=plan.rate, manual=plan.override_total is not None,
+            basis=plan.basis, base=plan.base, rate=plan.rate, manual=plan.override_total is not None,
             cancelled=plan.cancelled, forecast=ZERO if plan.cancelled else plan.total,
             count=len(parts), full=full_count, partial=partial_count, parts=parts,
             month_received=sum((part['month_received'] for part in parts), ZERO),
+            month_released=sum((part['month_released'] for part in parts), ZERO),
             outstanding=ZERO if plan.cancelled else sum((part['amount'] - part['received'] for part in parts), ZERO),
             released=sum((part['released'] for part in parts), ZERO),
             paid=sum((part['paid'] for part in parts), ZERO),
@@ -104,6 +108,7 @@ def receipt_progress(sale):
 def closing(sales):
     active_month = [sale for sale in sales if sale['in_period'] and not sale['cancelled']]
     totals = {
+        'earned': sum((sale['month_released'] for sale in sales), ZERO),
         'sold': sum((sale['value'] for sale in active_month), ZERO),
         'received': sum((sale['month_received'] for sale in sales), ZERO),
         'outstanding': sum((sale['outstanding'] for sale in sales), ZERO),
@@ -145,7 +150,7 @@ def datasets(partners, start, end, report_type=''):
     if show_costs:
         sale_headers += ['Custos', 'Impostos', 'Lucro antes da comissão']
     sale_headers += ['Base da comissão', 'Comissão total', 'Parcelas recebidas', 'Recebido no período',
-                     'A receber dos clientes', 'Comissão a receber', 'Situação da venda']
+                     'A receber dos clientes', 'Comissão a receber', 'Comissão liberada no período', 'Tipo de base', 'Situação da venda']
     for person in partners:
         name = str(person['payee'])
         totals.append([name, *(value for _, value in person['closing']), person['total']])
@@ -154,18 +159,19 @@ def datasets(partners, start, end, report_type=''):
                 for sale, part in entries:
                     parts.append([name, sale['date'], sale['reference'], sale['customer'] or 'Cliente não informado', part['number'],
                                   part['due'], part['amount'], part['received'], part['remaining'], part['state'],
-                                  part['forecast'], part['released'], part['paid'], part['pending'], label])
+                                  part['forecast'], part['released'], part['paid'], part['pending'], part['month_released'], label])
                 continue
             for sale in entries:
                 values = [name, sale['date'], sale['reference'], sale['customer'], sale['products'], sale['value']]
                 if show_costs:
                     values.extend(sale.get(k) for k in ('costs', 'tax', 'profit'))
                 rows.append([*values, sale['base'], sale['forecast'], sale['receipt_progress'],
-                             sale['month_received'], sale['outstanding'], sale['pending'], label])
+                             sale['month_received'], sale['outstanding'], sale['pending'], sale['month_released'],
+                             'Produtos − descontos' if sale['basis'] == 'PRODUCTS' else 'Lucro da venda', label])
     return [Dataset('Vendas do parceiro', sale_headers, rows, notes),
             Dataset('Parcelas do parceiro',
                     ['Parceiro', 'Data da venda', 'Venda', 'Cliente', 'Parcela', 'Vencimento', 'Valor da parcela',
-                     'Recebido do cliente', 'Saldo do cliente', 'Situação', 'Comissão da parcela', 'Liberada', 'Paga', 'Comissão a receber', 'Grupo da parcela'],
+                     'Recebido do cliente', 'Saldo do cliente', 'Situação', 'Comissão da parcela', 'Liberada', 'Paga', 'Comissão a receber', 'Comissão liberada no período', 'Grupo da parcela'],
                     parts, notes),
             Dataset('Fechamento do parceiro', ['Parceiro', *(label for _, label in TOTAL_COLUMNS),
                     'Comissão liberada a receber'], totals, notes)]
@@ -186,14 +192,14 @@ def pdf_sections(person, width, report_type=''):
             continue
         if kind == 'parts':
             headers = ['Venda / cliente', 'Parcela / vencimento', 'Valor da parcela', 'Recebido do cliente',
-                       'Saldo do cliente', 'Comissão da parcela', 'Liberada', 'Paga', 'Comissão a receber']
+                       'Saldo do cliente', 'Comissão da parcela', 'Liberada no mês', 'Paga', 'Comissão a receber']
             grid = [[p(label, HEADER if i < 2 else HEADER_NUMBER) for i, label in enumerate(headers)]]
             for sale, part in entries:
                 identity = f"{sale['reference']} · {sale['date']:%d/%m/%Y}"
                 grid.append([[p(identity), p(sale['customer'] or 'Cliente não informado', SMALL)],
                              p(f"{part['number']}/{sale['count']} · {fmt(part['due'])}"),
                              *(p(part[key], NUMBER) for key in
-                               ('amount', 'received', 'remaining', 'forecast', 'released', 'paid', 'pending'))])
+                               ('amount', 'received', 'remaining', 'forecast', 'month_released', 'paid', 'pending'))])
             result += [p(f'Parcelas {group_label.lower()}', SECTION),
                        table(grid, [width*w for w in (.225, .13, .09, .10, .095, .105, .08, .075, .10)])]
             continue
@@ -205,7 +211,9 @@ def pdf_sections(person, width, report_type=''):
             if show_costs:
                 values += [p(sale['costs'], NUMBER), p(sale['tax'], NUMBER)]
             base = [p(sale['base'], NUMBER)]
-            if show_costs and sale['profit'] != sale['base']:
+            if sale['basis'] == 'PRODUCTS':
+                base.append(p('Produtos − descontos', SMALL))
+            elif show_costs and sale['profit'] != sale['base']:
                 base.append(p(f"Lucro {fmt(sale['profit'])}", SMALL))
             values += [base, p(sale['receipt_progress'], NUMBER), p(sale['forecast'], BOLD_NUMBER)]
             data.append(values)
@@ -231,7 +239,7 @@ SALE_COLUMNS = (
 )
 PART_COLUMNS = (
     ('number', 'Parcela'), ('due', 'Vencimento'), ('amount', 'Valor'), ('received', 'Recebido do cliente'),
-    ('forecast', 'Comissão da parcela'), ('released', 'Liberada'), ('paid', 'Paga'), ('pending', 'Comissão a receber'),
+    ('forecast', 'Comissão da parcela'), ('month_released', 'Liberada no mês'), ('paid', 'Paga'), ('pending', 'Comissão a receber'),
 )
 
 
