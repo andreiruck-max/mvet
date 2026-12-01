@@ -52,9 +52,9 @@ A composição da apuração mensal, o PDF e a aba **Liberações e ajustes** do
 
 ### Demonstrativo do parceiro comercial remunerado pelo lucro
 
-Em **Comissões → Apuração mensal**, selecione o parceiro e o mês. Cada linha identifica a venda e o cliente. Abra a linha para ver os produtos e as parcelas. O PDF reúne as vendas em uma tabela e as parcelas em outra, identificadas pela venda. No Excel do parceiro, a última aba traz o fechamento.
+Em **Comissões → Apuração mensal**, selecione o parceiro e o mês. Cada linha identifica a venda e o cliente. Abra a linha para ver os produtos e as parcelas. A tela e o PDF trazem primeiro as vendas integralmente recebidas e depois as vendas a receber. Dentro de cada bloco, a data da venda ordena as linhas da mais recente para a mais antiga. Vendas parcialmente recebidas ficam no bloco a receber com indicação de parcial, mesmo quando nenhuma parcela está integralmente recebida. Cancelamentos aparecem em bloco separado quando presentes. Cada bloco do PDF traz as respectivas parcelas. O Excel segue a mesma ordem e permite filtrar pela situação da venda. No Excel do parceiro, a última aba traz o fechamento.
 
-**Custos** soma CMV efetivo, frete pago, taxas, outros custos e custos adicionais. **Impostos** reúne imposto da venda e DIFAL. A base da comissão é o lucro antes da própria comissão, com piso zero. Em caso de prejuízo, o demonstrativo identifica o lucro negativo e a base aplicada. O valor comercial inclui frete recebido. Ajustes de receita continuam no cálculo do lucro. A composição econômica exige acesso a custos e margens.
+**Custos** soma CMV efetivo, frete pago, taxas, outros custos e custos adicionais. **Impostos** reúne imposto da venda e DIFAL. A base da comissão é o lucro antes da própria comissão, com piso zero. Lucro e base são comparados em centavos antes da exibição. Em caso de prejuízo, o demonstrativo identifica o lucro negativo e a base aplicada. O valor comercial inclui frete recebido. Ajustes de receita continuam no cálculo do lucro. A composição econômica exige acesso a custos e margens.
 
 O fechamento apresenta os seguintes valores por parceiro:
 

@@ -3,13 +3,14 @@
     <h2>{{ person.payee }}</h2>
     <p class="muted">Parceiro comercial · comissão sobre o lucro</p>
   </header>
-  {% if person.partner_sales %}
+  {% for label, sales in person.receipt_groups %}
+    <h3>Vendas {{ label|lower }} <small>({{ sales|length }})</small></h3>
     <div class="partner-ledger{% if person.show_partner_costs %} with-costs{% endif %}">
       <div class="partner-line partner-head" aria-hidden="true">
         <span>Venda / cliente</span><span>Valor da venda</span>{% if person.show_partner_costs %}<span>Custos</span><span>Impostos</span>{% endif %}
         <span>{% if person.show_partner_costs %}Lucro / base{% else %}Base da comissão{% endif %}</span><span>Recebidas</span><span>Comissão total</span>
       </div>
-      {% for sale in person.partner_sales %}
+      {% for sale in sales %}
       <details class="partner-sale">
         <summary class="partner-line">
           <span class="partner-identity"><strong>{{ sale.customer|default:'Cliente não informado' }}</strong>
@@ -20,7 +21,7 @@
             <span><small>Impostos</small>{{ sale.tax|floatformat:'2g' }}</span>
           {% endif %}
           <span><small>Base da comissão</small>{{ sale.base|floatformat:'2g' }}{% if person.show_partner_costs and sale.profit != sale.base %}<em>Lucro {{ sale.profit|floatformat:'2g' }}</em>{% endif %}</span>
-          <span><small>Parcelas recebidas</small>{{ sale.full }} de {{ sale.count }}{% if sale.partial %}<em>{{ sale.partial }} {% if sale.partial == 1 %}parcial{% else %}parciais{% endif %}</em>{% endif %}</span>
+          <span><small>Parcelas recebidas</small>{{ sale.receipt_progress }}</span>
           <span><small>Comissão total</small><strong>{{ sale.forecast|floatformat:'2g' }}</strong></span>
         </summary>
         <div class="partner-detail">
@@ -40,7 +41,7 @@
       </details>
       {% endfor %}
     </div>
-  {% else %}<p>Nenhuma venda ou saldo em aberto neste período.</p>{% endif %}
+  {% empty %}<p>Nenhuma venda ou saldo em aberto neste período.</p>{% endfor %}
   <footer class="partner-closing">
     <h3>Fechamento do período</h3>
     <dl>{% for label, value in person.closing %}<div><dt>{{ label }}</dt><dd>R$ {{ value|floatformat:'2g' }}</dd></div>{% endfor %}</dl>
