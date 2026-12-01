@@ -27,11 +27,15 @@ def statements(people, events, start, end, *, show_costs):
     partners = people.filter(kind='PARTNER_PROFIT')
     movement_plans = set()
     balances = {}
+    reversed_receipts = {event.reversal_of_id for event in events if event.reversal_of_id}
+    last_receipt = {}
     for event in events:
         installment = event.installment
         if installment.plan.payee.kind != 'PARTNER_PROFIT':
             continue
         balance = balances.setdefault(installment.pk, dict(received=ZERO, month_received=ZERO, month_released=ZERO, released=ZERO, paid=ZERO))
+        if event.received > 0 and event.pk not in reversed_receipts:
+            last_receipt[installment.pk] = event.date
         balance['received'] += event.received
         if event.date >= start:
             balance['month_received'] += event.received
@@ -60,6 +64,7 @@ def statements(people, events, start, end, *, show_costs):
             partial_count += int(0 < received < item.amount)
             state = 'Recebida' if received >= item.amount else 'Parcial' if received else 'Em aberto'
             parts.append(dict(number=item.number, due=item.due_date, amount=item.amount,
+                received_on=last_receipt.get(item.pk),
                 state=state, remaining=ZERO if plan.cancelled else item.amount - received,
                 forecast=ZERO if plan.cancelled else item.forecast,
                 pending=balance['released']-balance['paid'], **balance))
@@ -76,6 +81,11 @@ def statements(people, events, start, end, *, show_costs):
             released=sum((part['released'] for part in parts), ZERO),
             paid=sum((part['paid'] for part in parts), ZERO),
             pending=sum((part['pending'] for part in parts), ZERO))
+        # Counts and closing balances use the entire contract. Detail lists only open
+        # installments and those actually received in this reporting month.
+        if not plan.cancelled:
+            row['parts'] = [part for part in parts if part['remaining'] > 0 or
+                            (part['received_on'] is not None and part['received_on'] >= start)]
         row['receipt_progress'] = receipt_progress(row)
         if show_costs:
             row.update(costs=sale.effective_cmv + sale.shipping_paid + sale.fees + sale.other_costs + sale.extra_costs_total,
@@ -91,6 +101,8 @@ def receipt_groups(sales):
         if sale['cancelled']:
             label = 'Canceladas'
         elif sale['full'] and sale['full'] == sale['count']:
+            if not sale['parts']:
+                continue
             label = 'Recebidas'
         else:
             label = 'A receber'
@@ -158,7 +170,7 @@ def datasets(partners, start, end, report_type=''):
             if kind == 'parts':
                 for sale, part in entries:
                     parts.append([name, sale['date'], sale['reference'], sale['customer'] or 'Cliente não informado', part['number'],
-                                  part['due'], part['amount'], part['received'], part['remaining'], part['state'],
+                                  part['due'], part['received_on'], part['amount'], part['received'], part['remaining'], part['state'],
                                   part['forecast'], part['released'], part['paid'], part['pending'], part['month_released'], label])
                 continue
             for sale in entries:
@@ -170,7 +182,7 @@ def datasets(partners, start, end, report_type=''):
                              'Produtos − descontos' if sale['basis'] == 'PRODUCTS' else 'Lucro da venda', label])
     return [Dataset('Vendas do parceiro', sale_headers, rows, notes),
             Dataset('Parcelas do parceiro',
-                    ['Parceiro', 'Data da venda', 'Venda', 'Cliente', 'Parcela', 'Vencimento', 'Valor da parcela',
+                    ['Parceiro', 'Data da venda', 'Venda', 'Cliente', 'Parcela', 'Vencimento', 'Último recebimento', 'Valor da parcela',
                      'Recebido do cliente', 'Saldo do cliente', 'Situação', 'Comissão da parcela', 'Liberada', 'Paga', 'Comissão a receber', 'Comissão liberada no período', 'Grupo da parcela'],
                     parts, notes),
             Dataset('Fechamento do parceiro', ['Parceiro', *(label for _, label in TOTAL_COLUMNS),
@@ -196,8 +208,11 @@ def pdf_sections(person, width, report_type=''):
             grid = [[p(label, HEADER if i < 2 else HEADER_NUMBER) for i, label in enumerate(headers)]]
             for sale, part in entries:
                 identity = f"{sale['reference']} · {sale['date']:%d/%m/%Y}"
+                dates = [p(f"{part['number']}/{sale['count']} · {fmt(part['due'])}")]
+                if part['received_on']:
+                    dates.append(p(f"Receb. {fmt(part['received_on'])}", SMALL))
                 grid.append([[p(identity), p(sale['customer'] or 'Cliente não informado', SMALL)],
-                             p(f"{part['number']}/{sale['count']} · {fmt(part['due'])}"),
+                             dates,
                              *(p(part[key], NUMBER) for key in
                                ('amount', 'received', 'remaining', 'forecast', 'month_released', 'paid', 'pending'))])
             result += [p(f'Parcelas {group_label.lower()}', SECTION),

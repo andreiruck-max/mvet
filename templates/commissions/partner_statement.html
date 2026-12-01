@@ -35,7 +35,7 @@
               <th aria-sort="{{ head.direction }}"><a title="Ordenar por {{ head.label }}" href="{% querystring part_order=head.next_order plan=sale.plan_id|stringformat:'s' %}#plan-{{ sale.plan_id|unlocalize }}">{{ head.label }}{% include 'commissions/sort_indicator.html' %}</a></th>
             {% endfor %}</tr></thead>
             <tbody>{% for part in sale.parts %}<tr>
-              <td data-label="Parcela">{{ part.number }} · {{ part.state }}</td><td data-label="Vencimento">{{ part.due|date:'d/m/Y' }}</td>
+              <td data-label="Parcela">{{ part.number }} · {{ part.state }}</td><td data-label="Vencimento">{{ part.due|date:'d/m/Y' }}{% if part.received_on %}<br><small>Receb. {{ part.received_on|date:'d/m/Y' }}</small>{% endif %}</td>
               <td data-label="Valor">{{ part.amount|floatformat:'2g' }}</td><td data-label="Recebido do cliente">{{ part.received|floatformat:'2g' }}</td>
               <td data-label="Comissão da parcela">{{ part.forecast|floatformat:'2g' }}</td><td data-label="Liberada no mês">{{ part.month_released|floatformat:'2g' }}</td>
               <td data-label="Paga">{{ part.paid|floatformat:'2g' }}</td><td data-label="Comissão a receber">{{ part.pending|floatformat:'2g' }}</td>

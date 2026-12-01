@@ -297,3 +297,5 @@ Uma única PR em rascunho até comando explícito de integrar: baixa parcial ace
 ## Fluxo diário e apuração por recebimento (01/12/2026)
 
 Baixa confirmada no vencimento, previsão diária sem conta e fechamento da comissão por data efetiva de liberação. Detalhes em FINANCE.md, COMMISSIONS.md e ADR 0064.
+
+Apuração do parceiro por mês de recebimento efetivo entregue na tela, no PDF e no Excel. O fechamento conserva saldos anteriores e ajustes do período.

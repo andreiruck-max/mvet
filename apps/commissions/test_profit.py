@@ -252,6 +252,46 @@ class PartnerStatementTests(Fixture, TestCase):
         later = monthly(self.actor, following, self.payee)[0][0]
         self.assertEqual((later['released'], later['total']), (D('22.50'), 45))
 
+    def test_previous_receipts_stay_out_even_if_due_or_commission_paid_this_month(self):
+        from unittest.mock import patch
+        from .selectors import monthly
+        from .exports import datasets, render_pdf
+        from apps.reporting.test_pdf_layout import render_with_text
+
+        month = (self.today.replace(day=28) + timedelta(days=4)).replace(day=1)
+        prior_sale = self.confirmed(invoice_number='ANTIGA', products_amount=D(950),
+                                    discount=D(0), shipping_received=D(0))
+        prior = self.plan(sale_id=prior_sale.pk, installments=[(month, D(950))], override_total=D(25))
+        self.receipt(prior, '950')
+        self.payment('15')
+        self.receipt(self.plan_obj, '300')
+        with patch('django.utils.timezone.localdate', return_value=month):
+            self.payment('10', date=month)
+            current = self.receipt(self.plan_obj, '650', index=1, date=month)
+        rows, events, start, end = monthly(self.actor, month, self.payee)
+        row, = rows
+        received_sales = dict(row['receipt_groups'])['Recebidas']
+        self.assertEqual([sale['reference'] for sale in received_sales], [self.sale.reference])
+        self.assertEqual(received_sales[0]['receipt_progress'], '2 de 2')
+        for section in ('', 'parts_received'):
+            report = datasets(rows, events, [], start, end, section)
+            parts = report if section else report.sections[0]
+            self.assertEqual(len(parts.rows), 1)
+            part, = parts.rows
+            self.assertEqual(part[parts.headers.index('Parcela')], 2)
+            self.assertEqual(part[parts.headers.index('Último recebimento')], month)
+            closing = report.sections[-1]
+            self.assertEqual(closing.rows[0][closing.headers.index('Comissão liberada no período')], current.released)
+            self.assertEqual(closing.rows[0][-1], self.plan_obj.total)
+        _, drawn = render_with_text(render_pdf, rows, events, [], start, end, 'MVet')
+        self.assertFalse(any(prior_sale.reference in text for _, text in drawn))
+        self.assertTrue(any(month.strftime('%d/%m/%Y') in text for _, text in drawn))
+        self.client.force_login(self.actor)
+        from django.urls import reverse
+        page = self.client.get(reverse('commission_monthly'), {'month': month.strftime('%Y-%m')})
+        self.assertNotContains(page, prior_sale.reference)
+        self.assertContains(page, 'Receb. ' + month.strftime('%d/%m/%Y'))
+
     def test_open_balance_uses_installments_even_after_discount_revision(self):
         from apps.sales.corrections import correct_sale, FIELDS
         self.receipt(self.plan_obj, '300')
