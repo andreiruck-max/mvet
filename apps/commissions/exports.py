@@ -33,6 +33,10 @@ def datasets(rows, events, payments, start, end):
     paid = Dataset('Pagamentos no mês',['Comissionado','Data','Mês de apuração','Valor','Forma','Tipo','Observação'],
         [[str(p.payee),p.date,p.period,p.amount,p.method,'Estorno' if p.reversal_of_id else 'Pagamento',p.command.reason] for p in payments], notes)
     summary.sections = [detail, paid]
+    partners = [r for r in rows if 'partner_sales' in r]
+    if partners:
+        from .partner_statement import datasets as partner_datasets
+        summary.sections.extend(partner_datasets(partners))
     return summary
 
 
@@ -46,10 +50,15 @@ def render_pdf(rows, events, payments, start, end, company):
             story.append(PageBreak())
         person = row['payee']
         story += [p('Demonstrativo de comissões', HEADING), p(f'{person} · Apuração: {start:%d/%m/%Y} a {end:%d/%m/%Y}', BOLD), Spacer(1, 6)]
-        summary = datasets([row], [], [], start, end)
+        summary = datasets([{k:v for k,v in row.items() if k!='partner_sales'}], [], [], start, end)
         data = [[p(h, HEADER) for h in summary.headers[1:]],
                 [p(v, NUMBER) for v in summary.rows[0][1:]]]
-        story += [table(data, [report.width/6]*6), p('Liberações, ajustes e pendências anteriores', SECTION)]
+        if 'partner_sales' in row:
+            from .partner_statement import pdf_sections
+            story += [table(data, [report.width/6]*6), *pdf_sections(row, report.width)]
+            story.append(p('Histórico das liberações e ajustes', SECTION))
+        else:
+            story += [table(data, [report.width/6]*6), p('Liberações, ajustes e pendências anteriores', SECTION)]
         detail = [[p(h, HEADER) for h in ['Venda / cliente','Parcela / liberação / origem','Valor da venda','Base da comissão / %\nTotal / previsto da parcela','Recebido / estorno','Liberada / ajuste','Paga até o corte','Pendente']]]
         for e in events:
             if e.installment.plan.payee_id != person.pk:
@@ -97,7 +106,8 @@ def export_monthly(request, month, payee=None):
         payments = list(Payment.objects.filter(payee_id__in=[r['payee'].pk for r in rows],date__range=(start,end))
                     .select_related('payee','command').order_by('payee__name','date','pk'))
     limit = 2000 if file_format == 'pdf' else 10000
-    if len(events)+len(payments)+len(rows) > limit:
+    partner_lines = sum(1 + len(sale['parts']) for row in rows for sale in row.get('partner_sales', []))
+    if len(events)+len(payments)+len(rows)+partner_lines > limit:
         raise ValidationError(f'Limite de {limit} registros. Filtre um comissionado; nenhum registro foi omitido.')
     company = Company.objects.get(pk=1)
     content = (xlsx(datasets(rows, events, payments, start, end), company.name) if file_format == 'xlsx'

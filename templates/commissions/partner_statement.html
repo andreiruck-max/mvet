@@ -1,0 +1,16 @@
+<section>
+<h2>{{ person.payee }} · Parceiro comercial (% do lucro)</h2>
+<p>Venda, custos e previsão refletem as condições atuais. Recebimentos e pagamentos vão até {{ end|date:'d/m/Y' }}. A receber é a comissão já liberada, descontados os pagamentos ao parceiro.</p>
+{% for sale in person.partner_sales %}
+<section class="panel">
+<h3>{{ sale.date|date:'d/m/Y' }} · {{ sale.reference }} · {{ sale.customer|default:'Cliente não informado' }}</h3>
+<p>{{ sale.products|linebreaksbr }}</p>
+<div class="table-wrap"><table class="commission-table"><thead><tr>
+<th>Valor da venda</th>{% if person.show_partner_costs %}<th>CMV</th><th>Impostos incl. DIFAL</th><th>Frete pago, taxas e outros custos</th><th>Ajuste de receita</th><th>Lucro antes da comissão</th>{% endif %}<th>Base da comissão</th><th>Percentual</th><th>Comissão prevista</th>
+</tr></thead><tbody><tr><td>{{ sale.value|floatformat:'2g' }}</td>{% if person.show_partner_costs %}<td>{{ sale.cmv|floatformat:'2g' }}</td><td>{{ sale.tax|floatformat:'2g' }}</td><td>{{ sale.other|floatformat:'2g' }}</td><td>{{ sale.adjustment|floatformat:'2g' }}</td><td>{{ sale.profit|floatformat:'2g' }}</td>{% endif %}
+<td>{{ sale.base|floatformat:'2g' }}</td><td>{{ sale.rate|floatformat:4 }}%</td><td>{{ sale.forecast|floatformat:'2g' }}{% if sale.cancelled %} · Cancelada{% elif sale.manual %} · Valor manual{% endif %}</td></tr></tbody></table></div>
+<p>Parcelas recebidas integralmente <strong>{{ sale.full }} de {{ sale.count }}</strong> · Parciais {{ sale.partial }} · Comissão liberada R$ {{ sale.released|floatformat:'2g' }} · Já paga R$ {{ sale.paid|floatformat:'2g' }} · <strong>A receber R$ {{ sale.pending|floatformat:'2g' }}</strong></p>
+<div class="table-wrap"><table class="commission-table"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor da parcela</th><th>Recebido do cliente</th><th>Situação</th><th>Comissão da parcela</th><th>Liberada</th><th>Já paga</th><th>A receber</th></tr></thead>
+<tbody>{% for part in sale.parts %}<tr><td>{{ part.number }}</td><td>{{ part.due|date:'d/m/Y' }}</td><td>{{ part.amount|floatformat:'2g' }}</td><td>{{ part.received|floatformat:'2g' }}</td><td>{{ part.state }}</td><td>{{ part.forecast|floatformat:'2g' }}</td><td>{{ part.released|floatformat:'2g' }}</td><td>{{ part.paid|floatformat:'2g' }}</td><td>{{ part.pending|floatformat:'2g' }}</td></tr>{% endfor %}</tbody></table></div>
+</section>{% empty %}<p>Nenhuma venda ou comissão pendente neste período.</p>{% endfor %}
+</section>

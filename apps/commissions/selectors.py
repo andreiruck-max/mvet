@@ -78,5 +78,13 @@ def monthly(actor,month,payee=None):
             r['released']+=event.released;r['month_allocated']+=event.paid;r['pending']+=event.pending
         else:r['previous']+=event.pending
         if event.date>=start or event.pending:detail.append(event)
+    partners = [r for r in report.values() if r['payee'].kind == 'PARTNER_PROFIT']
+    if partners:
+        from .partner_statement import statements
+        show_costs = actor.has_perm('core.view_costs') and actor.has_perm('core.view_margins')
+        sales = statements(people, events, start, end, show_costs=show_costs)
+        for partner in partners:
+            partner['partner_sales'] = sales.get(partner['payee'].pk, [])
+            partner['show_partner_costs'] = show_costs
     for r in report.values():r['total']=r['previous']+r['pending']
     return list(report.values()),detail,start,end
