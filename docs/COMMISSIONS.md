@@ -52,8 +52,15 @@ A composição da apuração mensal, o PDF e a aba **Liberações e ajustes** do
 
 ### Demonstrativo do parceiro comercial remunerado pelo lucro
 
-Em **Comissões → Apuração mensal**, selecione o parceiro e o mês. A apuração geral também exibe o demonstrativo de cada parceiro autorizado. A tela e o PDF apresentam uma composição por venda seguida das respectivas parcelas. O Excel traz abas separadas **Vendas do parceiro** e **Parcelas do parceiro**.
+Em **Comissões → Apuração mensal**, selecione o parceiro e o mês. Cada linha identifica a venda e o cliente. Abra a linha para ver os produtos e as parcelas. O PDF reúne as vendas em uma tabela e as parcelas em outra, identificadas pela venda. No Excel do parceiro, a última aba traz o fechamento.
 
-O valor comercial inclui frete recebido. O lucro antes da própria comissão é o valor da venda mais o ajuste gerencial de receita, menos o CMV efetivo, o imposto da venda, o DIFAL, o frete pago, as taxas e os demais custos variáveis. Prejuízo aparece com sinal negativo. A base percentual tem piso zero e o valor manual continua prioritário. A composição de custos fica disponível a quem já pode ver custos e margens. O parceiro vinculado a um usuário vê somente sua carteira autorizada.
+**Custos** soma CMV efetivo, frete pago, taxas, outros custos e custos adicionais. **Impostos** reúne imposto da venda e DIFAL. A base da comissão é o lucro antes da própria comissão, com piso zero. Em caso de prejuízo, o demonstrativo identifica o lucro negativo e a base aplicada. O valor comercial inclui frete recebido. Ajustes de receita continuam no cálculo do lucro. A composição econômica exige acesso a custos e margens.
 
-Cada parcela indica a comissão prevista, o valor recebido do cliente, a comissão liberada, o valor já pago ao parceiro e o saldo a receber. Recebimento parcial libera a fração correspondente. Estornos e compensações mantêm o sinal. Vendas do mês aparecem mesmo antes do primeiro recebimento. Vendas anteriores aparecem quando há movimentação no mês ou comissão pendente. Os valores econômicos e o cronograma exibem as condições vigentes na emissão. O histórico de liberação e as alocações dos pagamentos respeitam a data de fechamento selecionada.
+O fechamento apresenta os seguintes valores por parceiro:
+
+- **Total vendido no período** e **comissão total das vendas do período** somam cada venda ativa do mês uma vez, pelo valor comercial e pela comissão prevista vigente.
+- **Recebido no período** soma os recebimentos de clientes registrados em Comissões, líquidos de estornos pela data do evento, inclusive de vendas anteriores.
+- **A receber dos clientes** soma o saldo das parcelas das vendas ativas até a data de fechamento, incluindo vendas anteriores em aberto. O cálculo usa o cronograma vigente, que pode divergir do valor comercial após uma revisão.
+- **Comissão liberada a receber** é o saldo das liberações até o fechamento, já descontados os pagamentos ao parceiro e consideradas as compensações anteriores.
+
+Valores comerciais, custos, situação da venda e cronograma usam as condições na emissão. Recebimentos, liberações e pagamentos seguem a data efetiva. O saldo de clientes se refere aos planos de comissão do parceiro.

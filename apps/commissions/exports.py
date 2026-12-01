@@ -36,7 +36,12 @@ def datasets(rows, events, payments, start, end):
     partners = [r for r in rows if 'partner_sales' in r]
     if partners:
         from .partner_statement import datasets as partner_datasets
-        summary.sections.extend(partner_datasets(partners))
+        partner_sheets = partner_datasets(partners, start, end)
+        if len(partners) == len(rows):
+            sales, installments, closing = partner_sheets
+            sales.sections = [installments, detail, paid, closing]
+            return sales
+        summary.sections.extend(partner_sheets)
     return summary
 
 
@@ -50,15 +55,14 @@ def render_pdf(rows, events, payments, start, end, company):
             story.append(PageBreak())
         person = row['payee']
         story += [p('Demonstrativo de comissões', HEADING), p(f'{person} · Apuração: {start:%d/%m/%Y} a {end:%d/%m/%Y}', BOLD), Spacer(1, 6)]
-        summary = datasets([{k:v for k,v in row.items() if k!='partner_sales'}], [], [], start, end)
-        data = [[p(h, HEADER) for h in summary.headers[1:]],
-                [p(v, NUMBER) for v in summary.rows[0][1:]]]
         if 'partner_sales' in row:
             from .partner_statement import pdf_sections
-            story += [table(data, [report.width/6]*6), *pdf_sections(row, report.width)]
-            story.append(p('Histórico das liberações e ajustes', SECTION))
-        else:
-            story += [table(data, [report.width/6]*6), p('Liberações, ajustes e pendências anteriores', SECTION)]
+            story.extend(pdf_sections(row, report.width))
+            continue
+        summary = datasets([row], [], [], start, end)
+        data = [[p(h, HEADER) for h in summary.headers[1:]],
+                [p(v, NUMBER) for v in summary.rows[0][1:]]]
+        story += [table(data, [report.width/6]*6), p('Liberações, ajustes e pendências anteriores', SECTION)]
         detail = [[p(h, HEADER) for h in ['Venda / cliente','Parcela / liberação / origem','Valor da venda','Base da comissão / %\nTotal / previsto da parcela','Recebido / estorno','Liberada / ajuste','Paga até o corte','Pendente']]]
         for e in events:
             if e.installment.plan.payee_id != person.pk:

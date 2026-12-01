@@ -1,16 +1,50 @@
-<section>
-<h2>{{ person.payee }} · Parceiro comercial (% do lucro)</h2>
-<p>Venda, custos e previsão refletem as condições atuais. Recebimentos e pagamentos vão até {{ end|date:'d/m/Y' }}. A receber é a comissão já liberada, descontados os pagamentos ao parceiro.</p>
-{% for sale in person.partner_sales %}
-<section class="panel">
-<h3>{{ sale.date|date:'d/m/Y' }} · {{ sale.reference }} · {{ sale.customer|default:'Cliente não informado' }}</h3>
-<p>{{ sale.products|linebreaksbr }}</p>
-<div class="table-wrap"><table class="commission-table"><thead><tr>
-<th>Valor da venda</th>{% if person.show_partner_costs %}<th>CMV</th><th>Impostos incl. DIFAL</th><th>Frete pago, taxas e outros custos</th><th>Ajuste de receita</th><th>Lucro antes da comissão</th>{% endif %}<th>Base da comissão</th><th>Percentual</th><th>Comissão prevista</th>
-</tr></thead><tbody><tr><td>{{ sale.value|floatformat:'2g' }}</td>{% if person.show_partner_costs %}<td>{{ sale.cmv|floatformat:'2g' }}</td><td>{{ sale.tax|floatformat:'2g' }}</td><td>{{ sale.other|floatformat:'2g' }}</td><td>{{ sale.adjustment|floatformat:'2g' }}</td><td>{{ sale.profit|floatformat:'2g' }}</td>{% endif %}
-<td>{{ sale.base|floatformat:'2g' }}</td><td>{{ sale.rate|floatformat:4 }}%</td><td>{{ sale.forecast|floatformat:'2g' }}{% if sale.cancelled %} · Cancelada{% elif sale.manual %} · Valor manual{% endif %}</td></tr></tbody></table></div>
-<p>Parcelas recebidas integralmente <strong>{{ sale.full }} de {{ sale.count }}</strong> · Parciais {{ sale.partial }} · Comissão liberada R$ {{ sale.released|floatformat:'2g' }} · Já paga R$ {{ sale.paid|floatformat:'2g' }} · <strong>A receber R$ {{ sale.pending|floatformat:'2g' }}</strong></p>
-<div class="table-wrap"><table class="commission-table"><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor da parcela</th><th>Recebido do cliente</th><th>Situação</th><th>Comissão da parcela</th><th>Liberada</th><th>Já paga</th><th>A receber</th></tr></thead>
-<tbody>{% for part in sale.parts %}<tr><td>{{ part.number }}</td><td>{{ part.due|date:'d/m/Y' }}</td><td>{{ part.amount|floatformat:'2g' }}</td><td>{{ part.received|floatformat:'2g' }}</td><td>{{ part.state }}</td><td>{{ part.forecast|floatformat:'2g' }}</td><td>{{ part.released|floatformat:'2g' }}</td><td>{{ part.paid|floatformat:'2g' }}</td><td>{{ part.pending|floatformat:'2g' }}</td></tr>{% endfor %}</tbody></table></div>
-</section>{% empty %}<p>Nenhuma venda ou comissão pendente neste período.</p>{% endfor %}
+<section class="partner-report panel">
+  <header>
+    <h2>{{ person.payee }}</h2>
+    <p class="muted">Parceiro comercial · comissão sobre o lucro</p>
+  </header>
+  {% if person.partner_sales %}
+    <div class="partner-ledger{% if person.show_partner_costs %} with-costs{% endif %}">
+      <div class="partner-line partner-head" aria-hidden="true">
+        <span>Venda / cliente</span><span>Valor da venda</span>{% if person.show_partner_costs %}<span>Custos</span><span>Impostos</span>{% endif %}
+        <span>{% if person.show_partner_costs %}Lucro / base{% else %}Base da comissão{% endif %}</span><span>Recebidas</span><span>Comissão total</span>
+      </div>
+      {% for sale in person.partner_sales %}
+      <details class="partner-sale">
+        <summary class="partner-line">
+          <span class="partner-identity"><strong>{{ sale.customer|default:'Cliente não informado' }}</strong>
+            <small>{{ sale.date|date:'d/m/Y' }} · {{ sale.reference }}{% if sale.cancelled %} · Cancelada{% endif %}</small></span>
+          <span><small>Valor da venda</small>{{ sale.value|floatformat:'2g' }}</span>
+          {% if person.show_partner_costs %}
+            <span><small>Custos</small>{{ sale.costs|floatformat:'2g' }}</span>
+            <span><small>Impostos</small>{{ sale.tax|floatformat:'2g' }}</span>
+          {% endif %}
+          <span><small>Base da comissão</small>{{ sale.base|floatformat:'2g' }}{% if person.show_partner_costs and sale.profit != sale.base %}<em>Lucro {{ sale.profit|floatformat:'2g' }}</em>{% endif %}</span>
+          <span><small>Parcelas recebidas</small>{{ sale.full }} de {{ sale.count }}{% if sale.partial %}<em>{{ sale.partial }} {% if sale.partial == 1 %}parcial{% else %}parciais{% endif %}</em>{% endif %}</span>
+          <span><small>Comissão total</small><strong>{{ sale.forecast|floatformat:'2g' }}</strong></span>
+        </summary>
+        <div class="partner-detail">
+          <a href="{% url 'commission_detail' sale.plan_id %}">Abrir ficha da comissão</a>
+          <p>{{ sale.products|linebreaksbr }}</p>
+          <p class="muted">{% if sale.manual %}Comissão definida por valor manual{% else %}Percentual aplicado · {{ sale.rate|floatformat:'-4' }}%{% endif %}</p>
+          <div class="table-wrap"><table class="partner-parts">
+            <thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Recebido do cliente</th><th>Comissão da parcela</th><th>Liberada</th><th>Paga</th><th>Comissão a receber</th></tr></thead>
+            <tbody>{% for part in sale.parts %}<tr>
+              <td data-label="Parcela">{{ part.number }} · {{ part.state }}</td><td data-label="Vencimento">{{ part.due|date:'d/m/Y' }}</td>
+              <td data-label="Valor">{{ part.amount|floatformat:'2g' }}</td><td data-label="Recebido do cliente">{{ part.received|floatformat:'2g' }}</td>
+              <td data-label="Comissão da parcela">{{ part.forecast|floatformat:'2g' }}</td><td data-label="Liberada">{{ part.released|floatformat:'2g' }}</td>
+              <td data-label="Paga">{{ part.paid|floatformat:'2g' }}</td><td data-label="Comissão a receber">{{ part.pending|floatformat:'2g' }}</td>
+            </tr>{% endfor %}</tbody>
+          </table></div>
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+  {% else %}<p>Nenhuma venda ou saldo em aberto neste período.</p>{% endif %}
+  <footer class="partner-closing">
+    <h3>Fechamento do período</h3>
+    <dl>{% for label, value in person.closing %}<div><dt>{{ label }}</dt><dd>R$ {{ value|floatformat:'2g' }}</dd></div>{% endfor %}</dl>
+    <p><strong>Comissão liberada a receber no fechamento</strong> · R$ {{ person.total|floatformat:'2g' }}</p>
+    <small class="muted">{{ partner_notes }}</small>
+  </footer>
 </section>

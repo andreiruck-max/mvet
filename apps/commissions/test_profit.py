@@ -134,7 +134,8 @@ class PartnerStatementTests(Fixture, TestCase):
         sale, = rows[0]['partner_sales']
         self.assertEqual((sale['full'],sale['partial'],sale['count'],sale['pending']), (0,0,2,0))
         self.assertIn(self.product.name,sale['products'])
-        self.assertEqual(sale['value']+sale['adjustment']-sale['cmv']-sale['tax']-sale['other'], sale['profit'])
+        self.assertEqual(sale['costs'], D('24'))
+        self.assertEqual(sale['value'] - sale['costs'] - sale['tax'], sale['profit'])
         self.assertEqual((sale['value'],sale['base'],sale['profit']), (950,D('877.50'),D('877.50')))
         self.receipt(self.plan_obj,'300')
         partial = self.receipt(self.plan_obj,'325',index=1)
@@ -150,9 +151,11 @@ class PartnerStatementTests(Fixture, TestCase):
         self.assertEqual(rows[0]['total'], sale['pending'])
         from .exports import datasets, render_pdf
         from apps.reporting.test_pdf_layout import render_with_text
-        sale_sheet, part_sheet = datasets(rows,events,[],start,end).sections[-2:]
+        sale_sheet = datasets(rows, events, [], start, end)
+        part_sheet, *_, closing_sheet = sale_sheet.sections
+        self.assertEqual(closing_sheet.rows[0][1:], [950, 625, 325, D('43.88'), D('22.91')])
         self.assertEqual((len(sale_sheet.rows), len(part_sheet.rows)), (1,2))
-        self.assertEqual(sale_sheet.rows[0][sale_sheet.headers.index('A receber')], D('22.91'))
+        self.assertEqual(sale_sheet.rows[0][sale_sheet.headers.index('Comissão a receber')], D('22.91'))
         content, drawn = render_with_text(render_pdf,rows,events,[],start,end,'MVet')
         self.assertTrue(content.startswith(b'%PDF-'))
         self.assertTrue(any('R$ 22,91' in t for _,t in drawn))
@@ -160,7 +163,8 @@ class PartnerStatementTests(Fixture, TestCase):
         self.client.force_login(self.actor)
         page = self.client.get(reverse('commission_monthly'),{'month':self.today.strftime('%Y-%m')})
         self.assertContains(page,'Comissão da parcela')
-        self.assertContains(page,'Lucro antes da comissão')
+        self.assertContains(page, 'Lucro / base')
+        self.assertContains(page, 'Total vendido no período')
         s.reverse_receipt(actor=self.actor,entry_id=partial.pk,date=self.today,key=uuid4(),reason='Estorno teste')
         sale, = self.statement(self.actor)[0][0]['partner_sales']
         self.assertEqual((sale['full'],sale['partial'],sale['pending']), (1,0,D('11.94')))
@@ -172,15 +176,15 @@ class PartnerStatementTests(Fixture, TestCase):
         rows, events, start, end = self.statement(self.employee)
         self.assertEqual(len(rows),1)
         self.assertFalse(rows[0]['show_partner_costs'])
-        self.assertNotIn('cmv',rows[0]['partner_sales'][0])
-        sheets = datasets(rows, events, [], start, end).sections
-        self.assertNotIn('CMV',sheets[-2].headers)
+        self.assertNotIn('costs', rows[0]['partner_sales'][0])
+        sheet = datasets(rows, events, [], start, end)
+        self.assertNotIn('Custos', sheet.headers)
         _, drawn = render_with_text(render_pdf,rows,events,[],start,end,'MVet')
-        self.assertFalse(any(t=='CMV' for _,t in drawn))
+        self.assertFalse(any(t == 'Custos' for _,t in drawn))
         self.client.force_login(self.employee)
         response = self.client.get(reverse('commission_monthly'))
         self.assertContains(response,'Comissão da parcela')
-        self.assertNotContains(response,'<th>CMV</th>')
+        self.assertNotContains(response, '>Custos<')
 
     def test_negative_profit_manual_override_and_cancellation(self):
         from apps.sales.taxes import change_rate
@@ -197,3 +201,33 @@ class PartnerStatementTests(Fixture, TestCase):
         cancel(actor=self.actor,sale_id=self.sale.pk,reason='Cancelamento teste')
         sale, = self.statement(self.actor)[0][0]['partner_sales']
         self.assertEqual((sale['forecast'],sale['pending'],sale['cancelled']), (0,0,True))
+        self.assertEqual([value for _, value in self.statement(self.actor)[0][0]['closing']], [0, 0, 0, 0])
+
+    def test_closing_distinguishes_sales_receipts_and_outstanding_across_months(self):
+        from unittest.mock import patch
+        from .selectors import monthly
+        next_month = (self.today.replace(day=28) + timedelta(days=4)).replace(day=1)
+        def totals(month):
+            row, = monthly(self.actor, month, self.payee)[0]
+            return [amount for _, amount in row['closing']]
+
+        # An earlier open sale still belongs to the portfolio even without any event.
+        self.assertEqual(totals(next_month), [0, 0, 950, 0])
+        first = self.receipt(self.plan_obj, '300')
+        with patch('django.utils.timezone.localdate', return_value=next_month):
+            self.receipt(self.plan_obj, '325', index=1, date=next_month)
+            s.reverse_receipt(actor=self.actor, entry_id=first.pk, date=next_month,
+                              key=uuid4(), reason='Estorno no mês seguinte')
+        self.assertEqual(totals(self.today), [950, 300, 650, D('43.88')])
+        self.assertEqual(totals(next_month), [0, 25, 625, 0])
+
+    def test_open_balance_uses_installments_even_after_discount_revision(self):
+        from apps.sales.corrections import correct_sale, FIELDS
+        self.receipt(self.plan_obj, '300')
+        self.sale.refresh_from_db()
+        values = {field: getattr(self.sale, field) for field in FIELDS}
+        values['discount'] = D('200')
+        correct_sale(actor=self.actor, sale_id=self.sale.pk, revision=self.sale.revision,
+                     key=uuid4(), reason='Desconto corrigido', values=values)
+        row, = self.statement(self.actor)[0]
+        self.assertEqual([value for _, value in row['closing']][:3], [850, 300, 650])
