@@ -71,6 +71,7 @@ def statements(people, events, start, end, *, show_costs):
             released=sum((part['released'] for part in parts), ZERO),
             paid=sum((part['paid'] for part in parts), ZERO),
             pending=sum((part['pending'] for part in parts), ZERO))
+        row['receipt_progress'] = receipt_progress(row)
         if show_costs:
             row.update(costs=sale.effective_cmv + sale.shipping_paid + sale.fees + sale.other_costs + sale.extra_costs_total,
                        tax=sale.tax_amount + sale.difal, profit=rounded(sale.contribution + sale.commission))
@@ -79,19 +80,24 @@ def statements(people, events, start, end, *, show_costs):
 
 
 def receipt_groups(sales):
-    groups = {label: [] for label in ('Recebidas integralmente', 'Parcialmente recebidas',
-                                       'Sem recebimento', 'Canceladas')}
+    # The selector already orders by sale date descending, then by sale ID.
+    groups = {label: [] for label in ('Recebidas', 'A receber', 'Canceladas')}
     for sale in sales:
         if sale['cancelled']:
             label = 'Canceladas'
         elif sale['full'] and sale['full'] == sale['count']:
-            label = 'Recebidas integralmente'
-        elif sale['full'] or sale['partial']:
-            label = 'Parcialmente recebidas'
+            label = 'Recebidas'
         else:
-            label = 'Sem recebimento'
+            label = 'A receber'
         groups[label].append(sale)
     return [(label, rows) for label, rows in groups.items() if rows]
+
+
+def receipt_progress(sale):
+    progress = f"{sale['full']} de {sale['count']}"
+    if not sale['cancelled'] and sale['full'] < sale['count'] and (sale['full'] or sale['partial']):
+        return f'{progress} · Parcial'
+    return progress
 
 
 def closing(sales):
@@ -123,9 +129,8 @@ def datasets(partners, start, end):
                 values = [*identity, sale['products'], sale['value']]
                 if show_costs:
                     values.extend(sale.get(k) for k in ('costs', 'tax', 'profit'))
-                rows.append([*values, sale['base'], sale['forecast'], f"{sale['full']} de {sale['count']}",
-                             sale['month_received'], sale['outstanding'], sale['pending'],
-                             label])
+                rows.append([*values, sale['base'], sale['forecast'], sale['receipt_progress'],
+                             sale['month_received'], sale['outstanding'], sale['pending'], label])
                 for part in sale['parts']:
                     parts.append([*identity, part['number'], part['due'], part['amount'], part['received'],
                                   part['state'], part['forecast'], part['released'], part['paid'], part['pending'], label])
@@ -159,9 +164,9 @@ def pdf_sections(person, width):
             base = [p(sale['base'], NUMBER)]
             if show_costs and sale['profit'] != sale['base']:
                 base.append(p(f"Lucro {fmt(sale['profit'])}", SMALL))
-            values += [base, p(f"{sale['full']} de {sale['count']}", NUMBER), p(sale['forecast'], BOLD_NUMBER)]
+            values += [base, p(sale['receipt_progress'], NUMBER), p(sale['forecast'], BOLD_NUMBER)]
             data.append(values)
-        result += [p(f'Vendas · {group_label}', SECTION),
+        result += [p(f'Vendas {group_label.lower()}', SECTION),
                    table(data, [width * w / sum(v for _, v in columns) for _, w in columns])]
         headers = ['Venda / parcela', 'Vencimento', 'Valor da parcela', 'Recebido do cliente',
                    'Comissão da parcela', 'Comissão liberada', 'Comissão paga', 'Comissão a receber']

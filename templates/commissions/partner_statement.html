@@ -4,7 +4,7 @@
     <p class="muted">Parceiro comercial · comissão sobre o lucro</p>
   </header>
   {% for label, sales in person.receipt_groups %}
-    <h3>{{ label }} <small>({{ sales|length }})</small></h3>
+    <h3>Vendas {{ label|lower }} <small>({{ sales|length }})</small></h3>
     <div class="partner-ledger{% if person.show_partner_costs %} with-costs{% endif %}">
       <div class="partner-line partner-head" aria-hidden="true">
         <span>Venda / cliente</span><span>Valor da venda</span>{% if person.show_partner_costs %}<span>Custos</span><span>Impostos</span>{% endif %}
@@ -21,7 +21,7 @@
             <span><small>Impostos</small>{{ sale.tax|floatformat:'2g' }}</span>
           {% endif %}
           <span><small>Base da comissão</small>{{ sale.base|floatformat:'2g' }}{% if person.show_partner_costs and sale.profit != sale.base %}<em>Lucro {{ sale.profit|floatformat:'2g' }}</em>{% endif %}</span>
-          <span><small>Parcelas recebidas</small>{{ sale.full }} de {{ sale.count }}{% if sale.partial %}<em>{{ sale.partial }} {% if sale.partial == 1 %}parcial{% else %}parciais{% endif %}</em>{% endif %}</span>
+          <span><small>Parcelas recebidas</small>{{ sale.receipt_progress }}</span>
           <span><small>Comissão total</small><strong>{{ sale.forecast|floatformat:'2g' }}</strong></span>
         </summary>
         <div class="partner-detail">
