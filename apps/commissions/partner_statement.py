@@ -44,7 +44,7 @@ def statements(people, events, start, end, *, show_costs):
     ).filter(received_to_cutoff__lt=F('amount'))
     plans = CommissionPlan.objects.filter(payee__in=partners, basis='PROFIT', sale__date__lte=end).filter(
         Q(sale__date__gte=start) | Q(pk__in=movement_plans) | (Q(cancelled=False) & Exists(open_parts))).select_related(
-        'sale','payee').prefetch_related('sale__items','installments').order_by('-sale__date','-sale_id')
+        'sale','payee').prefetch_related('sale__items','installments').order_by('sale__date', 'sale_id')
     result = {}
     for plan in plans:
         sale = plan.sale
@@ -57,7 +57,8 @@ def statements(people, events, start, end, *, show_costs):
             partial_count += int(0 < received < item.amount)
             state = 'Recebida' if received >= item.amount else 'Parcial' if received else 'Em aberto'
             parts.append(dict(number=item.number, due=item.due_date, amount=item.amount,
-                state=state, forecast=ZERO if plan.cancelled else item.forecast,
+                state=state, remaining=ZERO if plan.cancelled else item.amount - received,
+                forecast=ZERO if plan.cancelled else item.forecast,
                 pending=balance['released']-balance['paid'], **balance))
 
         row = dict(in_period=sale.date >= start, plan_id=plan.pk, reference=sale.reference, date=sale.date, customer=plan.customer or sale.customer_name,
@@ -80,7 +81,7 @@ def statements(people, events, start, end, *, show_costs):
 
 
 def receipt_groups(sales):
-    # The selector already orders by sale date descending, then by sale ID.
+    # The selector already orders by sale date ascending, then by sale ID.
     groups = {label: [] for label in ('Recebidas', 'A receber', 'Canceladas')}
     for sale in sales:
         if sale['cancelled']:
@@ -111,7 +112,32 @@ def closing(sales):
     return [(label, totals[key]) for key, label in TOTAL_COLUMNS]
 
 
-def datasets(partners, start, end):
+REPORT_TYPES = (
+    ('', 'Completo'),
+    ('sales_received', 'Vendas recebidas'),
+    ('parts_received', 'Parcelas recebidas'),
+    ('sales_open', 'Vendas a receber'),
+    ('parts_open', 'Parcelas a receber'),
+)
+
+
+def report_sections(person, report_type=''):
+    """Classify each installment by its own net receipts, independently of sibling installments."""
+    sales_by_group = dict(person['receipt_groups'])
+    parts_by_group = {'Recebidas': [], 'A receber': [], 'Canceladas': []}
+    for sale in person['partner_sales']:
+        for part in sale['parts']:
+            group = ('Canceladas' if sale['cancelled'] else
+                     'Recebidas' if part['received'] >= part['amount'] else 'A receber')
+            parts_by_group[group].append((sale, part))
+    for group, suffix in [('Recebidas', 'received'), ('A receber', 'open'), ('Canceladas', 'cancelled')]:
+        if not report_type or report_type == f'sales_{suffix}':
+            yield 'sales', group, sales_by_group.get(group, [])
+        if not report_type or report_type == f'parts_{suffix}':
+            yield 'parts', group, parts_by_group[group]
+
+
+def datasets(partners, start, end, report_type=''):
     notes = f'Apuração de {start:%d/%m/%Y} a {end:%d/%m/%Y}. {NOTES}'
     rows, parts, totals = [], [], []
     show_costs = any(person['show_partner_costs'] for person in partners)
@@ -123,27 +149,29 @@ def datasets(partners, start, end):
     for person in partners:
         name = str(person['payee'])
         totals.append([name, *(value for _, value in person['closing']), person['total']])
-        for label, group in person['receipt_groups']:
-            for sale in group:
-                identity = [name, sale['date'], sale['reference'], sale['customer']]
-                values = [*identity, sale['products'], sale['value']]
+        for kind, label, entries in report_sections(person, report_type):
+            if kind == 'parts':
+                for sale, part in entries:
+                    parts.append([name, sale['date'], sale['reference'], sale['customer'] or 'Cliente não informado', part['number'],
+                                  part['due'], part['amount'], part['received'], part['remaining'], part['state'],
+                                  part['forecast'], part['released'], part['paid'], part['pending'], label])
+                continue
+            for sale in entries:
+                values = [name, sale['date'], sale['reference'], sale['customer'], sale['products'], sale['value']]
                 if show_costs:
                     values.extend(sale.get(k) for k in ('costs', 'tax', 'profit'))
                 rows.append([*values, sale['base'], sale['forecast'], sale['receipt_progress'],
                              sale['month_received'], sale['outstanding'], sale['pending'], label])
-                for part in sale['parts']:
-                    parts.append([*identity, part['number'], part['due'], part['amount'], part['received'],
-                                  part['state'], part['forecast'], part['released'], part['paid'], part['pending'], label])
     return [Dataset('Vendas do parceiro', sale_headers, rows, notes),
             Dataset('Parcelas do parceiro',
                     ['Parceiro', 'Data da venda', 'Venda', 'Cliente', 'Parcela', 'Vencimento', 'Valor da parcela',
-                     'Recebido do cliente', 'Situação', 'Comissão da parcela', 'Liberada', 'Paga', 'Comissão a receber', 'Situação da venda'],
+                     'Recebido do cliente', 'Saldo do cliente', 'Situação', 'Comissão da parcela', 'Liberada', 'Paga', 'Comissão a receber', 'Grupo da parcela'],
                     parts, notes),
             Dataset('Fechamento do parceiro', ['Parceiro', *(label for _, label in TOTAL_COLUMNS),
                     'Comissão liberada a receber'], totals, notes)]
 
 
-def pdf_sections(person, width):
+def pdf_sections(person, width, report_type=''):
     from reportlab.platypus import KeepTogether
     from apps.reporting.pdf_layout import p, table, SECTION, SMALL, HEADER, HEADER_NUMBER, NUMBER, BOLD_NUMBER, fmt
 
@@ -153,9 +181,24 @@ def pdf_sections(person, width):
         columns += [('Custos', 1.05), ('Impostos', 1.05)]
     columns += [('Lucro / base da comissão' if show_costs else 'Base da comissão', 1.35), ('Recebidas', .95), ('Comissão total', 1.2)]
     result = []
-    for group_label, sales in person['receipt_groups']:
+    for kind, group_label, entries in report_sections(person, report_type):
+        if not entries:
+            continue
+        if kind == 'parts':
+            headers = ['Venda / cliente', 'Parcela / vencimento', 'Valor da parcela', 'Recebido do cliente',
+                       'Saldo do cliente', 'Comissão da parcela', 'Liberada', 'Paga', 'Comissão a receber']
+            grid = [[p(label, HEADER if i < 2 else HEADER_NUMBER) for i, label in enumerate(headers)]]
+            for sale, part in entries:
+                identity = f"{sale['reference']} · {sale['date']:%d/%m/%Y}"
+                grid.append([[p(identity), p(sale['customer'] or 'Cliente não informado', SMALL)],
+                             p(f"{part['number']}/{sale['count']} · {fmt(part['due'])}"),
+                             *(p(part[key], NUMBER) for key in
+                               ('amount', 'received', 'remaining', 'forecast', 'released', 'paid', 'pending'))])
+            result += [p(f'Parcelas {group_label.lower()}', SECTION),
+                       table(grid, [width*w for w in (.225, .13, .09, .10, .095, .105, .08, .075, .10)])]
+            continue
         data = [[p(label, HEADER if i < 2 else HEADER_NUMBER) for i, (label, _) in enumerate(columns)]]
-        for sale in sales:
+        for sale in entries:
             reference = f"{sale['date']:%d/%m/%Y}\n{sale['reference']}"
             values = [p(reference), [p(sale['customer'] or 'Cliente não informado'), p(sale['products'], SMALL)],
                       p(sale['value'], NUMBER)]
@@ -168,17 +211,9 @@ def pdf_sections(person, width):
             data.append(values)
         result += [p(f'Vendas {group_label.lower()}', SECTION),
                    table(data, [width * w / sum(v for _, v in columns) for _, w in columns])]
-        headers = ['Venda / parcela', 'Vencimento', 'Valor da parcela', 'Recebido do cliente',
-                   'Comissão da parcela', 'Comissão liberada', 'Comissão paga', 'Comissão a receber']
-        data = [[p(label, HEADER if i < 2 else HEADER_NUMBER) for i, label in enumerate(headers)]]
-        for sale in sales:
-            for part in sale['parts']:
-                data.append([p(f"{sale['reference']} · {part['number']}/{sale['count']}"), p(part['due']),
-                             *(p(part[key], NUMBER) for key in ('amount', 'received', 'forecast', 'released', 'paid', 'pending'))])
-        result += [p(f'Parcelas · {group_label}', SECTION),
-                   table(data, [width*w for w in (.19, .11, .115, .12, .12, .115, .11, .12)])]
     if not result:
-        result.append(p('Nenhuma venda ou saldo em aberto neste período.'))
+        name = dict(REPORT_TYPES)[report_type] if report_type else 'Vendas e parcelas'
+        result += [p(name, SECTION), p('Nenhum registro neste período.')]
     metrics = [*person['closing'], ('Comissão liberada a receber', person['total'])]
     result.append(KeepTogether([
         p('Fechamento do período', SECTION),
@@ -188,3 +223,48 @@ def pdf_sections(person, width):
         p(NOTES, SMALL),
     ]))
     return result
+
+
+SALE_COLUMNS = (
+    ('date', 'Data'), ('customer', 'Cliente'), ('value', 'Valor da venda'), ('costs', 'Custos'),
+    ('tax', 'Impostos'), ('base', 'Lucro / base'), ('full', 'Recebidas'), ('forecast', 'Comissão total'),
+)
+PART_COLUMNS = (
+    ('number', 'Parcela'), ('due', 'Vencimento'), ('amount', 'Valor'), ('received', 'Recebido do cliente'),
+    ('forecast', 'Comissão da parcela'), ('released', 'Liberada'), ('paid', 'Paga'), ('pending', 'Comissão a receber'),
+)
+
+
+def ordering(columns, requested):
+    default = columns[0][0]
+    descending = requested.startswith('-')
+    key = requested.removeprefix('-')
+    if key not in dict(columns):
+        key, descending = default, False
+    headers = []
+    for field, label in columns:
+        active = field == key
+        headers.append(dict(label=label, next_order=f'-{field}' if active and not descending else field,
+                            direction=('descending' if descending else 'ascending') if active else 'none'))
+    return key, descending, headers
+
+
+def order_screen(person, sale_order, part_order):
+    columns = SALE_COLUMNS
+    if not person['show_partner_costs']:
+        columns = [(key, 'Base da comissão' if key == 'base' else label)
+                   for key, label in columns if key not in ('tax', 'costs')]
+    sale_key, sale_desc, person['sale_headers'] = ordering(columns, sale_order)
+    part_key, part_desc, person['part_headers'] = ordering(PART_COLUMNS, part_order)
+
+    def sale_value(sale):
+        if sale_key == 'customer':
+            return (sale['customer'] or '').casefold()
+        if sale_key == 'full':
+            return sale['full'], sale['partial'], sale['count']
+        return sale[sale_key]
+
+    for _, sales in person['receipt_groups']:
+        sales.sort(key=sale_value, reverse=sale_desc)
+        for sale in sales:
+            sale['parts'].sort(key=lambda part: part[part_key], reverse=part_desc)

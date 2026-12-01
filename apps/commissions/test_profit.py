@@ -250,10 +250,10 @@ class PartnerStatementTests(Fixture, TestCase):
         groups = rows[0]['receipt_groups']
         self.assertEqual([(label, [s['reference'] for s in sales]) for label, sales in groups], [
             ('Recebidas', [paid_sale.reference]),
-            ('A receber', [self.sale.reference, open_sale.reference]),
+            ('A receber', [open_sale.reference, self.sale.reference]),
         ])
         sale_sheet = datasets(rows, events, [], start, end)
-        self.assertEqual(sale_sheet.rows[1][sale_sheet.headers.index('Parcelas recebidas')], '0 de 2 · Parcial')
+        self.assertEqual(sale_sheet.rows[2][sale_sheet.headers.index('Parcelas recebidas')], '0 de 2 · Parcial')
         self.assertEqual([r[-1] for r in sale_sheet.rows], [label for label, sales in groups for sale in sales])
         self.assertEqual([r[-1] for r in sale_sheet.sections[0].rows],
                          [label for label, sales in groups for sale in sales for _ in range(2)])
@@ -286,3 +286,63 @@ class PartnerStatementTests(Fixture, TestCase):
         self.assertFalse(any(line.startswith('Lucro 8') for _, line in drawn))
         self.client.force_login(self.actor)
         self.assertNotContains(self.client.get(reverse('commission_monthly')), '<em>Lucro ')
+
+    def test_four_export_sections_include_whole_closing_and_customer(self):
+        from unittest.mock import patch
+        from django.urls import reverse
+        from apps.reporting.test_pdf_layout import render_with_text
+        from .exports import render_pdf
+        from .partner_statement import REPORT_TYPES
+        self.receipt(self.plan_obj, '300')
+        self.receipt(self.plan_obj, '200', index=1)
+        self.payment('10')
+        received_sale = self.confirmed(invoice_number='INTEGRAL', date=self.today - timedelta(days=1),
+                                       products_amount=D('90'), discount=D('0'), shipping_received=D('0'))
+        paid = self.plan(sale_id=received_sale.pk, customer='Cliente anterior', installments=[(self.today, D('90'))])
+        self.receipt(paid, '90')
+        rows, events, start, end = self.statement(self.actor)
+        self.client.force_login(self.actor)
+        url = reverse('commission_monthly')
+        expected_sales = {'sales_received': [received_sale.reference], 'sales_open': [self.sale.reference],
+                          'parts_received': [received_sale.reference, self.sale.reference], 'parts_open': [self.sale.reference]}
+        for section, title in REPORT_TYPES[1:]:
+            with self.subTest(section=section):
+                with patch('apps.commissions.exports.xlsx', return_value=b'xlsx') as render:
+                    response = self.client.get(url, {'export': 'xlsx', 'report_type': section, 'sale_order': '-date'})
+                self.assertEqual(response.status_code, 200)
+                sheet, _ = render.call_args.args
+                self.assertEqual(sheet.title, title)
+                self.assertEqual([r[sheet.headers.index('Venda')] for r in sheet.rows], expected_sales[section])
+                closing, = sheet.sections
+                self.assertEqual(closing.rows[0][1:], [v for _, v in rows[0]['closing']] + [rows[0]['total']])
+                if section.startswith('parts_'):
+                    self.assertEqual(sheet.rows[-1][sheet.headers.index('Cliente')], 'Cliente sintético')
+                if section == 'parts_open':
+                    self.assertEqual(sheet.rows[0][sheet.headers.index('Saldo do cliente')], D('450'))
+                _, drawn = render_with_text(render_pdf, rows, events, [], start, end, 'MVet', section)
+                texts = [line for _, line in drawn]
+                self.assertIn(title, texts)
+                self.assertIn('Fechamento do período', texts)
+                self.assertIn('Cliente sintético' if self.sale.reference in expected_sales[section] else 'Cliente anterior', texts)
+                self.assertFalse(any(other in texts for key, other in REPORT_TYPES[1:] if key != section))
+        self.assertEqual(self.client.get(url, {'report_type': 'invalid', 'export': 'pdf'}).status_code, 400)
+
+    def test_screen_sort_is_numeric_and_reversible_without_leaking_costs(self):
+        from django.urls import reverse
+        earlier = self.confirmed(invoice_number='ANTERIOR', date=self.today - timedelta(days=1),
+                                 products_amount=D('1000'), discount=D('0'), shipping_received=D('0'))
+        self.plan(sale_id=earlier.pk, installments=[(self.today, D('1000'))])
+        url = reverse('commission_monthly')
+        self.client.force_login(self.actor)
+        for order, expected in [('date', [earlier.reference, self.sale.reference]),
+                                ('value', [self.sale.reference, earlier.reference]),
+                                ('-value', [earlier.reference, self.sale.reference])]:
+            response = self.client.get(url, {'sale_order': order, 'part_order': '-amount'})
+            _, sales = response.context['rows'][0]['receipt_groups'][0]
+            self.assertEqual([sale['reference'] for sale in sales], expected)
+            sale = next(s for s in sales if s['plan_id'] == self.plan_obj.pk)
+            self.assertEqual([p['amount'] for p in sale['parts']], [650, 300])
+        self.client.force_login(self.employee)
+        response = self.client.get(url, {'sale_order':'-costs'})
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, '>Custos<')

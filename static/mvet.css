@@ -252,3 +252,16 @@ main.workspace{padding:12px 14px}
   .partner-parts td:before {display:block;content:attr(data-label);color:var(--muted);font-size:.76rem}
   .partner-detail {padding:.65rem}
 }
+
+.partner-head a,.partner-parts th a {color:inherit;text-decoration:none}
+.partner-head a:hover,.partner-parts th a:hover {text-decoration:underline}
+@media (max-width:950px) {
+  .partner-head {display:flex;flex-wrap:wrap;gap:.4rem .8rem;text-align:left}
+}
+@media (max-width:650px) {
+  .partner-parts thead {display:block;position:static;clip-path:none;width:auto;height:auto;overflow:visible}
+  .partner-parts thead tr {display:flex;flex-wrap:wrap;gap:.4rem .8rem;padding:.5rem}
+  .workspace .partner-parts th {padding:0;border:0}
+}
+
+.partner-report .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
