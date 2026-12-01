@@ -30,7 +30,6 @@ def decorate(plan):
     plan.receipt_state='FULL' if plan.received==plan.face else 'PARTIAL' if plan.received else 'OPEN'
     plan.state='CANCELLED' if plan.cancelled else 'NEGATIVE' if plan.pending<0 else 'PAID' if plan.paid and plan.paid>=plan.total else 'PART_PAID' if plan.paid else 'RELEASED' if plan.released==plan.total and plan.total else 'PARTIAL' if plan.released else 'FORECAST'
     plan.state_label=dict([('CANCELLED','Cancelada'),('NEGATIVE','A compensar'),('PAID','Totalmente paga'),('PART_PAID','Parcialmente paga'),('RELEASED','Totalmente liberada'),('PARTIAL','Parcialmente liberada'),('FORECAST','Prevista')])[plan.state]
-    plan.sale_value=plan.sale.products_amount-plan.sale.discount+plan.sale.shipping_received
     plan.face_difference=plan.sale_value-plan.face
     return plan
 
@@ -71,10 +70,21 @@ def monthly(actor,month,payee=None):
     for event in events:
         r=report[event.installment.plan.payee_id]
         event.paid=sum((a.amount for a in event.allocations.all() if a.payment.date<=end),ZERO)
+        # Older immutable events have no snapshot of the sale total.
+        event.sale_value = (Decimal(event.terms['sale_value']) if 'sale_value' in event.terms
+                            else event.installment.plan.sale_value)
         event.pending=event.released-event.paid
         if event.date>=start:
             r['released']+=event.released;r['month_allocated']+=event.paid;r['pending']+=event.pending
         else:r['previous']+=event.pending
         if event.date>=start or event.pending:detail.append(event)
+    partners = [r for r in report.values() if r['payee'].kind == 'PARTNER_PROFIT']
+    if partners:
+        from .partner_statement import statements
+        show_costs = actor.has_perm('core.view_costs') and actor.has_perm('core.view_margins')
+        sales = statements(people, events, start, end, show_costs=show_costs)
+        for partner in partners:
+            partner['partner_sales'] = sales.get(partner['payee'].pk, [])
+            partner['show_partner_costs'] = show_costs
     for r in report.values():r['total']=r['previous']+r['pending']
     return list(report.values()),detail,start,end

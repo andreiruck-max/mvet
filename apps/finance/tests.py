@@ -31,7 +31,7 @@ class Fixture:
         self.b=s.save_account(actor=self.admin,data=dict(name='Banco B',kind='BANK',opening_date=self.cutoff,opening_balance=D('0')))
 
     def title(self,**kwargs):
-        data=dict(direction='PAY',description='Fornecedor',date=self.cutoff,due_date=self.today,amount=D('100'),account=self.a)
+        data=dict(direction='PAY',description='Fornecedor',category='OTHER',date=self.cutoff,due_date=self.today,amount=D('100'),account=self.a)
         data.update(kwargs)
         return s.create_title(actor=self.operator,key=uuid4(),data=data)
 
@@ -192,7 +192,7 @@ class FinanceTests(Fixture,TestCase):
         with self.assertRaises(ValidationError):s.schedule_title(actor=self.operator,pk=t.pk,due_date=self.today,account=self.a,notes='',revision=0)
 
     def test_opening_legacy_and_negative_bank_balance(self):
-        t=self.title(opening=True,date=self.cutoff-timedelta(days=100),due_date=self.cutoff-timedelta(days=10))
+        t=self.title(category='OPENING',opening=True,date=self.cutoff-timedelta(days=100),due_date=self.cutoff-timedelta(days=10))
         self.assertEqual(t.category,'OPENING');self.settle(t)
         s.save_account(actor=self.admin,pk=self.b.pk,data={'opening_balance':D('-20')})
         rows,_=selectors.daily_cash(self.today,self.today,self.b.pk);self.assertEqual(rows[0]['final'],-20)

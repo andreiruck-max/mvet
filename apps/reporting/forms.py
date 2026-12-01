@@ -2,7 +2,7 @@ import calendar
 from datetime import timedelta
 from django import forms
 from django.utils import timezone
-from apps.finance.forms import DateInput
+from apps.finance.forms import DateInput, category_filter
 from apps.sales.models import SalesChannel
 from apps.purchases.models import Supplier
 
@@ -30,6 +30,7 @@ class SalesForm(PeriodForm):
     sort=forms.ChoiceField(label='Ordenar',required=False,choices=[('date','Data e NF crescentes'),('-date','Mais recentes'),('-products_amount','Maior valor')],initial='date')
 
 class PayablesForm(PeriodForm):
+    category=category_filter()
     channel=None
     period=forms.ChoiceField(label='Vencimentos', required=False, choices=[('future','Hoje em diante'),('all','Todas as datas'),('', 'Personalizado'),('month','Este mês'),('previous_month','Mês anterior'),('year','Este ano')])
     supplier=forms.ModelChoiceField(label='Fornecedor',queryset=Supplier.objects.all(),required=False)

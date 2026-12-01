@@ -46,7 +46,7 @@ def title_new(request):
             messages.success(request,'Título registrado. Ainda não houve movimento bancário.')
             return redirect('financial_title',pk=title.pk)
         except (ValidationError,IntegrityError) as exc: error(form,exc)
-    return render(request,'finance/form.html',{'form':form,'title':'Novo título / crédito ou débito previsto','button':'Registrar título','help':'Compras e despesas já geram títulos automaticamente. Novas vendas não geram contas a receber. Não os cadastre novamente. Despesas operacionais devem ser registradas em Despesas. Para títulos financeiros manuais, Data de origem é a competência do rendimento/juros, mesmo se não pago. Empréstimos: principal patrimonial separado dos juros; não repita juros já lançados em Despesas. O pagamento movimenta somente o caixa.'})
+    return render(request,'finance/form.html',{'form':form,'title':'Novo título / crédito ou débito previsto','button':'Registrar título','help':'Se a obrigação já existe, liquide o título original. Registre despesas operacionais em Despesas. Abra um título manual apenas para uma obrigação ainda sem registro.'})
 
 
 @login_required
@@ -164,6 +164,10 @@ def cash(request):
         display.update(start=data['start'].isoformat(),end=data['end'].isoformat(),mode=data['mode'])
         form.data=display
         account_id=data['account'].pk if data['account'] else None
+        if data.get('category'):
+            report = selectors.classified_cash_report(data)
+            page = Paginator(report['rows'], 60).get_page(request.GET.get('page'))
+            return render(request, 'finance/classified_cash.html', {'form': form, 'page': page, **report})
         rows,unallocated=selectors.daily_cash(data['start'],data['end'],account_id,active_only=True)
         summary=selectors.summarize_cash(rows,unallocated,data['end'],account_id)
         if data['start'] <= today <= data['end']:
@@ -191,7 +195,10 @@ def cash_api(request):
     domain_lock()
     form=forms.CashForm(request.GET)
     if not form.is_valid(): return JsonResponse({'errors':form.errors.get_json_data()},status=400)
-    d=form.cleaned_data;rows,unallocated=selectors.daily_cash(d['start'],d['end'],d['account'].pk if d['account'] else None,active_only=True)
+    d=form.cleaned_data
+    if d.get('category'):
+        return JsonResponse({'classified_days': selectors.classified_cash_report(d)['rows']})
+    rows,unallocated=selectors.daily_cash(d['start'],d['end'],d['account'].pk if d['account'] else None,active_only=True)
     return JsonResponse({'days':[{k:(v.pk if k=='account' else str(v)) for k,v in row.items()} for row in rows],'unallocated':{k:str(v) for k,v in unallocated.items()}})
 
 
@@ -220,16 +227,21 @@ def account_detail(request,pk):
     today_summary=selectors.cash_summary(today,today,account.pk)
     form=PeriodForm(data)
     form.fields.pop('channel')
+    form.fields['category'] = forms.category_filter()
     rows=Entry.objects.none(); initial=None; summary=None; opening_in_period=False
     if form.is_valid():
         start,end=form.cleaned_data['start'],form.cleaned_data['end']
         opening_in_period=start<=account.opening_date<=end
-        rows,initial=selectors.account_statement(account,start,end)
+        rows,initial=selectors.account_statement(account,start,end, category=form.cleaned_data['category'])
+        if form.cleaned_data['category']:
+            opening_in_period = False
         rows=rows.order_by('-operation__date','-pk')
         summary=selectors.cash_summary(start,end,account.pk)
         summary['closing']=summary['projected'] if end>today else summary['actual']
         display=form.data.copy();display.update(start=start.isoformat(),end=end.isoformat());form.data=display
     pending=Title.objects.filter(account=account,status='OPEN',settled__lt=F('amount')).select_related('purchase_installment__purchase__supplier').order_by('due_date','pk')
+    if form.is_valid() and form.cleaned_data['category']:
+        pending = pending.filter(category=form.cleaned_data['category'], due_date__range=(start, end))
     from apps.integrations.bank_views import panel_context
     return render(request,'finance/account.html',{'account':account,'form':form,'initial':initial,'summary':summary,'today_summary':today_summary,'today':today,
         **panel_context(request,account,compact=True),
@@ -318,8 +330,32 @@ def due_payment(request,pk):
 def withdrawals(request):
     form=forms.CashForm(request.GET or {'period':'month','mode':'actual'})
     form.fields.pop('mode')
+    form.fields.pop('category')
     result=None
     if form.is_valid():
         d=form.cleaned_data
         result=selectors.withdrawals(d['start'],d['end'],d['account'].pk if d['account'] else None)
     return render(request,'finance/withdrawals.html',{'form':form,'result':result})
+
+
+@login_required
+def title_reclassify(request, pk):
+    from apps.accounts.access import master
+    from .editing import reclassify_title
+    master(request.user)
+    title = get_object_or_404(Title, pk=pk)
+    form = forms.ReclassifyForm(request.POST if request.method == 'POST' else None,
+                                initial={'revision': title.revision, 'category': title.category})
+    if request.method == 'POST' and form.is_valid():
+        try:
+            reclassify_title(actor=request.user, pk=pk, **form.cleaned_data)
+        except (ValidationError, IntegrityError) as exc:
+            error(form, exc)
+        else:
+            messages.success(request, 'Classificação atualizada e registrada no histórico.')
+            return redirect('financial_title', pk=pk)
+    return render(request, 'finance/form.html', {'form': form, 'title': 'Reclassificar título',
+        'button': 'Reclassificar', 'help': f'{title.description} · Atual: {title.get_category_display()}. '
+        'A origem e as baixas são preservadas. Em títulos ligados a venda, compra ou despesa, '
+        'a competência permanece no documento de origem.'},
+        status=400 if request.method == 'POST' else 200)

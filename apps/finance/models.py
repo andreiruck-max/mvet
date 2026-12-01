@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
+from .categories import CHOICES
 
 
 def money(label, default=0):
@@ -27,7 +28,7 @@ class FinancialAccount(models.Model):
 
 class FinancialTitle(models.Model):
     DIRECTIONS = [('PAY','Pagar'),('RECEIVE','Receber')]
-    CATEGORIES = [('OPERATING','Operacional'),('FINANCIAL','Financeiro / juros'),('PRINCIPAL','Patrimonial / principal'),('WITHDRAWAL','Retirada / distribuição de sócio'),('OPENING','Pendência de abertura'),('OTHER','A classificar')]
+    CATEGORIES = CHOICES
     @property
     def counterparty_display(self):
         if self.counterparty.strip():

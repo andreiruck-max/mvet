@@ -41,6 +41,7 @@ def payables(d):
     rows=Title.objects.filter(purchase_installment__isnull=False,status='OPEN').select_related('account','purchase_installment__purchase__supplier')
     if d.get('start'):rows=rows.filter(due_date__gte=d['start'])
     if d.get('end'):rows=rows.filter(due_date__lte=d['end'])
+    if d.get('category'):rows=rows.filter(category=d['category'])
     if d.get('supplier'):rows=rows.filter(purchase_installment__purchase__supplier=d['supplier'])
     if d.get('purchase_start'):rows=rows.filter(purchase_installment__purchase__date__gte=d['purchase_start'])
     if d.get('purchase_end'):rows=rows.filter(purchase_installment__purchase__date__lte=d['purchase_end'])

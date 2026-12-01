@@ -32,17 +32,18 @@ class ActivityReportTests(Fixture, TestCase):
     def test_dates_results_and_counts_use_historical_activity(self):
         contact=self.contact()
         yesterday=self.now-timedelta(days=1)
+        local_day = timezone.localdate(yesterday)
         past=self.activity(contact,when=yesterday,result='NO_REPLY')
         self.activity(contact,result='WAITING')
         Contact.objects.filter(pk=contact.pk).update(last_result='WAITING')
-        response=self.report(start=yesterday.date(),end=yesterday.date(),result='NO_REPLY')
+        response=self.report(start=local_day,end=local_day,result='NO_REPLY')
         self.assertEqual(list(response.context['page']),[past])
         self.assertEqual(response.context['metrics']['period'],1)
         self.assertEqual(response.context['metrics']['today'],0)
         self.assertContains(response,'Nenhuma atividade',count=0)
         response=self.report(period='yesterday',start=self.today,end=self.today)
         self.assertEqual(list(response.context['page']),[past])
-        self.assertEqual(response.context['form']['start'].value(),yesterday.date().isoformat())
+        self.assertEqual(response.context['form']['start'].value(),local_day.isoformat())
 
     def test_pagination_totals_escaping_and_permissions(self):
         contact=self.contact()

@@ -3,6 +3,7 @@ from decimal import Decimal
 from datetime import timedelta
 from django import forms
 from django.utils import timezone
+from .categories import HELP, grouped_choices
 from .models import FinancialAccount as Account, FinancialTitle as Title
 
 
@@ -18,7 +19,26 @@ class AccountForm(forms.ModelForm):
         widgets={'opening_date':DateInput()}
 
 
+class ClassificationSelect(forms.Select):
+    def create_option(self, *args, **kwargs):
+        option = super().create_option(*args, **kwargs)
+        option['attrs']['data-help'] = HELP.get(option['value'], '')
+        return option
+
+
+def manual_category(*, direct=False, historical=False):
+    return forms.ChoiceField(label='Classificação' if direct else 'Classificação gerencial', widget=ClassificationSelect,
+        choices=[('', 'Selecione a classificação'), *grouped_choices(include_operating=historical, direct=direct)],
+        help_text='Escolha a finalidade do lançamento para ver o impacto na DRE.')
+
+
+def category_filter():
+    return forms.ChoiceField(label='Classificação', required=False,
+        choices=[('', 'Todas'), *grouped_choices(include_operating=True)])
+
+
 class TitleForm(forms.ModelForm):
+    category=manual_category()
     key=forms.UUIDField(initial=uuid4,widget=forms.HiddenInput)
     class Meta:
         model=Title
@@ -27,8 +47,15 @@ class TitleForm(forms.ModelForm):
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
         self.fields['account'].queryset=Account.objects.filter(active=True)
+        self.initial['category']=''
         self.fields['date'].initial=timezone.localdate
         self.fields['due_date'].initial=timezone.localdate
+
+
+class ReclassifyForm(forms.Form):
+    category = manual_category()
+    revision = forms.IntegerField(widget=forms.HiddenInput)
+    reason = forms.CharField(label='Motivo da reclassificação', max_length=500)
 
 
 class ScheduleForm(forms.Form):
@@ -70,13 +97,16 @@ class FilterForm(forms.Form):
     direction=forms.ChoiceField(label='Tipo',choices=[('','Todos'),*Title.DIRECTIONS],required=False)
     status=forms.ChoiceField(label='Situação',choices=[('pending','Pendentes'),('overdue','Vencidos'),('paid','Liquidados'),('cancelled','Cancelados'),('all','Todos')],required=False)
     account=forms.ModelChoiceField(label='Conta',queryset=Account.objects.all(),required=False)
-    category=forms.ChoiceField(label='Classificação',choices=[('','Todas'),*Title.CATEGORIES],required=False)
+    category=category_filter()
     start=forms.DateField(label='Vencimento de',widget=DateInput(),required=False)
     end=forms.DateField(label='Vencimento até',widget=DateInput(),required=False)
     sort=forms.ChoiceField(label='Ordenação',choices=[('due_date','Vencimento crescente'),('-due_date','Vencimento decrescente'),('-amount','Maior valor')],required=False)
 
 
 class CashForm(forms.Form):
+    category=forms.ChoiceField(label='Classificação', required=False, choices=[
+        ('','Fluxo por conta'), ('all_classified','Resumo de todas as classificações'),
+        *grouped_choices(include_operating=True)])
     mode=forms.ChoiceField(label='Visão', required=False, initial='actual', choices=[('actual','Somente realizado'),('projected','Realizado + previsto')])
     period=forms.ChoiceField(label='Período',required=False,choices=[('','Personalizado'),('next15','Hoje até 15 dias à frente'),('today','Hoje'),('yesterday','Ontem'),('last7','Últimos 7 dias'),('week','Semana'),('month','Mês'),('previous_month','Mês anterior'),('year','Ano')])
     start=forms.DateField(label='De',widget=DateInput(),initial=timezone.localdate,required=False)
@@ -102,7 +132,7 @@ class AccountEntryForm(forms.Form):
     date=forms.DateField(label='Data efetiva',widget=DateInput(),initial=timezone.localdate,help_text='Baixas futuras aparecem no realizado na data informada. Estornar este lançamento também remove sua previsão.')
     description=forms.CharField(label='Descrição',max_length=240)
     amount=forms.DecimalField(label='Valor (R$)',max_digits=18,decimal_places=2,min_value=Decimal('.01'),initial=Decimal('0.00'),localize=True)
-    category=forms.ChoiceField(label='Classificação',choices=[c for c in Title.CATEGORIES if c[0]!='OPENING'])
+    category=manual_category(direct=True)
     notes=forms.CharField(label='Observação',max_length=500,required=False)
 
 
@@ -116,6 +146,7 @@ class TitleEditForm(forms.ModelForm):
     def __init__(self,*args,**kwargs):
         from django.db.models import Q
         super().__init__(*args,**kwargs)
+        self.fields['category']=manual_category(historical=self.instance.category == 'OPERATING')
         self.initial['revision']=self.instance.revision
         self.fields['account'].queryset=Account.objects.filter(Q(active=True)|Q(pk=self.instance.account_id))
         if self.instance.purchase_installment_id or self.instance.sale_id or self.instance.source!='manual' or self.instance.operations.exists():

@@ -104,7 +104,7 @@ def create_expense(*,actor,key,data,recurrence_of=None,recurrence_index=0):
     values={k:v for k,v in data.items() if k not in {'account','due_date','category'}}
     if snapshot.get('nature') == 'DEPRECIATION' and data.get('recurrence_enabled'):
         raise ValidationError('Depreciação/amortização: registre cada competência sem recorrência financeira.')
-    title=None if snapshot.get('nature') == 'DEPRECIATION' else FinancialTitle.objects.create(direction='PAY',description=data['description'],counterparty=data.get('counterparty') or str(data.get('supplier') or ''),date=data['document_date'],due_date=data['due_date'],amount=data['amount'],account=data.get('account'),actor=actor,source='expense',category='OTHER')
+    title=None if snapshot.get('nature') == 'DEPRECIATION' else FinancialTitle.objects.create(direction='PAY',description=data['description'],counterparty=data.get('counterparty') or str(data.get('supplier') or ''),date=data['document_date'],due_date=data['due_date'],amount=data['amount'],account=data.get('account'),actor=actor,source='expense',category='OPERATING' if snapshot.get('nature')=='OPERATING' else 'OTHER')
     obj=Expense(key=key,fingerprint=fingerprint,actor=actor,title=title,category=category,category_snapshot=snapshot,classification=method,rule_snapshot=rule,recurrence_of=recurrence_of,recurrence_index=recurrence_index,**values)
     obj.full_clean(exclude=['cancelled_at']);obj.save()
     audit(actor,obj,'create_expense',{}, {'competence':str(obj.competence),'amount':str(obj.amount),'title':title.pk if title else None,**classification_snapshot(obj)})

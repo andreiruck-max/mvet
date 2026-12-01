@@ -116,3 +116,84 @@ class ProfitCommissionTests(Fixture, TestCase):
         recover_sale(**args);plan.refresh_from_db()
         self.assertEqual(plan.total,D('43.38'));self.assertEqual(s.balance(self.payee),plan.total)
         count=Entry.objects.count();recover_sale(**args);self.assertEqual(Entry.objects.count(),count)
+
+
+class PartnerStatementTests(Fixture, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.payee.kind = 'PARTNER_PROFIT'
+        self.payee.save(update_fields=['kind'])
+        self.plan_obj = self.plan(installments=[(self.today,D('300')),(self.today,D('650'))])
+
+    def statement(self, actor):
+        from .selectors import monthly
+        return monthly(actor, self.today, self.payee)
+
+    def test_open_partial_paid_and_reversed_installments(self):
+        rows, _, _, _ = self.statement(self.actor)
+        sale, = rows[0]['partner_sales']
+        self.assertEqual((sale['full'],sale['partial'],sale['count'],sale['pending']), (0,0,2,0))
+        self.assertIn(self.product.name,sale['products'])
+        self.assertEqual(sale['value']+sale['adjustment']-sale['cmv']-sale['tax']-sale['other'], sale['profit'])
+        self.assertEqual((sale['value'],sale['base'],sale['profit']), (950,D('877.50'),D('877.50')))
+        self.receipt(self.plan_obj,'300')
+        partial = self.receipt(self.plan_obj,'325',index=1)
+        self.payment('10')
+        rows, events, start, end = self.statement(self.actor)
+        sale, = rows[0]['partner_sales']
+        self.assertEqual((sale['count'],sale['full'],sale['partial']), (2,1,1))
+        self.assertEqual((sale['released'],sale['paid'],sale['pending']),
+                         (D('32.91'),10,D('22.91')))
+        first,second = sale['parts']
+        self.assertEqual((first['forecast'],first['paid'],first['pending']), (D('21.94'),10,D('11.94')))
+        self.assertEqual((second['forecast'],second['released'],second['pending']), (D('21.94'),D('10.97'),D('10.97')))
+        self.assertEqual(rows[0]['total'], sale['pending'])
+        from .exports import datasets, render_pdf
+        from apps.reporting.test_pdf_layout import render_with_text
+        sale_sheet, part_sheet = datasets(rows,events,[],start,end).sections[-2:]
+        self.assertEqual((len(sale_sheet.rows), len(part_sheet.rows)), (1,2))
+        self.assertEqual(sale_sheet.rows[0][sale_sheet.headers.index('A receber')], D('22.91'))
+        content, drawn = render_with_text(render_pdf,rows,events,[],start,end,'MVet')
+        self.assertTrue(content.startswith(b'%PDF-'))
+        self.assertTrue(any('R$ 22,91' in t for _,t in drawn))
+        from django.urls import reverse
+        self.client.force_login(self.actor)
+        page = self.client.get(reverse('commission_monthly'),{'month':self.today.strftime('%Y-%m')})
+        self.assertContains(page,'Comissão da parcela')
+        self.assertContains(page,'Lucro antes da comissão')
+        s.reverse_receipt(actor=self.actor,entry_id=partial.pk,date=self.today,key=uuid4(),reason='Estorno teste')
+        sale, = self.statement(self.actor)[0][0]['partner_sales']
+        self.assertEqual((sale['full'],sale['partial'],sale['pending']), (1,0,D('11.94')))
+
+    def test_own_report_hides_restricted_economic_detail_in_all_formats(self):
+        from .exports import datasets, render_pdf
+        from apps.reporting.test_pdf_layout import render_with_text
+        from django.urls import reverse
+        rows, events, start, end = self.statement(self.employee)
+        self.assertEqual(len(rows),1)
+        self.assertFalse(rows[0]['show_partner_costs'])
+        self.assertNotIn('cmv',rows[0]['partner_sales'][0])
+        sheets = datasets(rows, events, [], start, end).sections
+        self.assertNotIn('CMV',sheets[-2].headers)
+        _, drawn = render_with_text(render_pdf,rows,events,[],start,end,'MVet')
+        self.assertFalse(any(t=='CMV' for _,t in drawn))
+        self.client.force_login(self.employee)
+        response = self.client.get(reverse('commission_monthly'))
+        self.assertContains(response,'Comissão da parcela')
+        self.assertNotContains(response,'<th>CMV</th>')
+
+    def test_negative_profit_manual_override_and_cancellation(self):
+        from apps.sales.taxes import change_rate
+        from apps.sales.services import cancel
+        s.adjust(actor=self.actor, plan_id=self.plan_obj.pk, revision=self.plan_obj.revision,
+                 rate=D(5),override_total=D('30'),key=uuid4(),reason='Total manual')
+        change_rate(actor=self.actor, rule_id=self.rule.pk, rate=D(100),effective_from=self.today,
+                    base='REVENUE',reason='Tributo de teste',revision=0)
+        sale, = self.statement(self.actor)[0][0]['partner_sales']
+        self.assertLess(sale['profit'],0)
+        self.assertEqual((sale['base'],sale['forecast'],sale['manual']), (0,30,True))
+        self.assertEqual([p['forecast'] for p in sale['parts']], [15,15])
+        self.sale.refresh_from_db()
+        cancel(actor=self.actor,sale_id=self.sale.pk,reason='Cancelamento teste')
+        sale, = self.statement(self.actor)[0][0]['partner_sales']
+        self.assertEqual((sale['forecast'],sale['pending'],sale['cancelled']), (0,0,True))
