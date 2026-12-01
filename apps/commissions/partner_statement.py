@@ -107,7 +107,7 @@ def pdf_sections(person, width):
         cols.append(('Base da comissão','base'))
         result.append(table([[p(label,HEADER) for label,_ in cols],
                              [p(sale[key],NUMBER) for _,key in cols]], [width/len(cols)]*len(cols)))
-        method = 'Cancelada' if sale['cancelled'] else 'Valor manual' if sale['manual'] else f"{fmt(sale['rate'])}%"
+        method = 'Cancelada' if sale['cancelled'] else 'Valor manual' if sale['manual'] else f"{number_format(sale['rate'], 4)}%"
         result.append(p(f"{method} · Comissão prevista R$ {fmt(sale['forecast'])} · "
                         f"Parcelas recebidas {sale['full']}/{sale['count']} · Parciais {sale['partial']} · "
                         f"A receber R$ {fmt(sale['pending'])}", SMALL))
