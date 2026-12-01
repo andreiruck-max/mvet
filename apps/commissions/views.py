@@ -160,7 +160,12 @@ def monthly(request):
             except ValidationError as exc:
                 return HttpResponseBadRequest('; '.join(exc.messages))
         rows,events,start,end=q.monthly(request.user,form.cleaned_data['month'],form.cleaned_data.get('payee'))
-    return render(request,'commissions/monthly.html',{'form':form,'rows':rows,'events':events,'start':start,'end':end},status=200 if form.is_valid() else 400)
+    from .partner_statement import NOTES
+    standard_rows = [row for row in rows if 'partner_sales' not in row]
+    return render(request, 'commissions/monthly.html', {
+        'form': form, 'rows': rows, 'standard_rows': standard_rows, 'events': events,
+        'start': start, 'end': end, 'partner_notes': NOTES,
+    }, status=200 if form.is_valid() else 400)
 
 @login_required
 @require_http_methods(['GET','POST'])

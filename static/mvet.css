@@ -209,3 +209,46 @@ main.workspace{padding:12px 14px}
 .evolution-page tfoot{font-weight:700;border-top:2px solid var(--border,#ccd8df)}
 .evolution-page h2{font-size:18px;margin-top:22px}
 @media(max-width:600px){.evolution-page .projection-cards{grid-template-columns:minmax(0,1fr)}}
+
+/* Monthly profit partner statement. Each sale opens its own installment schedule. */
+.partner-report {min-width:0}
+.partner-report header h2 {margin-bottom:0}
+.partner-ledger {--ledger-cols:minmax(12rem,2.4fr) repeat(4,minmax(0,1fr));margin-top:1rem}
+.partner-ledger.with-costs {--ledger-cols:minmax(12rem,2.4fr) repeat(6,minmax(0,1fr))}
+.partner-line {display:grid;grid-template-columns:var(--ledger-cols);align-items:center;gap:.7rem;padding:.65rem .8rem;text-align:right;font-variant-numeric:tabular-nums}
+.partner-line>:first-child {text-align:left;overflow-wrap:anywhere}
+.partner-head {font-size:.78rem;font-weight:650;color:var(--muted);background:var(--bg);border-radius:6px}
+.partner-sale {border-bottom:1px solid var(--border)}
+.partner-sale summary {cursor:pointer;list-style:none}
+.partner-sale summary::-webkit-details-marker {display:none}
+.partner-sale summary:hover,.partner-sale[open] summary {background:var(--bg)}
+.partner-sale summary:focus-visible {outline:2px solid var(--focus)}
+.partner-identity {position:relative;padding-left:1rem}
+.partner-identity::before {content:'›';position:absolute;left:0;color:var(--focus);font-weight:700}
+.partner-sale[open] .partner-identity::before {transform:rotate(90deg)}
+.partner-line small,.partner-line em {display:block;color:var(--muted);font-size:.76rem;font-style:normal}
+.partner-line span:not(.partner-identity)>small {display:none}
+.partner-detail {padding:.65rem 1rem 1rem;border-left:3px solid var(--focus)}
+.partner-detail p {overflow-wrap:anywhere}
+.partner-parts th,.partner-parts td {text-align:right;font-variant-numeric:tabular-nums;white-space:normal}
+.partner-parts :is(th,td):first-child {text-align:left}
+.partner-closing {margin-top:1.25rem;border-top:2px solid var(--focus)}
+.partner-closing h3 {margin:.8rem 0}
+.partner-closing dl {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;padding:.85rem;background:var(--bg);border-radius:6px;margin:0 0 .75rem}
+.partner-closing dt {font-size:.8rem;color:var(--muted)}
+.partner-closing dd {margin:.15rem 0 0;font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums}
+@media (max-width:950px) {
+  .partner-head {display:none}
+  .partner-line {grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;text-align:left}
+  .partner-line span:not(.partner-identity)>small {display:block}
+  .partner-identity {grid-column:1/-1}
+  .partner-closing dl {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:650px) {
+  .partner-parts,.partner-parts tbody {display:block;width:100%;min-width:0}
+  .partner-parts thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .partner-parts tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--border)}
+  .workspace .partner-parts td {display:block;text-align:left;padding:.35rem .1rem;border:0}
+  .partner-parts td:before {display:block;content:attr(data-label);color:var(--muted);font-size:.76rem}
+  .partner-detail {padding:.65rem}
+}

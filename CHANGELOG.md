@@ -1,3 +1,5 @@
+01/12/2026 — MVet 2.0: apuração do parceiro sobre lucro compacta na tela, no PDF e no Excel, com custos agrupados e fechamento de vendas, recebimentos, parcelas em aberto e comissão.
+
 30/11/2026 — MVet 2.0: classificação explícita de títulos e movimentos manuais, consulta de caixa por classificação, reclassificação administrativa auditada e valor da venda separado da base na apuração mensal de comissões e exportações. Parceiro por lucro dispõe de demonstrativo por venda e parcela em tela, Excel e PDF. ADR 0063.
 
 18/11/2026 — Comissões: valor da venda (produtos − desconto + frete recebido) exibido separadamente da base no controle, conferência e detalhe. Cálculos e valores das comissões preservados.
