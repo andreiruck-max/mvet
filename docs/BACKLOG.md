@@ -293,3 +293,7 @@ Uma única PR em rascunho até comando explícito de integrar: baixa parcial ace
 - Em validação: DRE mensal em colunas e confirmação com recebimento integral a partir do rascunho de compra (MVet 2.0).
 
 - Na mesma PR: layout responsivo da conferência de compras e remoção das declarações obrigatórias, com validações mantidas.
+
+## Fluxo diário e apuração por recebimento (01/12/2026)
+
+Baixa confirmada no vencimento, previsão diária sem conta e fechamento da comissão por data efetiva de liberação. Detalhes em FINANCE.md, COMMISSIONS.md e ADR 0064.

@@ -1,3 +1,5 @@
+01/12/2026 — Pagamento no vencimento registrado no realizado, previsão diária de parcelas sem conta e comissão liberada por recebimentos do período, inclusive de vendas anteriores.
+
 01/12/2026 — Apuração do parceiro: ordenação por coluna na tela e exportação por tipo de venda ou parcela, com cliente, ordem cronológica e fechamento integral.
 
 01/12/2026 — Apuração do parceiro: vendas agrupadas por recebimento do cliente e comparação de lucro e base em centavos na tela e nas exportações.

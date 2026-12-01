@@ -7,7 +7,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from apps.inventory.services import domain_lock
-from django.db.models import F
+from django.db.models import F, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.utils import timezone
@@ -174,8 +174,8 @@ def cash(request):
             today_summary={'end':today,'actual':sum((row['final'] for row in rows if row['date']==today),Decimal('0'))}
         else:
             today_summary=selectors.cash_summary(today,today,account_id,active_only=True)
-        pending=Title.objects.filter(status='OPEN',settled__lt=F('amount'),direction='PAY',due_date__lte=data['end']).select_related('account','purchase_installment__purchase__supplier').order_by('due_date','pk')
-        if account_id: pending=pending.filter(account_id=account_id)
+        pending=selectors.pending_cash_titles(data['end']).filter(direction='PAY').select_related('account','purchase_installment__purchase__supplier').order_by('due_date','pk')
+        if account_id: pending=pending.filter(forecast_account_id=account_id)
         pending=Paginator(pending,20).get_page(request.GET.get('payments_page'))
         dates=[data['start']+timedelta(days=i) for i in range((data['end']-data['start']).days+1)]
         page=Paginator(dates,len(dates)).get_page(1)
@@ -184,7 +184,9 @@ def cash(request):
         days=[{'date':date,'rows':values} for date,values in grouped.items()]
         matrix,day_totals=selectors.cash_matrix(rows,page.object_list,data['mode'])
         from apps.integrations.bank_services import balance_badge
-        for bank in matrix: bank['bling_badge']=balance_badge(bank['account'])
+        for bank in matrix:
+            if bank['account'] is not None:
+                bank['bling_badge'] = balance_badge(bank['account'])
     return render(request,'reporting/cash.html',{'form':form,'rows':rows,'days':days,'page':page,'unallocated':unallocated,'summary':summary,'pending':pending,'matrix':matrix,'day_totals':day_totals,'today':today,'today_summary':today_summary})
 
 
@@ -199,7 +201,7 @@ def cash_api(request):
     if d.get('category'):
         return JsonResponse({'classified_days': selectors.classified_cash_report(d)['rows']})
     rows,unallocated=selectors.daily_cash(d['start'],d['end'],d['account'].pk if d['account'] else None,active_only=True)
-    return JsonResponse({'days':[{k:(v.pk if k=='account' else str(v)) for k,v in row.items()} for row in rows],'unallocated':{k:str(v) for k,v in unallocated.items()}})
+    return JsonResponse({'days':[{k:(getattr(v, 'pk', None) if k=='account' else str(v)) for k,v in row.items()} for row in rows if row['account'] or d['mode']=='projected'],'unallocated':{k:str(v) for k,v in unallocated.items()}})
 
 
 @login_required
@@ -212,7 +214,26 @@ def day_detail(request,pk,date):
         from django.http import Http404
         raise Http404
     rows=Entry.objects.filter(account=account,operation__date=day).select_related('operation').order_by('pk')
-    return render(request,'finance/day.html',{'account':account,'date':day,'page':Paginator(rows,50).get_page(request.GET.get('page'))})
+    pending = None
+    mode = request.GET.get('mode')
+    if mode == 'actual':
+        rows = rows.filter(operation__status='POSTED')
+    elif mode == 'projected':
+        today = timezone.localdate()
+        forecast_day = max(today, account.opening_date)
+        movements = Q(operation__status='POSTED', operation__date=day)
+        if day == today:
+            movements |= Q(operation__status='PLANNED', operation__date__lte=day)
+        elif day > today:
+            movements |= Q(operation__status='PLANNED', operation__date=day)
+        rows = Entry.objects.filter(movements, account=account).select_related('operation').order_by('pk')
+        if day >= forecast_day:
+            titles = selectors.pending_cash_titles(day).filter(forecast_account_id=account.pk)
+            if day > forecast_day:
+                titles = titles.filter(due_date=day)
+            pending = Paginator(titles.order_by('due_date', 'pk'), 50).get_page(request.GET.get('titles_page'))
+    return render(request, 'finance/day.html', {'account':account, 'date':day, 'pending':pending,
+        'page':Paginator(rows,50).get_page(request.GET.get('page'))})
 
 
 @login_required
@@ -307,22 +328,29 @@ def settlement_form(request,pk):
 @permission_required(['core.operate_finance','core.pay_titles'],raise_exception=True)
 def due_payment(request,pk):
     from .models import DuePayment
-    from .due_payments import configure
-    title=get_object_or_404(Title,pk=pk,direction='PAY')
-    scheduled=DuePayment.objects.filter(title=title).first()
-    form=forms.DuePaymentForm(request.POST if request.method=='POST' else None, initial={
-        'account':scheduled.account_id if scheduled else title.account_id,
-        'enabled':scheduled.enabled if scheduled else True,'revision':title.revision})
-    if request.method=='POST' and form.is_valid():
-        data=form.cleaned_data
+    from .due_payments import confirm
+    from django.utils.formats import number_format
+    title = get_object_or_404(Title, pk=pk, direction='PAY')
+    scheduled = DuePayment.objects.filter(title=title, enabled=True).first()
+    form = forms.DuePaymentForm(request.POST if request.method == 'POST' else None,
+        scheduled=bool(scheduled), initial={'account': scheduled.account_id if scheduled else title.account_id,
+                                           'revision': title.revision})
+    if request.method == 'POST' and form.is_valid():
+        data = form.cleaned_data
+        cancel = data['action'] == 'cancel'
         try:
-            configure(actor=request.user,title_id=pk,account_id=data['account'].pk if data['account'] else None,
-                enabled=data['enabled'],revision=data['revision'])
-            messages.success(request,'Baixa no vencimento programada.' if data['enabled'] else 'Baixa automática desativada.')
-            return redirect('financial_title',pk=pk)
-        except (ValidationError,IntegrityError) as exc:error(form,exc)
-    return render(request,'finance/form.html',{'form':form,'title':'Pagar no vencimento',
-        'button':'Salvar programação','help':f'{title.description} · Vencimento {title.due_date:%d/%m/%Y}. A programação acompanha alterações de vencimento e baixa somente o saldo restante. Conta escolhida é preservada; alterações de conta prevista não mudam esta autorização.'})
+            confirm(actor=request.user, title_id=pk, account_id=data['account'].pk if data['account'] else None,
+                    revision=data['revision'], cancel_schedule=cancel)
+            messages.success(request, 'Programação desativada.' if cancel else
+                             f'Pagamento registrado no realizado em {title.due_date:%d/%m/%Y}.')
+            return redirect('financial_title', pk=pk)
+        except (ValidationError, IntegrityError) as exc:
+            error(form, exc)
+    return render(request, 'finance/form.html', {'form': form, 'title': 'Pagar no vencimento',
+        'button': 'Confirmar ação' if scheduled else 'Confirmar pagamento',
+        'help': f'{title.description} · R$ {number_format(title.remaining, 2, force_grouping=True)} · '
+                f'Vencimento {title.due_date:%d/%m/%Y}. A confirmação registra o saldo restante no fluxo '
+                'realizado nessa data. O agendamento no banco é feito separadamente.'})
 
 
 @login_required

@@ -156,12 +156,23 @@ class TitleEditForm(forms.ModelForm):
 
 
 class DuePaymentForm(forms.Form):
-    account=forms.ModelChoiceField(label='Conta para a baixa automática',queryset=Account.objects.filter(active=True),required=False)
-    enabled=forms.BooleanField(label='Pagar no vencimento (baixa automática no MVet)',required=False,
-        help_text='Não envia pagamento ao banco. Baixa o saldo restante no vencimento, sem juros/descontos. Se o MVet estiver desligado, processa ao voltar a funcionar, mantendo a data do vencimento.')
-    revision=forms.IntegerField(widget=forms.HiddenInput)
+    action = forms.ChoiceField(label='Ação', choices=[('pay', 'Registrar pagamento no vencimento')],
+                               initial='pay', widget=forms.HiddenInput)
+    account = forms.ModelChoiceField(label='Conta do pagamento', queryset=Account.objects.filter(active=True))
+    revision = forms.IntegerField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, scheduled=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if scheduled:
+            self.fields['action'].widget = forms.Select()
+            self.fields['action'].choices = [
+                ('pay', 'Registrar pagamento no vencimento'),
+                ('cancel', 'Desativar a programação anterior'),
+            ]
+            self.fields['account'].required = False
 
     def clean(self):
-        data=super().clean()
-        if data.get('enabled') and not data.get('account'):self.add_error('account','Selecione a conta para a baixa.')
+        data = super().clean()
+        if data.get('action') == 'pay' and not data.get('account') and 'account' not in self.errors:
+            self.add_error('account', 'Selecione a conta para a baixa.')
         return data
