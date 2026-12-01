@@ -2,11 +2,13 @@
 from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.http import HttpResponse
+from django.utils.text import slugify
 from apps.core.models import Company
 from apps.core.services import audit
 from apps.reporting.datasets import Dataset
 from apps.reporting.files import xlsx
 from .models import Payment
+from . import partner_statement
 
 NOTES = ('Valor da venda inclui frete recebido. Eventos antigos sem esse total usam o valor atual da venda. A comissão é liberada conforme o recebimento das parcelas. Base: P = produtos − descontos; L = lucro da venda antes da comissão. '
          'O total aplicado pode incluir ajuste manual; no lucro, o total é dividido igualmente nas parcelas; recebimentos parciais liberam proporcionalmente, com arredondamento. '
@@ -16,7 +18,13 @@ NOTES = ('Valor da venda inclui frete recebido. Eventos antigos sem esse total u
          'O relatório inclui os registros existentes até a emissão, com corte no encerramento do mês.')
 
 
-def datasets(rows, events, payments, start, end):
+def datasets(rows, events, payments, start, end, report_type=''):
+    if report_type:
+        sales, installments, closing = partner_statement.datasets(rows, start, end, report_type)
+        selected = installments if report_type.startswith('parts_') else sales
+        selected.title = dict(partner_statement.REPORT_TYPES)[report_type]
+        selected.sections = [closing]
+        return selected
     notes = f'Apuração: {start:%d/%m/%Y} a {end:%d/%m/%Y}. ' + NOTES
     summary = Dataset('Comissões - resumo',
         ['Comissionado', 'Liberada no mês', 'Pago no mês', 'Pago da apuração',
@@ -45,7 +53,7 @@ def datasets(rows, events, payments, start, end):
     return summary
 
 
-def render_pdf(rows, events, payments, start, end, company):
+def render_pdf(rows, events, payments, start, end, company, report_type=''):
     from reportlab.platypus import PageBreak, Spacer
     from apps.reporting.pdf_layout import Report, p, fmt, table, HEADING, SECTION, SMALL, HEADER, NUMBER, BOLD
     report = Report('Demonstrativo de comissões', company, wide=True)
@@ -57,7 +65,7 @@ def render_pdf(rows, events, payments, start, end, company):
         story += [p('Demonstrativo de comissões', HEADING), p(f'{person} · Apuração: {start:%d/%m/%Y} a {end:%d/%m/%Y}', BOLD), Spacer(1, 6)]
         if 'partner_sales' in row:
             from .partner_statement import pdf_sections
-            story.extend(pdf_sections(row, report.width))
+            story.extend(pdf_sections(row, report.width, report_type))
             continue
         summary = datasets([row], [], [], start, end)
         data = [[p(h, HEADER) for h in summary.headers[1:]],
@@ -97,7 +105,7 @@ def render_pdf(rows, events, payments, start, end, company):
     return report.build(story)
 
 
-def export_monthly(request, month, payee=None):
+def export_monthly(request, month, payee=None, *, report_type=''):
     file_format = request.GET.get('export')
     if file_format not in ('pdf', 'xlsx'):
         raise ValidationError('Formato de exportação inválido.')
@@ -107,20 +115,28 @@ def export_monthly(request, month, payee=None):
     with transaction.atomic():
         domain_lock()
         rows, events, start, end = monthly(request.user, month, payee)
-        payments = list(Payment.objects.filter(payee_id__in=[r['payee'].pk for r in rows],date__range=(start,end))
-                    .select_related('payee','command').order_by('payee__name','date','pk'))
+        if report_type:
+            rows = [row for row in rows if 'partner_sales' in row]
+            if not rows:
+                raise ValidationError('Selecione um parceiro comercial com comissão sobre lucro para este tipo de relatório.')
+            events, payments = [], []
+        else:
+            payments = list(Payment.objects.filter(payee_id__in=[r['payee'].pk for r in rows], date__range=(start,end))
+                            .select_related('payee','command').order_by('payee__name','date','pk'))
     limit = 2000 if file_format == 'pdf' else 10000
-    partner_lines = sum(1 + len(sale['parts']) for row in rows for sale in row.get('partner_sales', []))
+    partner_lines = sum(len(entries) for row in rows if 'partner_sales' in row
+                        for _, _, entries in partner_statement.report_sections(row, report_type))
     if len(events)+len(payments)+len(rows)+partner_lines > limit:
         raise ValidationError(f'Limite de {limit} registros. Filtre um comissionado; nenhum registro foi omitido.')
     company = Company.objects.get(pk=1)
-    content = (xlsx(datasets(rows, events, payments, start, end), company.name) if file_format == 'xlsx'
-               else render_pdf(rows, events, payments, start, end, company.name))
+    content = (xlsx(datasets(rows, events, payments, start, end, report_type), company.name) if file_format == 'xlsx'
+               else render_pdf(rows, events, payments, start, end, company.name, report_type))
     audit(request.user, company, 'export_report', after={'report':'commissions_monthly','format':file_format,
-        'month':start.isoformat(),'payees':[r['payee'].pk for r in rows],'events':len(events)})
+        'section': report_type or 'complete', 'month':start.isoformat(),'payees':[r['payee'].pk for r in rows],'events':len(events)})
     response = HttpResponse(content,content_type='application/pdf' if file_format == 'pdf' else
                             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = f'attachment; filename="mvet-comissoes-{start:%Y-%m}.{file_format}"'
+    suffix = '-' + slugify(dict(partner_statement.REPORT_TYPES)[report_type]) if report_type else ''
+    response['Content-Disposition'] = f'attachment; filename="mvet-comissoes-{start:%Y-%m}{suffix}.{file_format}"'
     response['Cache-Control'] = 'private, no-store'
     response['X-Content-Type-Options'] = 'nosniff'
     return response

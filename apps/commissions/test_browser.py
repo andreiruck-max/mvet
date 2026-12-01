@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 from unittest import skipUnless
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
@@ -104,6 +105,18 @@ class CommissionBrowser(Fixture,StaticLiveServerTestCase):
             page.screenshot(path='artifacts/partner-statement-mobile.png', full_page=True)
             page.set_viewport_size({'width': 1440, 'height': 1000})
             expect(page.get_by_role('columnheader',name='Comissão da parcela',exact=True)).to_be_visible()
+            value_header = page.locator('.partner-head').get_by_title('Ordenar por Valor da venda')
+            value_header.click()
+            expect(value_header).to_have_attribute('href', re.compile('sale_order=-value'))
+            value_header.click()
+            expect(value_header).to_contain_text('decrescente')
+            sale.locator('summary').click()
+            sale.get_by_title('Ordenar por Valor', exact=True).click()
+            expect(sale.locator('table')).to_be_visible()
+            page.get_by_label('Conteúdo da exportação do parceiro').select_option('parts_open')
+            with page.expect_download() as download:
+                page.get_by_role('button', name='Exportar PDF').click()
+            self.assertIsNone(download.value.failure())
             page.screenshot(path='artifacts/partner-statement-desktop.png', full_page=True)
             page.set_viewport_size({'width': 390, 'height': 844})
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),390)

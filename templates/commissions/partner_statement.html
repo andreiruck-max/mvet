@@ -1,3 +1,4 @@
+{% load l10n %}
 <section class="partner-report panel">
   <header>
     <h2>{{ person.payee }}</h2>
@@ -6,12 +7,13 @@
   {% for label, sales in person.receipt_groups %}
     <h3>Vendas {{ label|lower }} <small>({{ sales|length }})</small></h3>
     <div class="partner-ledger{% if person.show_partner_costs %} with-costs{% endif %}">
-      <div class="partner-line partner-head" aria-hidden="true">
-        <span>Venda / cliente</span><span>Valor da venda</span>{% if person.show_partner_costs %}<span>Custos</span><span>Impostos</span>{% endif %}
-        <span>{% if person.show_partner_costs %}Lucro / base{% else %}Base da comissão{% endif %}</span><span>Recebidas</span><span>Comissão total</span>
+      <div class="partner-line partner-head" id="group-{{ person.payee.pk|unlocalize }}-{{ forloop.counter }}">
+        {% for head in person.sale_headers %}{% if forloop.first %}<span>{% endif %}
+          <a href="{% querystring sale_order=head.next_order plan=None %}#group-{{ person.payee.pk|unlocalize }}-{{ forloop.parentloop.counter }}" title="Ordenar por {{ head.label }}">{{ head.label }}{% include 'commissions/sort_indicator.html' %}</a>{% if forloop.first %} / {% elif forloop.counter == 2 %}</span>{% endif %}
+        {% endfor %}
       </div>
       {% for sale in sales %}
-      <details class="partner-sale">
+      <details class="partner-sale" id="plan-{{ sale.plan_id|unlocalize }}"{% if expanded_plan == sale.plan_id|stringformat:"s" %} open{% endif %}>
         <summary class="partner-line">
           <span class="partner-identity"><strong>{{ sale.customer|default:'Cliente não informado' }}</strong>
             <small>{{ sale.date|date:'d/m/Y' }} · {{ sale.reference }}{% if sale.cancelled %} · Cancelada{% endif %}</small></span>
@@ -29,7 +31,9 @@
           <p>{{ sale.products|linebreaksbr }}</p>
           <p class="muted">{% if sale.manual %}Comissão definida por valor manual{% else %}Percentual aplicado · {{ sale.rate|floatformat:'-4' }}%{% endif %}</p>
           <div class="table-wrap"><table class="partner-parts">
-            <thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Recebido do cliente</th><th>Comissão da parcela</th><th>Liberada</th><th>Paga</th><th>Comissão a receber</th></tr></thead>
+            <thead><tr>{% for head in person.part_headers %}
+              <th aria-sort="{{ head.direction }}"><a title="Ordenar por {{ head.label }}" href="{% querystring part_order=head.next_order plan=sale.plan_id|stringformat:'s' %}#plan-{{ sale.plan_id|unlocalize }}">{{ head.label }}{% include 'commissions/sort_indicator.html' %}</a></th>
+            {% endfor %}</tr></thead>
             <tbody>{% for part in sale.parts %}<tr>
               <td data-label="Parcela">{{ part.number }} · {{ part.state }}</td><td data-label="Vencimento">{{ part.due|date:'d/m/Y' }}</td>
               <td data-label="Valor">{{ part.amount|floatformat:'2g' }}</td><td data-label="Recebido do cliente">{{ part.received|floatformat:'2g' }}</td>
