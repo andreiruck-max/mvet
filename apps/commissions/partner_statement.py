@@ -6,6 +6,7 @@ from django.utils.formats import number_format
 
 from apps.reporting.datasets import Dataset
 from .models import CommissionPlan, Installment
+from .services import rounded
 
 ZERO = Decimal('0.00')
 NOTES = ('Vendido e comissão total usam as vendas ativas do mês. Recebido soma os recebimentos '
@@ -72,9 +73,25 @@ def statements(people, events, start, end, *, show_costs):
             pending=sum((part['pending'] for part in parts), ZERO))
         if show_costs:
             row.update(costs=sale.effective_cmv + sale.shipping_paid + sale.fees + sale.other_costs + sale.extra_costs_total,
-                       tax=sale.tax_amount + sale.difal, profit=sale.contribution + sale.commission)
+                       tax=sale.tax_amount + sale.difal, profit=rounded(sale.contribution + sale.commission))
         result.setdefault(plan.payee_id, []).append(row)
     return result
+
+
+def receipt_groups(sales):
+    groups = {label: [] for label in ('Recebidas integralmente', 'Parcialmente recebidas',
+                                       'Sem recebimento', 'Canceladas')}
+    for sale in sales:
+        if sale['cancelled']:
+            label = 'Canceladas'
+        elif sale['full'] and sale['full'] == sale['count']:
+            label = 'Recebidas integralmente'
+        elif sale['full'] or sale['partial']:
+            label = 'Parcialmente recebidas'
+        else:
+            label = 'Sem recebimento'
+        groups[label].append(sale)
+    return [(label, rows) for label, rows in groups.items() if rows]
 
 
 def closing(sales):
@@ -96,25 +113,26 @@ def datasets(partners, start, end):
     if show_costs:
         sale_headers += ['Custos', 'Impostos', 'Lucro antes da comissão']
     sale_headers += ['Base da comissão', 'Comissão total', 'Parcelas recebidas', 'Recebido no período',
-                     'A receber dos clientes', 'Comissão a receber', 'Situação']
+                     'A receber dos clientes', 'Comissão a receber', 'Situação da venda']
     for person in partners:
         name = str(person['payee'])
         totals.append([name, *(value for _, value in person['closing']), person['total']])
-        for sale in person['partner_sales']:
-            identity = [name, sale['date'], sale['reference'], sale['customer']]
-            values = [*identity, sale['products'], sale['value']]
-            if show_costs:
-                values.extend(sale.get(k) for k in ('costs', 'tax', 'profit'))
-            rows.append([*values, sale['base'], sale['forecast'], f"{sale['full']} de {sale['count']}",
-                         sale['month_received'], sale['outstanding'], sale['pending'],
-                         'Cancelada' if sale['cancelled'] else 'Ativa'])
-            for part in sale['parts']:
-                parts.append([*identity, part['number'], part['due'], part['amount'], part['received'],
-                              part['state'], part['forecast'], part['released'], part['paid'], part['pending']])
+        for label, group in person['receipt_groups']:
+            for sale in group:
+                identity = [name, sale['date'], sale['reference'], sale['customer']]
+                values = [*identity, sale['products'], sale['value']]
+                if show_costs:
+                    values.extend(sale.get(k) for k in ('costs', 'tax', 'profit'))
+                rows.append([*values, sale['base'], sale['forecast'], f"{sale['full']} de {sale['count']}",
+                             sale['month_received'], sale['outstanding'], sale['pending'],
+                             label])
+                for part in sale['parts']:
+                    parts.append([*identity, part['number'], part['due'], part['amount'], part['received'],
+                                  part['state'], part['forecast'], part['released'], part['paid'], part['pending'], label])
     return [Dataset('Vendas do parceiro', sale_headers, rows, notes),
             Dataset('Parcelas do parceiro',
                     ['Parceiro', 'Data da venda', 'Venda', 'Cliente', 'Parcela', 'Vencimento', 'Valor da parcela',
-                     'Recebido do cliente', 'Situação', 'Comissão da parcela', 'Liberada', 'Paga', 'Comissão a receber'],
+                     'Recebido do cliente', 'Situação', 'Comissão da parcela', 'Liberada', 'Paga', 'Comissão a receber', 'Situação da venda'],
                     parts, notes),
             Dataset('Fechamento do parceiro', ['Parceiro', *(label for _, label in TOTAL_COLUMNS),
                     'Comissão liberada a receber'], totals, notes)]
@@ -124,29 +142,26 @@ def pdf_sections(person, width):
     from reportlab.platypus import KeepTogether
     from apps.reporting.pdf_layout import p, table, SECTION, SMALL, HEADER, HEADER_NUMBER, NUMBER, BOLD_NUMBER, fmt
 
-    sales = person['partner_sales']
     show_costs = person['show_partner_costs']
     columns = [('Data / venda', 1.45), ('Cliente / produtos', 3.5), ('Valor da venda', 1.15)]
     if show_costs:
         columns += [('Custos', 1.05), ('Impostos', 1.05)]
     columns += [('Lucro / base da comissão' if show_costs else 'Base da comissão', 1.35), ('Recebidas', .95), ('Comissão total', 1.2)]
-    data = [[p(label, HEADER if i < 2 else HEADER_NUMBER) for i, (label, _) in enumerate(columns)]]
-    for sale in sales:
-        reference = f"{sale['date']:%d/%m/%Y}\n{sale['reference']}"
-        if sale['cancelled']:
-            reference += '\nCancelada'
-        values = [p(reference), [p(sale['customer'] or 'Cliente não informado'), p(sale['products'], SMALL)],
-                  p(sale['value'], NUMBER)]
-        if show_costs:
-            values += [p(sale['costs'], NUMBER), p(sale['tax'], NUMBER)]
-        base = [p(sale['base'], NUMBER)]
-        if show_costs and sale['profit'] != sale['base']:
-            base.append(p(f"Lucro {fmt(sale['profit'])}", SMALL))
-        values += [base, p(f"{sale['full']} de {sale['count']}", NUMBER), p(sale['forecast'], BOLD_NUMBER)]
-        data.append(values)
     result = []
-    if sales:
-        result += [p('Vendas do parceiro', SECTION),
+    for group_label, sales in person['receipt_groups']:
+        data = [[p(label, HEADER if i < 2 else HEADER_NUMBER) for i, (label, _) in enumerate(columns)]]
+        for sale in sales:
+            reference = f"{sale['date']:%d/%m/%Y}\n{sale['reference']}"
+            values = [p(reference), [p(sale['customer'] or 'Cliente não informado'), p(sale['products'], SMALL)],
+                      p(sale['value'], NUMBER)]
+            if show_costs:
+                values += [p(sale['costs'], NUMBER), p(sale['tax'], NUMBER)]
+            base = [p(sale['base'], NUMBER)]
+            if show_costs and sale['profit'] != sale['base']:
+                base.append(p(f"Lucro {fmt(sale['profit'])}", SMALL))
+            values += [base, p(f"{sale['full']} de {sale['count']}", NUMBER), p(sale['forecast'], BOLD_NUMBER)]
+            data.append(values)
+        result += [p(f'Vendas · {group_label}', SECTION),
                    table(data, [width * w / sum(v for _, v in columns) for _, w in columns])]
         headers = ['Venda / parcela', 'Vencimento', 'Valor da parcela', 'Recebido do cliente',
                    'Comissão da parcela', 'Comissão liberada', 'Comissão paga', 'Comissão a receber']
@@ -155,9 +170,9 @@ def pdf_sections(person, width):
             for part in sale['parts']:
                 data.append([p(f"{sale['reference']} · {part['number']}/{sale['count']}"), p(part['due']),
                              *(p(part[key], NUMBER) for key in ('amount', 'received', 'forecast', 'released', 'paid', 'pending'))])
-        result += [p('Recebimentos e comissões por parcela', SECTION),
+        result += [p(f'Parcelas · {group_label}', SECTION),
                    table(data, [width*w for w in (.19, .11, .115, .12, .12, .115, .11, .12)])]
-    else:
+    if not result:
         result.append(p('Nenhuma venda ou saldo em aberto neste período.'))
     metrics = [*person['closing'], ('Comissão liberada a receber', person['total'])]
     result.append(KeepTogether([

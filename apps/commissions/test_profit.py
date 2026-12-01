@@ -231,3 +231,57 @@ class PartnerStatementTests(Fixture, TestCase):
                      key=uuid4(), reason='Desconto corrigido', values=values)
         row, = self.statement(self.actor)[0]
         self.assertEqual([value for _, value in row['closing']][:3], [850, 300, 650])
+
+    def test_receipt_groups_include_partial_first_installment_and_net_reversals(self):
+        from .exports import datasets, render_pdf
+        from apps.reporting.test_pdf_layout import render_with_text
+        from django.urls import reverse
+        paid_sale = self.confirmed(invoice_number='INTEGRAL', products_amount=D('1000'),
+                                   discount=D('100'), shipping_received=D('50'))
+        paid = self.plan(sale_id=paid_sale.pk)
+        self.receipt(paid)
+        last = self.receipt(paid, index=1)
+        open_sale = self.confirmed(invoice_number='ABERTA', products_amount=D('1000'),
+                                   discount=D('100'), shipping_received=D('50'))
+        self.plan(sale_id=open_sale.pk)
+        self.receipt(self.plan_obj, '1')
+        rows, events, start, end = self.statement(self.actor)
+        groups = rows[0]['receipt_groups']
+        self.assertEqual([(label, [s['reference'] for s in sales]) for label, sales in groups], [
+            ('Recebidas integralmente', [paid_sale.reference]),
+            ('Parcialmente recebidas', [self.sale.reference]),
+            ('Sem recebimento', [open_sale.reference]),
+        ])
+        sale_sheet = datasets(rows, events, [], start, end)
+        self.assertEqual([r[-1] for r in sale_sheet.rows], [label for label, _ in groups])
+        self.assertEqual([r[-1] for r in sale_sheet.sections[0].rows],
+                         [label for label, _ in groups for _ in range(2)])
+        _, drawn = render_with_text(render_pdf, rows, events, [], start, end, 'MVet')
+        self.assertEqual([line for _, line in drawn if line.startswith('Vendas · ')],
+                         [f'Vendas · {label}' for label, _ in groups])
+        self.client.force_login(self.actor)
+        html = self.client.get(reverse('commission_monthly')).content.decode()
+        positions = [html.index(f'<h3>{label}') for label, _ in groups]
+        self.assertEqual(positions, sorted(positions))
+        s.reverse_receipt(actor=self.actor, entry_id=last.pk, date=self.today, key=uuid4(), reason='Estorno')
+        groups = dict(self.statement(self.actor)[0][0]['receipt_groups'])
+        self.assertNotIn('Recebidas integralmente', groups)
+        self.assertIn(paid_sale.reference, [r['reference'] for r in groups['Parcialmente recebidas']])
+
+    def test_subcent_cost_does_not_repeat_profit(self):
+        from apps.sales.cost_corrections import correct_cost
+        from .exports import render_pdf
+        from apps.reporting.test_pdf_layout import render_with_text
+        from django.urls import reverse
+        self.sale.refresh_from_db()
+        correct_cost(actor=self.actor, sale_id=self.sale.pk, revision=self.sale.revision, key=uuid4(),
+                     reason='CMV fracionado', costs={self.sale.items.get().pk: D('5.001')})
+        self.sale.refresh_from_db()
+        rows, events, start, end = self.statement(self.actor)
+        sale, = rows[0]['partner_sales']
+        self.assertNotEqual(self.sale.contribution + self.sale.commission, sale['base'])
+        self.assertEqual(sale['profit'], sale['base'])
+        _, drawn = render_with_text(render_pdf, rows, events, [], start, end, 'MVet')
+        self.assertFalse(any(line.startswith('Lucro 8') for _, line in drawn))
+        self.client.force_login(self.actor)
+        self.assertNotContains(self.client.get(reverse('commission_monthly')), '<em>Lucro ')

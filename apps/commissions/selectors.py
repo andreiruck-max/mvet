@@ -80,11 +80,12 @@ def monthly(actor,month,payee=None):
         if event.date>=start or event.pending:detail.append(event)
     partners = [r for r in report.values() if r['payee'].kind == 'PARTNER_PROFIT']
     if partners:
-        from .partner_statement import closing, statements
+        from .partner_statement import closing, receipt_groups, statements
         show_costs = actor.has_perm('core.view_costs') and actor.has_perm('core.view_margins')
         sales = statements(people, events, start, end, show_costs=show_costs)
         for partner in partners:
             partner['partner_sales'] = sales.get(partner['payee'].pk, [])
+            partner['receipt_groups'] = receipt_groups(partner['partner_sales'])
             partner['closing'] = closing(partner['partner_sales'])
             partner['show_partner_costs'] = show_costs
     for r in report.values():r['total']=r['previous']+r['pending']
