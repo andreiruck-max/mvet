@@ -105,6 +105,10 @@ class PurchaseItem(models.Model):
     invoice_other_tax=money('II / IPI devolvido incluídos na NF (R$)')
     invoice_st=money('ICMS-ST/FCP-ST incluído na NF (R$)')
     recoverable_tax=money('Créditos tributários recuperáveis (R$)')
+    credit_evidence = models.CharField(
+        'Referência do comprovante do crédito', max_length=200, blank=True, default='',
+        help_text='Indique o documento ou a apuração contábil que comprova o valor deste item.',
+    )
     fiscal_components=models.JSONField(default=dict,blank=True,editable=False)
     allocated_total=money('Valor incorporado ao estoque')
     landed_unit_cost=models.DecimalField(max_digits=24,decimal_places=6,default=0)

@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.utils import timezone
 from apps.sales.tests import Fixture
 from apps.products.models import Product
-from apps.purchases.models import Supplier
+from apps.purchases.models import Purchase, Supplier
 from apps.purchases import services as purchases
 from apps.finance.models import FinancialEntry, FinancialTitle
 from apps.inventory.models import StockMovement
@@ -107,18 +107,27 @@ class PurchaseEntryTaxTests(Fixture, TestCase):
         purchase=self.import_note(invoice,treatments=treatments)
         self.assertEqual(purchase.items.count(),7)
 
-    def test_credit_preserved_on_edit_without_required_attestation(self):
+    def test_documented_credit_survives_import_and_edit(self):
         from uuid import uuid4
         invoice=self.stage_invoice()
         treatments=[dict(mode='STOCK',discount=D(r[3]),ncm=r[5],ipi=D(r[4]),recoverable_tax=D('10') if i==0 else D(0)) for i,r in enumerate(ROWS)]
+        with self.assertRaisesMessage(ValidationError, 'referência do comprovante'):
+            self.import_note(invoice, treatments=treatments)
+        treatments[0]['credit_evidence'] = 'Apuração de teste X-21'
+        with self.assertRaisesMessage(ValidationError, 'CNPJ comprador'):
+            self.import_note(invoice, treatments=treatments)
+        self.assertFalse(Purchase.objects.exists())
+        self.connection.company.purchase_credit_policy = 'Regra contábil de teste'
+        self.connection.company.save(update_fields=['purchase_credit_policy'])
         p=self.import_note(invoice,treatments=treatments)
         self.assertEqual(p.total,D('3760.24'))
         self.assertEqual(p.acquisition_total,D('4295.78'))
-        lines=[{k:getattr(i,k) for k in ('product_id','quantity','unit_cost','discount','ncm','ipi','st','difal','invoice_st','invoice_other_tax','recoverable_tax','fiscal_components')} for i in p.items.all()]
+        lines=[{k:getattr(i,k) for k in ('product_id','quantity','unit_cost','discount','ncm','ipi','st','difal','invoice_st','invoice_other_tax','recoverable_tax','credit_evidence','fiscal_components')} for i in p.items.all()]
         p=purchases.save_draft(actor=self.actor,key=uuid4(),purchase_id=p.pk,revision=p.revision,
             data={k:getattr(p,k) for k in purchases.FIELDS},items=lines,
             installments=[(i.due_date,i.amount,i.notes) for i in p.installments.all()])
         self.assertEqual(p.items.first().recoverable_tax,D('10'))
+        self.assertEqual(p.items.first().credit_evidence, 'Apuração de teste X-21')
         self.assertEqual(p.acquisition_total,D('4295.78'))
         purchases.confirm(actor=self.actor,purchase_id=p.pk,revision=p.revision)
 
@@ -169,7 +178,6 @@ class PurchaseEntryTaxTests(Fixture, TestCase):
 
     def test_preview_rolls_back_and_requires_purchase_permission(self):
         from django.urls import reverse
-        from apps.purchases.models import Purchase
         invoice=self.stage_invoice()
         self.client.force_login(self.actor)
         data=dict(revision=invoice.revision,supplier=self.supplier.pk,location=self.location.pk,
@@ -180,6 +188,16 @@ class PurchaseEntryTaxTests(Fixture, TestCase):
             data.update({f'products-{idx}-product':product.pk,f'products-{idx}-mode':'STOCK',f'products-{idx}-discount':row[3].replace('.',','),f'products-{idx}-ncm':row[5],f'products-{idx}-ipi':row[4].replace('.',',')})
         response=self.client.post(reverse('bling_purchase_detail',args=[invoice.pk]),data)
         self.assertContains(response,'4.305,78')
+        data['products-0-recoverable_tax'] = '10.00'
+        url = reverse('bling_purchase_detail', args=[invoice.pk])
+        self.assertIn('Informe a referência do comprovante de cada item com crédito recuperável.',
+                      self.client.post(url, data).context['form'].non_field_errors())
+        data['products-0-credit_evidence'] = 'Apuração de teste X-22'
+        self.assertIn('Crédito recuperável exige regra contábil configurada para o CNPJ comprador.',
+                      self.client.post(url, data).context['form'].non_field_errors())
+        self.connection.company.purchase_credit_policy = 'Regra de teste'
+        self.connection.company.save(update_fields=['purchase_credit_policy'])
+        self.assertContains(self.client.post(url, data), '4.295,78')
         self.assertFalse(Purchase.objects.exists())
         self.assertFalse(FinancialTitle.objects.exists())
         self.client.force_login(self.operator)

@@ -3,7 +3,7 @@ from django import forms
 from apps.expenses.category_fields import NonstockCategoryField
 from apps.inventory.models import StockLocation
 from apps.products.models import Product
-from apps.purchases.models import Supplier, Purchase
+from apps.purchases.models import Supplier, Purchase, PurchaseItem
 from .forms import QueryForm, MoneyInput
 
 
@@ -67,6 +67,7 @@ class PurchaseProductForm(forms.Form):
     new_unit=forms.CharField(label='Unidade no MVet',max_length=12,initial='UN',required=False)
 
     invoice_st=forms.DecimalField(label='ST/FCP-ST incluído na NF (R$)',max_digits=18,decimal_places=2,min_value=0,required=False,initial=Decimal('0'))
+    credit_evidence = PurchaseItem._meta.get_field('credit_evidence').formfield()
     recoverable_tax=forms.DecimalField(label='Crédito tributário recuperável da linha (R$)',max_digits=18,decimal_places=2,min_value=0,required=False,initial=Decimal('0'),help_text='Conferir com a contabilidade. Excluído do custo, sem reduzir a obrigação fiscal/fornecedor.')
 
     def clean(self):

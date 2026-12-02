@@ -27,7 +27,7 @@ def invoice_element(raw, payload):
 
 
 def buyer_evidence(info, key):
-    # Third-party NF: the buyer is dest. On a self-issued incoming NF it is emit.
+    # tpNF is from the issuer’s perspective; keep both parties for the buyer check.
     issuer = info.findtext('n:emit/n:CNPJ', namespaces=NS)
     if not issuer:
         return None

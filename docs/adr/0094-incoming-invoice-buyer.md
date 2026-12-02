@@ -6,6 +6,8 @@ comparar com a conexão da empresa. Em NF de entrada de emissão própria, a
 compradora é a emitente e a direção no XML deve ser de entrada. O destinatário
 pode ser o fornecedor. Se cadastrado, o CNPJ local deve coincidir com a conexão.
 
+O indicador tpNF descreve a perspectiva do emitente. Uma entrada emitida por terceiro pertence a ele mesmo quando o destinatário é o CNPJ local. Uma saída emitida por terceiro com destinatário local confirma a identidade. Uma direção ausente não desfaz divergência já identificada.
+
 Uma divergência conhecida bloqueia rascunho, confirmação e recebimento, sem
 salvar itens nem dados de contato de outra empresa. A fila guarda apenas a
 identificação da nota e o resultado. Falha temporária de leitura do XML não

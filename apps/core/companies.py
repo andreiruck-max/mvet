@@ -3,7 +3,7 @@ import re
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
@@ -16,6 +16,7 @@ class CompanyRegistryForm(forms.Form):
     name = forms.CharField(label="Razão social", max_length=180)
     trade_name = forms.CharField(label="Nome fantasia", max_length=180, required=False)
     cnpj = forms.CharField(label="CNPJ (preencher quando disponível)", max_length=18, required=False)
+    purchase_credit_policy = Company._meta.get_field("purchase_credit_policy").formfield()
     revision = forms.IntegerField(widget=forms.HiddenInput, initial=0)
 
     def clean_cnpj(self):
@@ -29,16 +30,21 @@ class CompanyRegistryForm(forms.Form):
 
 
 @transaction.atomic
-def save_company(*, actor, company_id=None, name, trade_name='', cnpj=None, revision=0):
+def save_company(*, actor, company_id=None, name, trade_name='', cnpj=None, revision=0, purchase_credit_policy=None):
     master(actor)
+    scope = getattr(actor, '_mvet_company_scope', None)
+    if scope is not None and scope.group:
+        raise PermissionDenied('O Grupo permite apenas consulta.')
     company = (Company.objects.select_for_update().get(pk=company_id)
                if company_id is not None else Company(active=False))
     if company.revision != revision:
         raise ValidationError('Cadastro alterado por outra sessão. Reabra a tela.')
     if company.cnpj and company.cnpj != cnpj:
         raise ValidationError('O CNPJ identifica a empresa e não pode ser trocado por esta tela.')
-    before = {k: getattr(company, k) for k in ('name', 'trade_name', 'cnpj', 'active', 'revision')}
+    before = {k: getattr(company, k) for k in ('name', 'trade_name', 'cnpj', 'active', 'revision', 'purchase_credit_policy')}
     company.name, company.trade_name, company.cnpj = name, trade_name, cnpj or None
+    if purchase_credit_policy is not None:
+        company.purchase_credit_policy = purchase_credit_policy.strip()
     company.revision += 1
     company.full_clean()
     company.save()
@@ -51,9 +57,11 @@ def save_company(*, actor, company_id=None, name, trade_name='', cnpj=None, revi
 @require_http_methods(['GET', 'POST'])
 def registry(request, pk=None):
     master(request.user)
+    if request.method == 'POST' and request.session.get('company_selection') == 'group':
+        raise PermissionDenied('O Grupo permite apenas consulta.')
     company = get_object_or_404(Company, pk=pk) if pk is not None else None
     form = CompanyRegistryForm(request.POST if request.method == 'POST' else None,
-        initial={k: getattr(company, k) for k in ('name', 'trade_name', 'cnpj', 'revision')} if company else None)
+        initial={k: getattr(company, k) for k in ('name', 'trade_name', 'cnpj', 'revision', 'purchase_credit_policy')} if company else None)
     if request.method == 'POST' and form.is_valid():
         try:
             company = save_company(actor=request.user, company_id=pk, **form.cleaned_data)
