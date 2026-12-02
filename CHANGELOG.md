@@ -501,3 +501,5 @@ MVet 3.0 — NF-e de entrada destinada a outro CNPJ fica bloqueada na conferênc
 MVet 3.0 — Compra manual: impostos e créditos recuperáveis por produto, parcelas pelo valor do fornecedor e recebimento pelo custo real da linha.
 
 MVet 3.0 — Créditos de compra dependem da orientação contábil cadastrada no CNPJ e da referência do comprovante de cada item. O rascunho mostra quando falta comprovação e a confirmação preserva a regra aplicada na auditoria (ADR 0096).
+
+MVet 3.0 — Conferência de compras do Bling: descontos, tributos e encargos do XML por SKU; ST e DIFAL externos por NCM. A prévia mostra parcelas do fornecedor e custo de aquisição sem salvar nem movimentar o banco.

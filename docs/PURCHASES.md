@@ -112,3 +112,11 @@ estoque. O recebimento usa o total exato da linha; o custo unitário mostrado
 tem seis casas e não é multiplicado novamente para lançar o estoque.
 
 Para apropriar crédito recuperável, o master informa a referência da regra da contabilidade no cadastro da empresa compradora. Em cada item com crédito, registre o valor e a referência do documento ou apuração que o comprova. A confirmação verifica novamente a regra e registra a orientação vigente na auditoria. O crédito reduz o custo daquela linha. As parcelas do fornecedor e o valor bruto dos tributos externos continuam integrais. Ver [ADR 0096](adr/0096-creditos-comprovados-na-compra.md).
+
+Na conferência de NF-e do Bling, o XML da mesma chave pode preencher NCM,
+CFOP, descontos e tributos incluídos de cada linha. Informe o ST e o DIFAL
+externos por NCM (uma linha `NCM=valor`). **Calcular prévia dos custos** compara
+fornecedor, tributos externos e aquisição após créditos e mostra o custo por
+SKU; não cria rascunho, produtos, títulos ou entrada. O rateio usa só as linhas
+do NCM indicado, por valor líquido do item e maiores restos em centavos. Veja
+[ADR 0095](adr/0095-purchase-invoice-cost-per-item.md).
