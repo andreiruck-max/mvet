@@ -102,6 +102,26 @@ class CompanyFoundationTests(TestCase):
         self.assertEqual(AccessPolicy.objects.get(user=self.employee).rules['core.view_dashboard'], False)
         self.assertEqual(UserCompanyAccess.objects.filter(user=self.employee).count(), 1)
 
+    def test_credit_policy_is_scoped_audited_and_group_cannot_save_it(self):
+        url = reverse('company_registry_edit', args=[2])
+        self.client.force_login(self.master)
+        company = Company.objects.get(pk=2)
+        payload = dict(name=company.name, revision=company.revision, purchase_credit_policy='Apuração sintética B')
+        self.assertEqual(self.client.post(url, payload).status_code, 302)
+        company.refresh_from_db()
+        self.assertEqual(company.purchase_credit_policy, payload['purchase_credit_policy'])
+        self.primary.refresh_from_db()
+        self.assertEqual(self.primary.purchase_credit_policy, '')
+        self.assertEqual(AuditLog.objects.get(operation='company_registry_saved').after['purchase_credit_policy'],
+                         payload['purchase_credit_policy'])
+        session = self.client.session
+        session['company_selection'] = 'group'
+        session.save()
+        response = self.client.post(url, dict(payload, revision=company.revision, purchase_credit_policy=''))
+        self.assertEqual(response.status_code, 403)
+        company.refresh_from_db()
+        self.assertEqual(company.purchase_credit_policy, 'Apuração sintética B')
+
     def test_registry_http_master_csrf_and_forged_activation(self):
         url = reverse('company_registry_edit', args=[2])
         self.client.force_login(self.employee)

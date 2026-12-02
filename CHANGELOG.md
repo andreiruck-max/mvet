@@ -497,3 +497,7 @@ MVet 3.0 — Rascunhos manuais e importados permitem confirmar a compra e recebe
 MVet 3.0 — A identificação da compradora distingue a entrada do emitente da saída destinada à empresa selecionada.
 
 MVet 3.0 — NF-e de entrada destinada a outro CNPJ fica bloqueada na conferência e no recebimento. Histórico e títulos já registrados são preservados (ADR 0094).
+
+MVet 3.0 — Compra manual: impostos e créditos recuperáveis por produto, parcelas pelo valor do fornecedor e recebimento pelo custo real da linha.
+
+MVet 3.0 — Créditos de compra dependem da orientação contábil cadastrada no CNPJ e da referência do comprovante de cada item. O rascunho mostra quando falta comprovação e a confirmação preserva a regra aplicada na auditoria (ADR 0096).

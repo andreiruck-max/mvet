@@ -43,7 +43,7 @@ class PurchasesBrowser(StaticLiveServerTestCase):
     def test_supplier_purchase_receipt_and_transfer(self):
         from playwright.sync_api import sync_playwright
         physical=StockLocation.objects.create(name='Estoque Mercadovet');full=StockLocation.objects.create(name='Estoque Full')
-        Company.objects.update_or_create(pk=1, defaults={'default_stock_location': physical})[0]
+        Company.objects.update_or_create(pk=1, defaults={'default_stock_location': physical, 'purchase_credit_policy': 'Orientação contábil de teste'})[0]
         actor=User.objects.create_superuser('purchases-browser')
         first=Product.objects.create(sku='PUR-01',name='Primeiro produto de demonstração')
         second=Product.objects.create(sku='PUR-02',name='Segundo produto de demonstração')
@@ -71,6 +71,32 @@ class PurchasesBrowser(StaticLiveServerTestCase):
             self.assertEqual(price.input_value(),'1.000,123456')
             page.locator('#purchase-total').get_by_text('Total previsto: R$ 2002,25',exact=False).wait_for()
             price.fill('10')
+            panel=page.get_by_text('Impostos e créditos deste produto',exact=True).first
+            panel.click()
+            # Money inputs consume single keystrokes as cents (money.js).
+            ipi=page.locator('#id_form-0-ipi')
+            st=page.locator('#id_form-0-st')
+            ipi.click();ipi.press_sequentially('200')
+            st.click();st.press_sequentially('500')
+            self.assertEqual(ipi.input_value(),'2,00')
+            self.assertEqual(st.input_value(),'5,00')
+            page.locator('#purchase-total').get_by_text('Total previsto: R$ 24,00',exact=False).wait_for()
+            page.locator('#purchase-total').get_by_text('R$ 29,00',exact=False).wait_for()
+            credit = page.locator('#id_form-0-recoverable_tax')
+            credit.click()
+            credit.press_sequentially('300')
+            total = page.locator('#purchase-total')
+            total.get_by_text('Crédito recuperável exige regra contábil', exact=False).wait_for()
+            page.locator('#id_form-0-credit_evidence').fill('Apuração sintética B')
+            total.get_by_text('Total previsto: R$ 24,00', exact=False).wait_for()
+            total.get_by_text('Custo de aquisição com frete e impostos fora da nota: R$ 26,00', exact=False).wait_for()
+            credit.click()
+            credit.press_sequentially('0')
+            ipi.click();ipi.press_sequentially('0')
+            st.click();st.press_sequentially('0')
+            self.assertEqual(ipi.input_value(),'0,00')
+            self.assertEqual(st.input_value(),'0,00')
+            panel.click()
             page.get_by_role('button',name='Adicionar produto',exact=True).click()
             page.get_by_role('searchbox',name='Produto',exact=True).nth(1).fill('PUR-02')
             page.get_by_role('button',name='PUR-02 · Segundo produto de demonstração',exact=True).click()
