@@ -360,4 +360,6 @@ Uma única PR em rascunho até comando explícito de integrar: baixa parcial ace
 
 - Paridade 2.0/3.0: confirmar e receber uma compra já entregue diretamente no rascunho, inclusive em popup; preservados CNPJ, permissões e confirmação sem entrada para mercadorias em trânsito.
 
+- PR #139: regressão de compra cruzada cobre nota de entrada emitida pelo terceiro e atualização posterior sem XML ou sem direção.
+
 - Compras: validar compradora por XML da própria chave e por conexão, inclusive entrada de emissão própria. Divergência conhecida bloqueia novas movimentações; sem ativar Bling nem operação da empresa secundária.
