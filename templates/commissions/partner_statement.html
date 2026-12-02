@@ -13,7 +13,7 @@
         {% endfor %}
       </div>
       {% for sale in sales %}
-      <details class="partner-sale" id="plan-{{ sale.plan_id|unlocalize }}"{% if expanded_plan == sale.plan_id|stringformat:"s" %} open{% endif %}>
+      <details class="partner-sale" id="plan-{{ sale.plan_id|unlocalize }}-{{ label|slugify }}"{% if expanded_plan == sale.plan_id|stringformat:"s" %} open{% endif %}>
         <summary class="partner-line">
           <span class="partner-identity"><strong>{{ sale.customer|default:'Cliente não informado' }}</strong>
             <small>{{ sale.date|date:'d/m/Y' }} · {{ sale.reference }}{% if sale.cancelled %} · Cancelada{% endif %}</small></span>
@@ -23,8 +23,8 @@
             <span><small>Impostos</small>{{ sale.tax|floatformat:'2g' }}</span>
           {% endif %}
           <span><small>Base da comissão</small>{{ sale.base|floatformat:'2g' }}{% if person.show_partner_costs and sale.profit != sale.base %}<em>Lucro {{ sale.profit|floatformat:'2g' }}</em>{% endif %}</span>
-          <span><small>Parcelas recebidas</small>{{ sale.receipt_progress }}</span>
-          <span><small>Comissão total</small><strong>{{ sale.forecast|floatformat:'2g' }}</strong></span>
+          <span><small>Parcelas recebidas</small>{{ sale.receipt_progress }}{% if sale.month_installments %}<em>No mês · {{ sale.month_installments }}</em>{% endif %}</span>
+          <span><small>Comissão total</small><strong>{{ sale.forecast|floatformat:'2g' }}</strong><em>Liberada no mês · {{ sale.month_released|floatformat:"2g" }}</em><em>Recebido no mês · {{ sale.month_received|floatformat:"2g" }}</em></span>
         </summary>
         <div class="partner-detail">
           <a href="{% url 'commission_detail' sale.plan_id %}">Abrir ficha da comissão</a>
@@ -32,7 +32,7 @@
           <p class="muted">{% if sale.basis == 'PRODUCTS' %}Base histórica de produtos · {% endif %}{% if sale.manual %}Comissão definida por valor manual{% else %}Percentual aplicado · {{ sale.rate|floatformat:'-4' }}%{% endif %}</p>
           <div class="table-wrap"><table class="partner-parts">
             <thead><tr>{% for head in person.part_headers %}
-              <th aria-sort="{{ head.direction }}"><a title="Ordenar por {{ head.label }}" href="{% querystring part_order=head.next_order plan=sale.plan_id|stringformat:'s' %}#plan-{{ sale.plan_id|unlocalize }}">{{ head.label }}{% include 'commissions/sort_indicator.html' %}</a></th>
+              <th aria-sort="{{ head.direction }}"><a title="Ordenar por {{ head.label }}" href="{% querystring part_order=head.next_order plan=sale.plan_id|stringformat:'s' %}#plan-{{ sale.plan_id|unlocalize }}-{{ label|slugify }}">{{ head.label }}{% include 'commissions/sort_indicator.html' %}</a></th>
             {% endfor %}</tr></thead>
             <tbody>{% for part in sale.parts %}<tr>
               <td data-label="Parcela">{{ part.number }} · {{ part.state }}</td><td data-label="Vencimento">{{ part.due|date:'d/m/Y' }}{% if part.received_on %}<br><small>Receb. {{ part.received_on|date:'d/m/Y' }}</small>{% endif %}</td>
