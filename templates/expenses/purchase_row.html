@@ -1,5 +1,5 @@
-<tr>
-{% if can_bulk %}<td>{% for part in expense.parts %}{% if part.remaining %}<label><input type="checkbox" name="purchase_titles" value="{{ part.title.pk }}" aria-label="Selecionar parcela {{ part.number }}"> {{ part.number }}</label>{% endif %}{% endfor %}</td>{% endif %}
+{% load l10n %}<tr>
+{% if can_bulk %}<td>{% for part in expense.parts %}{% if part.remaining %}<label><input type="checkbox" name="purchase_titles" value="{{ part.title.pk|unlocalize }}" aria-label="Selecionar parcela {{ part.number }}"> {{ part.number }}</label>{% endif %}{% endfor %}</td>{% endif %}
 <td>{{ expense.competence|date:'d/m/Y' }}</td>
 <td>{{ expense.description }} <small>Compra</small><br>{{ expense.counterparty }} · <a href="{% url 'purchase_detail' expense.purchase.pk %}">NF {{ expense.purchase.document }}{% if expense.purchase.series %} / {{ expense.purchase.series }}{% endif %}</a>
 {% if request.user.is_superuser %}<br><a href="{% url 'purchase_expense_edit' expense.pk %}">Corrigir categoria e competência</a>{% endif %}</td>
