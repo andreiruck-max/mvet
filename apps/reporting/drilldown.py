@@ -5,7 +5,7 @@ from django.core import signing
 from django.http import Http404
 from django.urls import reverse
 from apps.expenses.models import Expense
-from apps.purchases.models import PurchaseItem
+from apps.expenses.purchase_rows import items as purchase_items
 from apps.inventory.models import StockMovement
 from apps.finance.models import FinancialTitle, FinancialOperation
 from . import selectors
@@ -40,6 +40,18 @@ def lines(report,data,master):
             group['url']=url({'kind':group['source_kind'],'snapshot':group.get('snapshot'),'label':group['label']},data)
     return result
 
+def filter_group(rows, field, spec):
+    from django.db.models import Q
+    snapshot = spec.get('snapshot') or {}
+    nature = spec.get('nature') or snapshot.get('nature','NONE')
+    match = Q(**{field+'__nature':nature})
+    if nature == 'NONE':
+        match |= Q(**{field:{}}) | Q(**{field+'__nature':'UNCLASSIFIED'})
+    if spec['kind'] != 'nature':
+        return rows.filter(**{field:snapshot})
+    return rows.filter(match)
+
+
 def sources(token,data):
     try:spec=signing.loads(token,salt=SALT)
     except signing.BadSignature:raise Http404('Origem inválida.')
@@ -54,12 +66,12 @@ def sources(token,data):
         nature=spec.get('nature')
         if kind in ('nature','expense'):
             qs=Expense.objects.filter(status='ACTIVE',competence__range=dates)
-            qs=qs.filter(category_snapshot__nature=nature) if kind=='nature' else qs.filter(category_snapshot=spec['snapshot'])
+            qs=filter_group(qs,'category_snapshot',spec)
             for row in qs:add(row.competence,'Despesa #'+str(row.pk),row.description,row.amount,'expense_detail',row.pk)
-        if kind in ('nature','purchase'):
-            qs=PurchaseItem.objects.filter(moves_stock=False,purchase__status__in=['ORDERED','RECEIVED'],purchase__date__range=dates).select_related('purchase','purchase__supplier')
-            qs=qs.filter(category_snapshot__nature=nature) if kind=='nature' else qs.filter(category_snapshot=spec['snapshot'])
-            for row in qs:add(row.purchase.date,'Compra '+row.purchase.document,str(row.purchase.supplier)+' · '+row.name_snapshot,row.nonstock_total,'purchase_detail',row.purchase_id)
+        if kind in ('nature','purchase','expense'):
+            qs=purchase_items().filter(competence__range=dates).select_related('purchase','purchase__supplier')
+            qs=filter_group(qs,'snapshot',spec)
+            for row in qs:add(row.competence,'Compra '+row.purchase.document,str(row.purchase.supplier)+' · '+row.name_snapshot,row.nonstock_total,'purchase_detail',row.purchase_id)
         if kind=='inventory' or (kind=='nature' and nature=='OPERATING'):
             for row in StockMovement.objects.filter(operation__date__range=dates).exclude(cost_variance=0).select_related('operation','product','location'):
                 add(row.operation.date,'Movimento #'+str(row.operation_id),str(row.product)+' · '+str(row.location),row.cost_variance,'operation_detail',row.operation_id)

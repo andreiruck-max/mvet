@@ -61,3 +61,9 @@ Na lista, marque as despesas pendentes ou **Selecionar pendentes desta página**
 ## Pagamento parcial e no vencimento
 
 A ficha da despesa abre diretamente o pagamento total/parcial do título. Informe o principal que está baixando; o restante continua pendente. No título, Pagar no vencimento autoriza o worker a baixar o saldo restante na conta escolhida. É registro interno: não envia pagamento ao banco. Veja ADR 0058.
+
+### Compras sem estoque
+
+A página Despesas reúne as origens Manual, Recorrente (ocorrência gerada) e Compra. Para consultar notas liquidadas, escolha Registradas ou Pagas. A NF abre a compra, e a seleção da categoria no relatório abre seus lançamentos. Cada item sem estoque aparece pela competência e pelo valor reconhecido, inclusive em notas mistas. Itens patrimoniais ficam fora das despesas do resultado. As categorias históricas conservam o nome que tinham no lançamento.
+
+O rateio mostra quanto do principal de cada título corresponde ao item. Parcelas do fornecedor usam os componentes da própria nota. Tributos de entrada com título próprio usam o tributo de cada item. Centavos residuais são distribuídos entre os itens. Uma baixa parcial reduz o saldo conforme o principal liquidado. A baixa individual ou conjunta usa o título original, pelo valor conferido na tela de pagamento. Selecionar a mesma parcela em duas categorias produz uma única baixa.

@@ -48,6 +48,7 @@ class PurchaseForm(forms.ModelForm):
 class ItemForm(forms.Form):
     mode=forms.ChoiceField(label='Destino do item',choices=[('STOCK','Movimentar estoque'),('NONSTOCK','Somente financeiro — sem estoque')],initial='STOCK',required=False)
     name=forms.CharField(label='Descrição sem estoque',max_length=240,required=False)
+    expense_date = forms.DateField(label='Competência da despesa', required=False, widget=forms.DateInput(attrs={'type':'date'}, format='%Y-%m-%d'))
     category=NonstockCategoryField()
     product=forms.ModelChoiceField(required=False,queryset=Product.objects.filter(active=True,kind='SIMPLE'),widget=forms.HiddenInput(attrs={'data-product-lookup':'true'}),label='Produto')
     quantity=forms.DecimalField(label='Quantidade',max_digits=18,decimal_places=4,min_value=Decimal('0.0001'),initial=1)

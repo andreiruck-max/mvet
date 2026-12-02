@@ -93,3 +93,7 @@ Após importar e revisar o rascunho, **Confirmar compra e recebimento** registra
 
 ## Conferência sem caixas obrigatórias — 20/11/2026
 As declarações de destinatário e conferência contábil foram removidas por decisão do usuário (ADR 0062). Importar e confirmar são ações explícitas; não exigem marcar checkboxes em cada nota. Campos históricos de revisão são preservados, sem simular conferência da contabilidade. As validações fiscais e financeiras existentes continuam ativas. A tela de importação adapta seus campos e itens à largura do popup.
+
+### Competência de materiais de consumo
+
+No rascunho, preencha a competência do item sem estoque caso o consumo ocorra em outro período. Em branco, vale a data da compra, inclusive para as notas anteriores à atualização. Após confirmação ou recebimento, o administrador pode abrir **Corrigir categoria e competência** pela compra ou por Despesas. A correção exige motivo, registra o histórico e passa a valer na DRE e nas consultas por categoria. A NF, seus vencimentos, seus pagamentos e os movimentos de estoque conservam os dados originais.

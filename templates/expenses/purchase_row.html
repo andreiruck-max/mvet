@@ -1,0 +1,10 @@
+<tr>
+{% if can_bulk %}<td>{% for part in expense.parts %}{% if part.remaining %}<label><input type="checkbox" name="purchase_titles" value="{{ part.title.pk }}" aria-label="Selecionar parcela {{ part.number }}"> {{ part.number }}</label>{% endif %}{% endfor %}</td>{% endif %}
+<td>{{ expense.competence|date:'d/m/Y' }}</td>
+<td>{{ expense.description }} <small>Compra</small><br>{{ expense.counterparty }} · <a href="{% url 'purchase_detail' expense.purchase.pk %}">NF {{ expense.purchase.document }}{% if expense.purchase.series %} / {{ expense.purchase.series }}{% endif %}</a>
+{% if request.user.is_superuser %}<br><a href="{% url 'purchase_expense_edit' expense.pk %}">Corrigir categoria e competência</a>{% endif %}</td>
+<td>R$ {{ expense.amount|floatformat:2 }}<br><small>Pago {{ expense.paid|floatformat:2 }} · Pendente {{ expense.pending|floatformat:2 }}</small></td>
+<td>{% with leaf=expense.category_snapshot.path|last %}{{ leaf.code }} {{ leaf.name|default:"A classificar" }}{% endwith %}</td>
+<td>{% for part in expense.parts %}<div>{{ part.number }} · {{ part.due|date:'d/m/Y' }} <small>Rateio · pago {{ part.paid|floatformat:2 }} · saldo {{ part.remaining|floatformat:2 }}</small>
+{% if can_bulk and part.remaining %}<a href="{% url 'financial_settlement_form' part.title.pk %}">Baixar parcela da NF</a>{% endif %}</div>{% empty %}—{% endfor %}</td>
+<td>{{ expense.situation }}</td></tr>

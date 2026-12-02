@@ -1,3 +1,6 @@
+
+02/12/2026 — Despesas e DRE consolidam itens de consumo das compras, com competência por item, correção auditada, filtro de origem e rateio dos títulos originais.
+
 01/12/2026 — Apuração do parceiro: ordenação por coluna na tela e exportação por tipo de venda ou parcela, com cliente, ordem cronológica e fechamento integral.
 
 Vendas recebidas inclui vendas com recebimento líquido positivo em qualquer parcela no mês. A mesma venda pode ter saldo em Vendas a receber. O fechamento conta cada venda uma vez.
