@@ -6,7 +6,7 @@ from django.utils import timezone
 from apps.core.models import Company
 from apps.products.models import Product
 from apps.inventory.models import StockLocation
-from .models import Purchase, Supplier
+from .models import Purchase, PurchaseItem, Supplier
 from .services import FIELDS
 
 class SupplierForm(forms.ModelForm):
@@ -61,6 +61,7 @@ class ItemForm(forms.Form):
 
     invoice_other_tax=forms.DecimalField(label='II / IPI devolvido na NF (R$)',max_digits=18,decimal_places=2,min_value=0,required=False,initial=Decimal('0'))
     invoice_st=forms.DecimalField(label='ST/FCP-ST incluído na NF (R$)',max_digits=18,decimal_places=2,min_value=0,required=False,initial=Decimal('0'))
+    credit_evidence = PurchaseItem._meta.get_field('credit_evidence').formfield()
     recoverable_tax=forms.DecimalField(label='Crédito tributário recuperável da linha (R$)',max_digits=18,decimal_places=2,min_value=0,required=False,initial=Decimal('0'),help_text='Conferir com a contabilidade. Excluído do custo, sem reduzir a obrigação fiscal/fornecedor.')
 
     def clean(self):

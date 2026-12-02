@@ -72,11 +72,18 @@ def buyer_check(evidence, connection):
         return checks.UNKNOWN
     if evidence.get('inconsistent'):
         return checks.MISMATCH
+    direction = evidence.get('direction')
+    if direction and direction not in ('0', '1'):
+        return checks.MISMATCH
+    if direction == '0':
+        return checks.MATCH if evidence['issuer'] == connection.issuer else checks.MISMATCH
     if evidence['issuer'] == connection.issuer:
-        direction = evidence.get('direction')
-        return (checks.MATCH if direction == '0' else checks.MISMATCH) if direction else checks.UNKNOWN
-    if evidence.get('recipient') or evidence.get('other_recipient'):
-        return checks.MATCH if evidence.get('recipient') == connection.issuer and not evidence.get('other_recipient') else checks.MISMATCH
+        return checks.MISMATCH if direction else checks.UNKNOWN
+    recipient = evidence.get('recipient')
+    if evidence.get('other_recipient') or (recipient and recipient != connection.issuer):
+        return checks.MISMATCH
+    if direction == '1' and recipient == connection.issuer:
+        return checks.MATCH
     return checks.UNKNOWN
 
 

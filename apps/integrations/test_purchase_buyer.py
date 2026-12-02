@@ -82,6 +82,23 @@ class BuyerWorkflowTests(Fixture,TestCase):
             freight=Decimal(0),other_costs=Decimal(0),reviewed=True,
             installments=[(timezone.localdate()+timedelta(days=30),Decimal('100'),'')])
 
+    def test_third_party_own_entry_cannot_be_our_purchase_even_if_we_are_named_in_dest(self):
+        initial = self.stage(ISSUER)
+        purchase = self.draft(initial)
+        raw = invoice_document(self.data, f'<CNPJ>{ISSUER}</CNPJ>', direction='0')
+        evidence = enriched(self.data, raw)
+        row = services.stage(actor=self.actor, connection=self.conn, payload=evidence)
+        self.assertEqual((row.buyer_check, row.source), ('MISMATCH', {}))
+        self.assertEqual(self.stage().buyer_check, 'MISMATCH')
+        no_direction = raw.replace(b'<tpNF>0</tpNF>', b'')
+        row = services.stage(actor=self.actor, connection=self.conn, payload=enriched(self.data, no_direction))
+        self.assertEqual(row.buyer_check, 'MISMATCH')
+        with self.assertRaisesMessage(ValidationError, 'não identifica'):
+            purchases.confirm_and_receive(actor=self.actor, purchase_id=purchase.pk,
+                                          date=timezone.localdate(), revision=purchase.revision)
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.assertEqual(StockMovement.objects.count(), self.before)
+
     def test_mismatch_hides_commercial_fields_and_survives_refresh_without_xml(self):
         row = self.stage(OTHER)
         self.assertEqual((row.buyer_check,row.source),('MISMATCH',{}))

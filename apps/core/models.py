@@ -9,6 +9,10 @@ class Company(models.Model):
     trade_name = models.CharField("Nome fantasia", max_length=180, blank=True)
     cnpj = models.CharField("CNPJ", max_length=14, null=True, blank=True, unique=True,
         validators=[RegexValidator(r"^[0-9]{14}$", "Informe 14 dígitos para o CNPJ.")])
+    purchase_credit_policy = models.CharField(
+        "Regra contábil para créditos nas compras", max_length=200, blank=True, default="",
+        help_text="Indique a referência da orientação contábil aplicável a este CNPJ. Em branco, os créditos ficam desabilitados.",
+    )
     active = models.BooleanField("Ativa", default=True)
     revision = models.PositiveIntegerField(default=0)
 
