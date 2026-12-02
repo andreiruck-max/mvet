@@ -1,5 +1,8 @@
 01/12/2026 — Apuração do parceiro: ordenação por coluna na tela e exportação por tipo de venda ou parcela, com cliente, ordem cronológica e fechamento integral.
 
+Vendas recebidas inclui vendas com recebimento líquido positivo em qualquer parcela no mês. A mesma venda pode ter saldo em Vendas a receber. O fechamento conta cada venda uma vez.
+
+
 01/12/2026 — Apuração do parceiro: vendas agrupadas por recebimento do cliente e comparação de lucro e base em centavos na tela e nas exportações.
 
 01/12/2026 — MVet 2.0: apuração do parceiro sobre lucro compacta na tela, no PDF e no Excel, com custos agrupados e fechamento de vendas, recebimentos, parcelas em aberto e comissão.

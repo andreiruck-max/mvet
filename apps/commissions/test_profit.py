@@ -154,7 +154,7 @@ class PartnerStatementTests(Fixture, TestCase):
         sale_sheet = datasets(rows, events, [], start, end)
         part_sheet, *_, closing_sheet = sale_sheet.sections
         self.assertEqual(closing_sheet.rows[0][1:], [950, 625, 325, D('43.88'), D('32.91'), D('22.91')])
-        self.assertEqual((len(sale_sheet.rows), len(part_sheet.rows)), (1,2))
+        self.assertEqual((len(sale_sheet.rows), len(part_sheet.rows)), (2, 2))
         self.assertEqual(sale_sheet.rows[0][sale_sheet.headers.index('Comissão a receber')], D('22.91'))
         content, drawn = render_with_text(render_pdf,rows,events,[],start,end,'MVet')
         self.assertTrue(content.startswith(b'%PDF-'))
@@ -220,6 +220,28 @@ class PartnerStatementTests(Fixture, TestCase):
                               key=uuid4(), reason='Estorno no mês seguinte')
         self.assertEqual(totals(self.today), [950, 300, 650, D('43.88'), D('21.94')])
         self.assertEqual(totals(next_month), [0, 25, 625, 0, D('-10.97')])
+
+    def test_second_of_four_installments_repeats_sale_with_only_monthly_commission(self):
+        from unittest.mock import patch
+        from .selectors import monthly
+        from .exports import datasets
+        sale = self.confirmed(invoice_number='QUATRO', products_amount=D(400),
+                              discount=D(0), shipping_received=D(0))
+        plan = self.plan(sale_id=sale.pk, installments=[(self.today, D(100))] * 4,
+                         override_total=D(40))
+        month = (self.today.replace(day=28) + timedelta(days=4)).replace(day=1)
+        self.receipt(plan, '100')
+        with patch('django.utils.timezone.localdate', return_value=month):
+            self.receipt(plan, '100', index=1, date=month)
+        for date, number in [(self.today, '1/4'), (month, '2/4')]:
+            rows, events, start, end = monthly(self.actor, date, self.payee)
+            sheet = datasets(rows, events, [], start, end, 'sales_received')
+            record, = sheet.rows
+            values = dict(zip(sheet.headers, record))
+            self.assertEqual(values['Venda'], sale.reference)
+            self.assertEqual(values['Parcelas com recebimento no mês'], number)
+            self.assertEqual(values['Recebido no período'], 100)
+            self.assertEqual(values['Comissão liberada no período'], 10)
 
     def test_old_sale_historical_terms_and_receipts_in_two_later_months(self):
         from unittest.mock import patch
@@ -320,14 +342,14 @@ class PartnerStatementTests(Fixture, TestCase):
         rows, events, start, end = self.statement(self.actor)
         groups = rows[0]['receipt_groups']
         self.assertEqual([(label, [s['reference'] for s in sales]) for label, sales in groups], [
-            ('Recebidas', [paid_sale.reference]),
+            ('Recebidas', [self.sale.reference, paid_sale.reference]),
             ('A receber', [open_sale.reference, self.sale.reference]),
         ])
         sale_sheet = datasets(rows, events, [], start, end)
-        self.assertEqual(sale_sheet.rows[2][sale_sheet.headers.index('Parcelas recebidas')], '0 de 2 · Parcial')
+        self.assertEqual(sale_sheet.rows[0][sale_sheet.headers.index('Parcelas recebidas')], '0 de 2 · Parcial')
         self.assertEqual([r[-1] for r in sale_sheet.rows], [label for label, sales in groups for sale in sales])
         self.assertEqual([r[-1] for r in sale_sheet.sections[0].rows],
-                         [label for label, sales in groups for sale in sales for _ in range(2)])
+                         ['Recebidas'] * 2 + ['A receber'] * 4)
         _, drawn = render_with_text(render_pdf, rows, events, [], start, end, 'MVet')
         self.assertEqual([line for _, line in drawn if line in ('Vendas recebidas', 'Vendas a receber')],
                          [f'Vendas {label.lower()}' for label, _ in groups])
@@ -337,7 +359,7 @@ class PartnerStatementTests(Fixture, TestCase):
         self.assertEqual(positions, sorted(positions))
         s.reverse_receipt(actor=self.actor, entry_id=last.pk, date=self.today, key=uuid4(), reason='Estorno')
         groups = dict(self.statement(self.actor)[0][0]['receipt_groups'])
-        self.assertNotIn('Recebidas', groups)
+        self.assertIn(paid_sale.reference, [r['reference'] for r in groups['Recebidas']])
         self.assertIn(paid_sale.reference, [r['reference'] for r in groups['A receber']])
 
     def test_subcent_cost_does_not_repeat_profit(self):
@@ -374,7 +396,7 @@ class PartnerStatementTests(Fixture, TestCase):
         rows, events, start, end = self.statement(self.actor)
         self.client.force_login(self.actor)
         url = reverse('commission_monthly')
-        expected_sales = {'sales_received': [received_sale.reference], 'sales_open': [self.sale.reference],
+        expected_sales = {'sales_received': [received_sale.reference, self.sale.reference], 'sales_open': [self.sale.reference],
                           'parts_received': [received_sale.reference, self.sale.reference], 'parts_open': [self.sale.reference]}
         for section, title in REPORT_TYPES[1:]:
             with self.subTest(section=section):

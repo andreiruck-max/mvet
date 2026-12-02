@@ -1,5 +1,8 @@
 01/12/2026 — A apuração do parceiro exibe as parcelas recebidas pelo mês do recebimento efetivo do cliente. A tela, o PDF e o Excel identificam a data do último recebimento válido.
 
+Vendas recebidas inclui vendas com recebimento líquido positivo em qualquer parcela no mês. A mesma venda pode ter saldo em Vendas a receber. O fechamento conta cada venda uma vez.
+
+
 01/12/2026 — Pagamento no vencimento registrado no realizado, previsão diária de parcelas sem conta e comissão liberada por recebimentos do período, inclusive de vendas anteriores.
 
 01/12/2026 — Apuração do parceiro: ordenação por coluna na tela e exportação por tipo de venda ou parcela, com cliente, ordem cronológica e fechamento integral.
