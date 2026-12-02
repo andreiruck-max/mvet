@@ -360,9 +360,13 @@ Uma única PR em rascunho até comando explícito de integrar: baixa parcial ace
 
 - Paridade 2.0/3.0: confirmar e receber uma compra já entregue diretamente no rascunho, inclusive em popup; preservados CNPJ, permissões e confirmação sem entrada para mercadorias em trânsito.
 
+- PR #139: regressão de compra cruzada cobre nota de entrada emitida pelo terceiro e atualização posterior sem XML ou sem direção.
+
 - Compras: validar compradora por XML da própria chave e por conexão, inclusive entrada de emissão própria. Divergência conhecida bloqueia novas movimentações; sem ativar Bling nem operação da empresa secundária.
 
 - Custo da compra manual: guardar impostos/créditos por SKU e separar os totais do fornecedor e da aquisição. Entrada pelo valor exato do item, sem alterar outro CNPJ. Importação por NCM é a etapa seguinte.
+
+- Compras 3.0, PR #140. Chromium reproduziu R$ 22,02 de fornecedor e R$ 22,07 de aquisição ao digitar 2 e 5 centavos. O cenário correto de IPI R$ 2,00 e ST externa R$ 5,00 fecha em R$ 24,00 e R$ 29,00. A apropriação de créditos passa a exigir regra da compradora e comprovante por linha. A conferência de XML e a prévia da #141 encaminham a referência pelo mesmo serviço e desfazem os registros de simulação. Próximo aceite após as compras: venda, compra própria e regularização de propriedade no mesmo SKU nos dois sentidos.
 
 - Compras do Bling: XML por item, ST/DIFAL por NCM, prévia anterior ao rascunho e bloqueio de divergência fiscal. Regressão sintética NF 163303: fornecedor 3.760,24 / aquisição 4.305,78. Registrar o título fiscal próprio é etapa distinta.
 

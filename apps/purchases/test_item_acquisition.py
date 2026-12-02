@@ -3,7 +3,8 @@ from uuid import uuid4
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, transaction
 from django.test import TestCase
-from apps.core.models import Company
+from apps.core.companies import save_company
+from apps.core.models import AuditLog, Company
 from apps.finance.models import FinancialTitle, FinancialEntry
 from apps.inventory.models import StockBalance
 from apps.products.models import Product
@@ -14,10 +15,12 @@ from .tests import Fixture
 class PurchaseItemAcquisitionTests(Fixture,TestCase):
     def setUp(self):
         super().setUp()
+        save_company(actor=self.admin, company_id=1, name=self.company.name, revision=self.company.revision,
+                     purchase_credit_policy='Orientação contábil de teste A')
         self.b = Product.objects.create(sku='B-FISCAL',name='Produto B')
         self.lines = [
             dict(product_id=self.product.pk,quantity=D(3),unit_cost=D(20),discount=D(4),ipi=D('3.70'),
-                 invoice_st=D(2),st=D('11.15'),recoverable_tax=D(1),ncm='85437092',fiscal_components={'freight':'1.00'}),
+                 invoice_st=D(2),st=D('11.15'),recoverable_tax=D(1),credit_evidence='Memória contábil A-1',ncm='85437092',fiscal_components={'freight':'1.00'}),
             dict(product_id=self.b.pk,quantity=D(1),unit_cost=D(50),difal=D('7.02'))]
         self.data_args = self.data(freight=D(1))
 
@@ -37,6 +40,9 @@ class PurchaseItemAcquisitionTests(Fixture,TestCase):
         self.assertEqual(list(purchase.receipt.movements.order_by('product_id').values_list('company_id','value')),
                          [(1,D('72.85')),(1,D('57.02'))])
         self.assertEqual(list(FinancialTitle.objects.values_list('company_id','amount')),[(1,D('112.70'))])
+        self.assertEqual(purchase.items.get(product=self.product).credit_evidence, 'Memória contábil A-1')
+        confirmation = AuditLog.objects.get(operation='confirm_purchase', entity_id=str(purchase.pk))
+        self.assertEqual(confirmation.after['purchase_credit_policy'], 'Orientação contábil de teste A')
         self.assertFalse(FinancialEntry.objects.exists())
         other.refresh_from_db(); self.assertEqual((other.quantity,other.value,other.average_cost),(8,800,100))
         with self.assertRaises(DatabaseError),transaction.atomic():
@@ -66,3 +72,27 @@ class PurchaseItemAcquisitionTests(Fixture,TestCase):
         services.confirm_and_receive(actor=self.admin,purchase_id=p.pk,revision=p.revision,date=self.date)
         self.assertEqual((p.total,p.items.get().allocated_total),(0,0))
         self.assertFalse(FinancialTitle.objects.exists())
+
+    def test_credit_requires_buyer_policy_and_line_evidence_at_save_and_confirmation(self):
+        from .models import Purchase
+
+        Company.objects.get_or_create(pk=2, defaults={'active': False})
+        Company.objects.filter(pk=2).update(purchase_credit_policy='Regra do outro CNPJ')
+        self.lines[0]['credit_evidence'] = '  '
+        with self.assertRaisesMessage(ValidationError, 'referência do comprovante'):
+            self.save()
+        self.lines[0]['credit_evidence'] = 'Apuração demonstrativa 2'
+        purchase = self.save()
+        Company.objects.filter(pk=1).update(purchase_credit_policy='')
+        with self.assertRaisesMessage(ValidationError, 'CNPJ comprador'):
+            self.save()
+        with self.assertRaisesMessage(ValidationError, 'CNPJ comprador'):
+            services.confirm_and_receive(actor=self.admin, purchase_id=purchase.pk,
+                                         revision=purchase.revision, date=self.date)
+        with self.assertRaisesMessage(DatabaseError, 'buyer policy'), transaction.atomic():
+            Purchase.objects.filter(pk=purchase.pk).update(status='ORDERED')
+        self.assertEqual(Purchase.objects.count(), 1)
+        purchase.refresh_from_db()
+        self.assertEqual(purchase.status, 'DRAFT')
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.assertFalse(StockBalance.objects.exists())

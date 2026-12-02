@@ -122,11 +122,18 @@ def buyer_check(evidence, connection):
         return checks.UNKNOWN
     if evidence.get('inconsistent'):
         return checks.MISMATCH
+    direction = evidence.get('direction')
+    if direction and direction not in ('0', '1'):
+        return checks.MISMATCH
+    if direction == '0':
+        return checks.MATCH if evidence['issuer'] == connection.issuer else checks.MISMATCH
     if evidence['issuer'] == connection.issuer:
-        direction = evidence.get('direction')
-        return (checks.MATCH if direction == '0' else checks.MISMATCH) if direction else checks.UNKNOWN
-    if evidence.get('recipient') or evidence.get('other_recipient'):
-        return checks.MATCH if evidence.get('recipient') == connection.issuer and not evidence.get('other_recipient') else checks.MISMATCH
+        return checks.MISMATCH if direction else checks.UNKNOWN
+    recipient = evidence.get('recipient')
+    if evidence.get('other_recipient') or (recipient and recipient != connection.issuer):
+        return checks.MISMATCH
+    if direction == '1' and recipient == connection.issuer:
+        return checks.MATCH
     return checks.UNKNOWN
 
 
@@ -250,6 +257,7 @@ def create_draft(*, actor, invoice_id, revision, supplier, location, products, d
         items.append(dict(product_id=product.pk if product else None,quantity=quantity,unit_cost=price,discount=item_discount,
             ncm=ncm,ipi=ipi,st=Decimal('0'),difal=Decimal('0'),net_basis=net_basis,
             invoice_st=Decimal(treatment.get('invoice_st') if treatment.get('invoice_st') is not None else row.get('invoice_st',0)),invoice_other_tax=Decimal(row.get('invoice_other_tax','0')),
+            credit_evidence=treatment.get('credit_evidence', ''),
             recoverable_tax=Decimal(treatment.get('recoverable_tax') or 0),fiscal_components=row.get('fiscal_components',{}),
             moves_stock=mode!='NONSTOCK',name=row['name'],category_id=treatment.get('category').pk if treatment.get('category') else None))
     allocate_ncm_taxes(items,st_groups,'st')

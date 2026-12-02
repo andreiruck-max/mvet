@@ -33,7 +33,18 @@ def allocation(subtotals,total):
     return [value*CENT for value in whole]
 
 def snapshot(purchase):
-    return {**{field:str(getattr(purchase,field)) for field in FIELDS},'status':purchase.status,'total':str(purchase.total),'revision':purchase.revision,'items':list(purchase.items.values('product_id','sku_snapshot','name_snapshot','moves_stock','category_snapshot')),'quantities_costs':[(str(i.quantity),str(i.unit_cost),str(i.allocated_total),str(i.nonstock_total),str(i.discount),i.ncm,str(i.ipi),str(i.st),str(i.difal),str(i.invoice_st),str(i.invoice_other_tax),str(i.recoverable_tax),i.fiscal_components) for i in purchase.items.all()],'installments':[(i.number,str(i.due_date),str(i.amount),i.notes) for i in purchase.installments.all()]}
+    return {**{field:str(getattr(purchase,field)) for field in FIELDS},'status':purchase.status,'total':str(purchase.total),'revision':purchase.revision,'items':list(purchase.items.values('product_id','sku_snapshot','name_snapshot','moves_stock','category_snapshot','credit_evidence')),'quantities_costs':[(str(i.quantity),str(i.unit_cost),str(i.allocated_total),str(i.nonstock_total),str(i.discount),i.ncm,str(i.ipi),str(i.st),str(i.difal),str(i.invoice_st),str(i.invoice_other_tax),str(i.recoverable_tax),i.fiscal_components) for i in purchase.items.all()],'installments':[(i.number,str(i.due_date),str(i.amount),i.notes) for i in purchase.installments.all()]}
+
+def validate_credit_policy(company_id, references):
+    if not references:
+        return ''
+    if any(not ref.strip() for ref in references):
+        raise ValidationError('Informe a referência do comprovante de cada item com crédito recuperável.')
+    policy = Company.objects.select_for_update().values_list('purchase_credit_policy', flat=True).get(pk=company_id)
+    if not policy.strip():
+        raise ValidationError('Crédito recuperável exige regra contábil configurada para o CNPJ comprador.')
+    return policy
+
 
 def validate_active(purchase):
     if not Supplier.objects.filter(pk=purchase.supplier_id,active=True).exists():raise ValidationError('Fornecedor inativo.')
@@ -142,6 +153,7 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0,c
         subtotal=(qty*cost).quantize(CENT,rounding=ROUND_HALF_UP)
         item['discount']=number(item.get('discount',Decimal('0')),CENT,zero=True)
         item['ncm']=str(item.get('ncm') or '').strip()
+        item['credit_evidence'] = (item.get('credit_evidence') or '').strip()
         if item['ncm'] and (len(item['ncm'])!=8 or not item['ncm'].isascii() or not item['ncm'].isdecimal()):
             raise ValidationError('NCM do item deve ter 8 dígitos.')
         for tax in ('ipi','st','difal','invoice_st','invoice_other_tax','recoverable_tax'):
@@ -149,6 +161,7 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0,c
         if item['discount']>subtotal:raise ValidationError('Desconto do item não pode exceder seu subtotal.')
         subtotals.append(subtotal)
         net_subtotals.append(subtotal-item['discount'])
+    validate_credit_policy(company_id, [item['credit_evidence'] for item in items if item['recoverable_tax']])
     purchase.products_total=sum(subtotals,Decimal('0'))
     net_total=sum(net_subtotals,Decimal('0'))
     if purchase.discount>net_total:raise ValidationError('Desconto geral não pode exceder o total após os descontos dos itens.')
@@ -200,6 +213,7 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0,c
         p=products.get(item.get('product_id'));stock=item['moves_stock'];qty=item['quantity']
         obj=PurchaseItem(company_id=company_id,purchase=purchase,product=p,quantity=qty,unit_cost=item['unit_cost'],subtotal=subtotal,discount=item['discount'],
             ncm=item['ncm'],ipi=item['ipi'],st=item['st'],difal=item['difal'],invoice_st=item['invoice_st'],invoice_other_tax=item['invoice_other_tax'],recoverable_tax=item['recoverable_tax'],fiscal_components=item.get('fiscal_components',{}),
+            credit_evidence=item['credit_evidence'],
             moves_stock=stock,allocated_total=value if stock else Decimal('0'),nonstock_total=Decimal('0') if stock else value,
             category_id=item.get('category_id'),category_snapshot=item['category_snapshot'],
             landed_unit_cost=quant(value/qty) if stock else Decimal('0'),sku_snapshot=p.sku if p else '',name_snapshot=p.name if p else item['name'])
@@ -226,10 +240,16 @@ def confirm(*,actor,purchase_id,revision):
     if not p.items.exists():raise ValidationError('Compra sem itens.')
     if p.items.filter(moves_stock=True,product__active=False).exists():raise ValidationError('Produto inativo.')
     if p.items.filter(moves_stock=False).exists():require(actor,'core.operate_expenses')
+    credit_references = list(p.items.filter(recoverable_tax__gt=0).values_list('credit_evidence', flat=True))
+    credit_policy = validate_credit_policy(p.company_id, credit_references)
     p.status='ORDERED';p.confirmed_by=actor;p.confirmed_at=timezone.now();p.revision+=1;p.save()
     from apps.finance.services import create_purchase_titles
     create_purchase_titles(p,actor)
-    audit(actor,p,'confirm_purchase',{'status':'DRAFT'},{'status':p.status,'total':str(p.total),'installments':p.installments.count()});return p
+    confirmed = {'status': p.status, 'total': str(p.total), 'installments': p.installments.count()}
+    if credit_policy:
+        confirmed['purchase_credit_policy'] = credit_policy
+    audit(actor, p, 'confirm_purchase', {'status': 'DRAFT'}, confirmed)
+    return p
 
 @transaction.atomic
 def receive(*,actor,purchase_id,date,revision):

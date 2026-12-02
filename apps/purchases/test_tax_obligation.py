@@ -1,8 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal as D
+from threading import Barrier
 from uuid import uuid4
+from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.db import IntegrityError, connections, transaction
+from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from apps.accounts.company_context import CompanyScope
 from apps.core.models import Company
@@ -67,3 +70,29 @@ class TaxObligationTests(Fixture,TestCase):
         self.client.force_login(self.seller)
         self.assertEqual(self.client.post(reverse('purchase_tax_obligation',args=[self.p.pk]),{}).status_code,403)
         self.assertFalse(PurchaseTaxObligation.objects.exists())
+
+class ConcurrentTaxObligationTests(Fixture, TransactionTestCase):
+    def test_simultaneous_submissions_create_one_external_title(self):
+        purchase = self.draft(items=[dict(product_id=self.product.pk, quantity=D(10), unit_cost=D(5), st=D('12.11'))])
+        confirm(actor=self.admin, purchase_id=purchase.pk, revision=purchase.revision)
+        barrier = Barrier(2, timeout=15)
+
+        def create():
+            try:
+                actor = get_user_model().objects.get(pk=self.admin.pk)
+                barrier.wait()
+                title = create_tax_obligation(actor=actor, purchase_id=purchase.pk, kind='ST',
+                                              counterparty='Fisco de teste', due_date=self.date)
+                return title.pk
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            submissions = [pool.submit(create) for _ in range(2)]
+            first, second = [future.result(timeout=30) for future in submissions]
+        self.assertEqual(first, second)
+        self.assertEqual(list(PurchaseTaxObligation.objects.values_list('company_id', 'kind', 'title_id')),
+                         [(purchase.company_id, 'ST', first)])
+        self.assertEqual(FinancialTitle.objects.get(pk=first).amount, D('12.11'))
+        self.assertEqual(FinancialTitle.objects.filter(purchase_installment__purchase=purchase).get().amount, D('50'))
+        self.assertFalse(FinancialEntry.objects.exists())
