@@ -8,6 +8,7 @@ from apps.inventory.models import StockOperation, StockLocation
 from apps.products.models import Product
 from apps.accounts.access import master
 from apps.core.services import audit
+from .stock_origins import movement_origins, record_origins
 from apps.inventory.services import domain_lock, number, _apply, _date, _fingerprint, _require_owner, validate_operation_owner
 from apps.finance.models import FinancialTitle
 from .models import Sale, SaleCorrection, SalesChannel
@@ -40,12 +41,19 @@ def relocate(sale, location, actor, key, reason):
     _date(today, products.values(),company_id=sale.company_id)
     returned = StockOperation.objects.create(company_id=sale.company_id, kind='SALE_RETURN', date=today, actor=actor, reason=reason,
         reversal_of=original, fingerprint=_fingerprint(['correct_sale_return', sale.pk, str(key)]))
+    sources = movement_origins(sale, original.pk, moves)
+    returns = []
     for m in moves:
-        _apply(returned, products[m.product_id], m.location, -m.quantity, -(m.value+m.cost_variance), unit_cost=m.unit_cost)
+        entry = _apply(returned, products[m.product_id], m.location, -m.quantity, -(m.value+m.cost_variance), unit_cost=m.unit_cost)
+        returns.append((entry, sources.get(m.pk)))
+    record_origins(returned, returns)
     outgoing = StockOperation.objects.create(company_id=sale.company_id, kind='SALE_OUT', date=today, actor=actor, reason=reason,
         reversal_of=returned, fingerprint=_fingerprint(['correct_sale_location', sale.pk, str(key)]))
+    issues = []
     for m in moves:
-        _apply(outgoing, products[m.product_id], location, m.quantity, m.value+m.cost_variance, unit_cost=m.unit_cost)
+        entry = _apply(outgoing, products[m.product_id], location, m.quantity, m.value+m.cost_variance, unit_cost=m.unit_cost)
+        issues.append((entry, sources.get(m.pk)))
+    record_origins(outgoing, issues)
     return outgoing
 
 

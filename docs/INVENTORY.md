@@ -215,3 +215,8 @@ com o histórico da mesma empresa, SKU e depósito. Para uma saída antiga, a
 consulta da venda reconstitui o saldo somando apenas os movimentos anteriores
 daquela posição, em ordem de lançamento. Data comercial retroativa e reposição
 posterior preservam a quantidade que faltou no momento da saída. Ver ADR 0097.
+
+Os movimentos de estorno e de nova saída de uma venda carregam a referência
+ao consumo da linha original. A origem inclui o componente efetivamente
+despachado quando o item comercial é um kit. O banco verifica a empresa, a
+cadeia de operações, o SKU físico, a quantidade e o custo unitário do movimento.

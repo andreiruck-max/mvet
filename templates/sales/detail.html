@@ -11,8 +11,8 @@
 <section class="panel table-wrap" aria-labelledby="sale-shortfall-heading">
 <h2 id="sale-shortfall-heading">Saída sem saldo próprio</h2>
 {% if sale.status == 'CANCELLED' %}<p>Saída estornada pelo cancelamento da venda.</p>{% endif %}
-<table><thead><tr><th>SKU movimentado</th><th>Depósito</th><th>Quantidade que saiu</th><th>Sem saldo próprio na saída</th></tr></thead>
-<tbody>{% for row in shortfalls %}<tr><td>{{ row.sku }}</td><td>{{ row.location }}</td><td>{{ row.issued|floatformat:"-4" }}</td><td>{{ row.shortfall|floatformat:"-4" }}</td></tr>{% endfor %}</tbody></table>
+<table><thead><tr><th>Item vendido</th><th>SKU movimentado</th><th>Depósito</th><th>Quantidade que saiu</th><th>Sem saldo próprio na saída</th></tr></thead>
+<tbody>{% for row in shortfalls %}<tr><td>{% if row.item_id %}{{ row.item_sku }} · Item #{{ row.item_id }}{% else %}Linha de origem a conferir{% endif %}</td><td>{{ row.sku }}</td><td>{{ row.location }}</td><td>{{ row.issued|floatformat:"-4" }}</td><td>{{ row.shortfall|floatformat:"-4" }}</td></tr>{% endfor %}</tbody></table>
 </section>
 {% endif %}
 <section class="panel"><h2>Valores da venda</h2><dl class="sale-values">

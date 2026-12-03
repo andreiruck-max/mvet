@@ -403,3 +403,15 @@ precisam ser homologados pelo fluxo comercial antes de qualquer uso operacional.
 Em 03/12, a regressão local deste incremento passou em PostgreSQL 16 com 850
 testes gerais e mais 60 testes no Chromium. Também passaram o check do Django,
 a conferência de migrations e os 24 testes direcionados do estoque e da venda.
+
+### Origem da linha comercial em 03/12/2026
+
+A [#152](https://github.com/andreiruck-max/mvet/pull/152) identifica o depósito e
+a quantidade descoberta de cada componente. A etapa seguinte liga estornos,
+recuperações e trocas de depósito ao consumo comercial original, inclusive para
+duas pernas com SKU, quantidade e custo idênticos. Os registros antigos cuja
+linha não pode ser distinguida ficam sinalizados para conferência. O ADR 0098
+registra a evidência exigida para esse vínculo.
+
+Falta vincular a fornecedora e a parcela documentada do fornecimento a esses
+consumos para controlar os saldos pendentes e a regularização nos dois sentidos.
