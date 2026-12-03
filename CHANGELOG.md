@@ -503,3 +503,5 @@ MVet 3.0 — Compra manual: impostos e créditos recuperáveis por produto, parc
 MVet 3.0 — Créditos de compra dependem da orientação contábil cadastrada no CNPJ e da referência do comprovante de cada item. O rascunho mostra quando falta comprovação e a confirmação preserva a regra aplicada na auditoria (ADR 0096).
 
 MVet 3.0 — Conferência de compras do Bling: descontos, tributos e encargos do XML por SKU; ST e DIFAL externos por NCM. A prévia mostra parcelas do fornecedor e custo de aquisição sem salvar nem movimentar o banco.
+
+MVet 3.0 — ST/DIFAL externos de compra têm credor e vencimento próprios. O registro do título fiscal é explícito e separado do pagamento ao fornecedor.

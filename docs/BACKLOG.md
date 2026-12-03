@@ -369,3 +369,18 @@ Uma única PR em rascunho até comando explícito de integrar: baixa parcial ace
 - Compras 3.0, PR #140. Chromium reproduziu R$ 22,02 de fornecedor e R$ 22,07 de aquisição ao digitar 2 e 5 centavos. O cenário correto de IPI R$ 2,00 e ST externa R$ 5,00 fecha em R$ 24,00 e R$ 29,00. A apropriação de créditos passa a exigir regra da compradora e comprovante por linha. A conferência de XML e a prévia da #141 encaminham a referência pelo mesmo serviço e desfazem os registros de simulação. Próximo aceite após as compras: venda, compra própria e regularização de propriedade no mesmo SKU nos dois sentidos.
 
 - Compras do Bling: XML por item, ST/DIFAL por NCM, prévia anterior ao rascunho e bloqueio de divergência fiscal. Regressão sintética NF 163303: fornecedor 3.760,24 / aquisição 4.305,78. Registrar o título fiscal próprio é etapa distinta.
+
+- ST/DIFAL externos: obrigação identificada por compradora, compra e espécie, sem duplicar fornecedor, DRE ou banco. O vínculo é imutável e segregado no PostgreSQL.
+
+### Checkpoint de compras multiempresa em 02/12/2026
+
+| PR integrada | Commit de integração | Evidência |
+| --- | --- | --- |
+| [#138](https://github.com/andreiruck-max/mvet/pull/138) | `b512973d` | Confirmação e recebimento atômicos, com a opção de confirmar só a compra. |
+| [#139](https://github.com/andreiruck-max/mvet/pull/139) | `7cb76376` | [820 testes gerais executados e 58 Chromium](https://github.com/andreiruck-max/mvet/actions/runs/46861092997). Entrada emitida por terceiro bloqueada mesmo após nova consulta sem XML. |
+| [#140](https://github.com/andreiruck-max/mvet/pull/140) | `eb696eff` | [825 gerais e 58 Chromium](https://github.com/andreiruck-max/mvet/actions/runs/46861342539). Custo por SKU, regra de crédito da compradora e comprovante da linha. |
+| [#141](https://github.com/andreiruck-max/mvet/pull/141) | `fe372ee8` | [840 gerais e 59 Chromium](https://github.com/andreiruck-max/mvet/actions/runs/46861605726). Prévia sintética, rateio por NCM e obrigação do fornecedor conferidos em centavos. |
+
+As linhas de navegador são executadas em rodada própria. Para a [#142](https://github.com/andreiruck-max/mvet/pull/142), a validação local de obrigações, concorrência e importação concluiu 21 testes em PostgreSQL 16. A migration de junção depende dos dois ramos aditivos de compras. O histórico das migrations anteriores foi preservado.
+
+O próximo aceite exige rastrear em cada saída de venda ou componente quanto saiu sem saldo próprio naquele depósito. Os snapshots de quantidade existentes por proprietário agregam depósitos. A compra posterior de terceiro deve continuar distinguível do fornecimento interno documentado, inclusive após cancelamento, recuperação e correção de depósito. A ativação operacional da Agro e a homologação com as conexões reais dependem de autorização.
