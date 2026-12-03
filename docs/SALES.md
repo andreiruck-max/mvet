@@ -105,3 +105,11 @@ uma nova alíquota com data de vigência. Confira o nome da empresa no cabeçalh
 O percentual da lista é o vigente hoje: mudanças futuras aparecem no histórico
 e só entram no cálculo na data escolhida. Não são copiadas alíquotas da principal.
 Na Mercadovet continuam valendo as permissões de tributação e recálculo retroativo.
+
+No detalhe da venda, quem pode consultar vendas e estoque vê a seção **Saída sem
+saldo próprio** quando faltou mercadoria própria no depósito. Cada linha identifica
+o SKU físico, inclusive o componente de um kit, a quantidade que saiu e a parte
+que excedeu o saldo disponível naquela saída. Uma venda de 3 unidades iniciada
+com saldo de −2 mostra 3 unidades descobertas. Uma reposição de terceiro não muda
+essa medida histórica. O cancelamento identifica a saída estornada. Recuperar a
+venda ou corrigir o depósito passa a mostrar os movimentos da nova saída.

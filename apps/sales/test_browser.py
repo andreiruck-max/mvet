@@ -17,6 +17,26 @@ from .tests import Fixture
 @skipUnless(os.environ.get('MVET_BROWSER_TESTS')=='1','Browser acceptance is enabled in CI')
 @override_settings(STORAGES={'default':{'BACKEND':'django.core.files.storage.FileSystemStorage'},'staticfiles':{'BACKEND':'django.contrib.staticfiles.storage.StaticFilesStorage'}})
 class RecoveryBrowser(Fixture,StaticLiveServerTestCase):
+    def test_shortfall_stays_visible_after_new_stock_arrives(self):
+        from django.urls import reverse
+        from playwright.sync_api import expect, sync_playwright
+
+        sale = self.confirmed(items=[(self.product.pk, Decimal('12.5'))])
+        self.receive(self.product, Decimal(30), Decimal(7))
+        client = Client()
+        client.force_login(self.actor)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context(locale='pt-BR')
+            context.add_cookies([{'name': 'sessionid', 'value': client.cookies['sessionid'].value,
+                                 'url': self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('sale_detail', args=[sale.pk]))
+            section = page.get_by_role('region', name='Saída sem saldo próprio')
+            cells = section.get_by_role('row').nth(1).get_by_role('cell')
+            expect(cells).to_have_text([self.product.sku, self.location.name, '12,5000', '2,5000'])
+            browser.close()
+
     def test_correct_confirmed_sale_with_cent_typing(self):
         from playwright.sync_api import sync_playwright
         from apps.inventory.models import StockMovement

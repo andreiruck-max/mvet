@@ -83,7 +83,8 @@ class NegativeSalesTests(Fixture,TestCase):
     def test_purchase_receipt_and_cancel_restore_negative_balance(self):
         from apps.purchases import services as purchases
         from apps.purchases.models import Supplier
-        self.sell()
+        from apps.sales.selectors import sale_shortfalls
+        sale = self.sell()
         supplier=Supplier.objects.create(legal_name='Fornecedor sintético')
         date=timezone.localdate()
         data=dict(supplier=supplier,document='900',series='1',date=date,location=self.location,discount=D(0),freight=D(0),other_costs=D(0),notes='')
@@ -91,6 +92,7 @@ class NegativeSalesTests(Fixture,TestCase):
         purchase=purchases.confirm(actor=self.actor,purchase_id=purchase.pk,revision=purchase.revision)
         purchase=purchases.receive(actor=self.actor,purchase_id=purchase.pk,date=date,revision=purchase.revision)
         self.balance('1','7','7')
+        self.assertEqual([row['shortfall'] for row in sale_shortfalls(sale, actor=self.actor)], [D('2')])
         purchases.cancel(actor=self.actor,purchase_id=purchase.pk,reason='Estorno de teste')
         self.balance('-2','-10','5')
         self.assertEqual(sum(StockMovement.objects.values_list('cost_variance',flat=True)),0)

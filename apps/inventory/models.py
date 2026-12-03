@@ -40,6 +40,7 @@ class StockOperation(Immutable):
         ordering = ['-pk']
 
 class StockMovement(Immutable):
+    local_before_quantity = models.DecimalField(max_digits=18, decimal_places=4, null=True, editable=False)
     owner_before_quantity = models.DecimalField(max_digits=18, decimal_places=4, null=True, editable=False)
     owner_after_quantity = models.DecimalField(max_digits=18, decimal_places=4, null=True, editable=False)
     owner_before_value = models.DecimalField(max_digits=24, decimal_places=6, null=True, editable=False)
@@ -61,7 +62,10 @@ class StockMovement(Immutable):
     after_average = models.DecimalField(max_digits=24, decimal_places=6)
     class Meta:
         ordering = ['pk']
-        indexes = [models.Index(fields=['product','operation'])]
+        indexes = [
+            models.Index(fields=['product','operation']),
+            models.Index(fields=['company','product','location','id'], name='stock_owner_location_history'),
+        ]
         constraints = [models.CheckConstraint(condition=(Q(owner_before_quantity__isnull=True,owner_after_quantity__isnull=True,owner_before_value__isnull=True,owner_after_value__isnull=True) |
                 Q(owner_before_quantity__isnull=False,owner_after_quantity__isnull=False,owner_before_value__isnull=False,owner_after_value__isnull=False)),name='stock_owner_snapshot_complete')]
 

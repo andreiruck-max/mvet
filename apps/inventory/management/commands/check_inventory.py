@@ -27,9 +27,15 @@ class Command(BaseCommand):
         if StockMovement.objects.annotate(has_balance=Exists(balances)).filter(has_balance=False).exists():
             errors.append('Há movimento sem saldo local correspondente para empresa/produto/depósito.')
         positions = {}
-        for move in StockMovement.objects.order_by('pk').values('company_id','product_id','quantity','value',
-                'owner_before_quantity','owner_before_value').iterator(chunk_size=2000):
+        local_positions = {}
+        for move in StockMovement.objects.order_by('pk').values('company_id','product_id','location_id','quantity','value',
+                'owner_before_quantity','owner_before_value','local_before_quantity').iterator(chunk_size=2000):
             key = (move['company_id'],move['product_id'])
+            local_key = (*key, move['location_id'])
+            local_before = local_positions.get(local_key, Decimal(0))
+            if move['local_before_quantity'] is not None and move['local_before_quantity'] != local_before:
+                errors.append(f'Empresa {key[0]}, produto {key[1]}, depósito {move["location_id"]}: saldo anterior diverge do livro.')
+            local_positions[local_key] = local_before + move['quantity']
             before_q,before_v = positions.get(key,(Decimal(0),Decimal(0)))
             if move['owner_before_quantity'] is not None and (move['owner_before_quantity'],move['owner_before_value']) != (before_q,before_v):
                 errors.append(f'Empresa {key[0]}, produto {key[1]}: posição empresarial diverge do histórico acumulado.')
