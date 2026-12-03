@@ -1,3 +1,5 @@
+03/12/2026 — Conferência de saldos Bling recupera dias ausentes desde a data inicial, publica extratos em lotes e identifica falhas, saldo inicial ausente e diferença MVet menos Bling. O indicador exige cobertura do dia atual atualizada hoje.
+
 01/12/2026 — A apuração do parceiro exibe as parcelas recebidas pelo mês do recebimento efetivo do cliente. A tela, o PDF e o Excel identificam a data do último recebimento válido.
 
 Vendas recebidas inclui vendas com recebimento líquido positivo em qualquer parcela no mês. A mesma venda pode ter saldo em Vendas a receber. O fechamento conta cada venda uma vez.
