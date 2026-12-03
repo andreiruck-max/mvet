@@ -189,6 +189,7 @@ def create_draft(*, actor, invoice_id, revision, supplier, location, products, d
             ncm=ncm,ipi=ipi,st=Decimal('0'),difal=Decimal('0'),net_basis=net_basis,
             invoice_st=Decimal(treatment.get('invoice_st') or 0),invoice_other_tax=Decimal(row.get('invoice_other_tax','0')),
             recoverable_tax=Decimal(treatment.get('recoverable_tax') or 0),fiscal_components=row.get('fiscal_components',{}),
+            expense_date=treatment.get('expense_date') if mode=='NONSTOCK' else None,
             moves_stock=mode!='NONSTOCK',name=row['name'],category_id=treatment.get('category').pk if treatment.get('category') else None))
     allocate_ncm_taxes(items,st_groups,'st')
     allocate_ncm_taxes(items,difal_groups,'difal')

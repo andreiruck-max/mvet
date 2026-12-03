@@ -4,6 +4,7 @@ from apps.expenses.category_fields import NonstockCategoryField
 from apps.inventory.models import StockLocation
 from apps.products.models import Product
 from apps.purchases.models import Supplier, Purchase
+from apps.purchases.forms import ExpenseCompetenceField
 from .forms import QueryForm, MoneyInput
 
 
@@ -62,6 +63,7 @@ class PurchaseProductForm(forms.Form):
     mode=forms.ChoiceField(label='Destino do item',choices=[('STOCK','Movimentar estoque'),('NEW','Cadastrar produto e movimentar estoque'),('NONSTOCK','Somente financeiro — sem estoque')],initial='STOCK',required=False)
     product = LocalProductChoice(label='Produto MVet', required=False, queryset=Product.objects.filter(active=True, kind='SIMPLE').order_by('name'))
     category=NonstockCategoryField()
+    expense_date=ExpenseCompetenceField()
     new_sku=forms.CharField(label='SKU do novo produto',max_length=60,required=False)
     new_name=forms.CharField(label='Nome no MVet',max_length=240,required=False)
     new_unit=forms.CharField(label='Unidade no MVet',max_length=12,initial='UN',required=False)
