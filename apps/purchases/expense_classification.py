@@ -1,0 +1,52 @@
+"""Audited management classification, independent of the purchase contract."""
+from django.core.exceptions import ValidationError
+from django.db import transaction
+
+from apps.accounts.access import master
+from apps.core.models import Company
+from apps.core.services import audit
+from apps.expenses.services import category_path
+from apps.inventory.services import domain_lock
+from .models import PurchaseExpenseClassification, PurchaseItem
+
+
+def editable_items():
+    return PurchaseItem.objects.select_related('purchase','expense_override').filter(
+        moves_stock=False, purchase__status__in=('ORDERED','RECEIVED'))
+
+
+def classification(item):
+    override = getattr(item,'expense_override',None)
+    return dict(category=override.category_id if override else item.category_id,
+                competence=override.competence if override else item.expense_date or item.purchase.date,
+                revision=override.revision if override else 0)
+
+
+def validate_competence(value):
+    if value and value < Company.objects.get(pk=1).cutover_date:
+        raise ValidationError('A competência da despesa deve respeitar a data de corte.')
+
+
+@transaction.atomic
+def correct(*, actor, item_id, category, competence, revision, reason):
+    master(actor)
+    domain_lock()
+    item = editable_items().filter(pk=item_id).first()
+    if not item:
+        raise ValidationError('Selecione um item sem estoque de compra confirmada ou recebida.')
+    current = classification(item)
+    if current['revision'] != revision:
+        raise ValidationError('Classificação alterada em outra sessão. Reabra a correção.')
+    if not reason.strip() or len(reason)>500:
+        raise ValidationError('Informe o motivo em até 500 caracteres.')
+    validate_competence(competence)
+    if category and (not category.postable or category.nature in ('REVENUE','DEPRECIATION','GROUP')):
+        raise ValidationError('Categoria inválida para item sem estoque.')
+    snapshot = category_path(category, expense=False) if category else {}
+    previous = getattr(item,'expense_override',None)
+    before = dict(category=current['category'],competence=str(current['competence']),
+                  snapshot=previous.snapshot if previous else item.category_snapshot)
+    PurchaseExpenseClassification.objects.update_or_create(item=item, defaults=dict(
+        category=category,snapshot=snapshot,competence=competence,revision=revision+1))
+    audit(actor,item,'purchase_expense_classification',before,dict(category=category.pk if category else None,
+          competence=str(competence),snapshot=snapshot,reason=reason.strip()))

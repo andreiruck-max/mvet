@@ -276,7 +276,11 @@ class FinanceBrowser(StaticLiveServerTestCase):
             with page.expect_response(lambda response: '/atualizar/' in response.url):
                 page.get_by_role('link',name='Ver extrato e diferenças',exact=True).click()
             expect(page.frame_locator('#action-modal-frame').get_by_role('heading',name='Carteira demonstrativa · conferência com Bling')).to_be_visible()
-            page.get_by_role('link',name='Abrir nesta página',exact=True).click()
+            # Expanding the modal opens a new document. Wait for that document's
+            # refresh to reuse the pending run before simulating its completion.
+            with page.expect_response(lambda response: response.request.method == 'POST'
+                                      and '/atualizar/' in response.url and response.frame == page.main_frame):
+                page.get_by_role('link',name='Abrir nesta página',exact=True).click()
             expect(page.get_by_text('Liberação sintética salva',exact=True)).to_be_visible()
             expect(page.locator('.workspace-location')).to_have_text('Financeiro / Bancos e contas')
             self.assertEqual(database(lambda: BlingBankRun.objects.count()),1)

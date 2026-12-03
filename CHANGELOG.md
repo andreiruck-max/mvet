@@ -1,3 +1,6 @@
+
+02/12/2026 — Despesas e DRE consolidam itens de consumo das compras, com competência por item, correção auditada, filtro de origem e rateio dos títulos originais.
+
 01/12/2026 — A apuração do parceiro exibe as parcelas recebidas pelo mês do recebimento efetivo do cliente. A tela, o PDF e o Excel identificam a data do último recebimento válido.
 
 Vendas recebidas inclui vendas com recebimento líquido positivo em qualquer parcela no mês. A mesma venda pode ter saldo em Vendas a receber. O fechamento conta cada venda uma vez.
