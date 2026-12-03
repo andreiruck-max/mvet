@@ -302,3 +302,5 @@ Uma única PR em rascunho até comando explícito de integrar: baixa parcial ace
 Baixa confirmada no vencimento, previsão diária sem conta e fechamento da comissão por data efetiva de liberação. Detalhes em FINANCE.md, COMMISSIONS.md e ADR 0064.
 
 Apuração do parceiro por mês de recebimento efetivo entregue na tela, no PDF e no Excel. O fechamento conserva saldos anteriores e ajustes do período.
+
+03/12/2026 — Conferência de saldos Bling recupera dias ausentes desde a data inicial, publica extratos em lotes e identifica falhas, saldo inicial ausente e diferença MVet menos Bling. O indicador exige cobertura do dia atual atualizada hoje.

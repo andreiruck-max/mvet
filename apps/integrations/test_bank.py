@@ -145,6 +145,30 @@ class BankTests(TestCase):
         run=self.queue();self.page(run,[self.row()]);self.page(run,[self.row()])
         self.assertEqual(run.page,2);self.assertEqual(run.status,'QUEUED');self.assertFalse(self.link.entries.exists())
 
+    def test_latest_day_alone_does_not_hide_a_gap_in_wallet_history(self):
+        self.complete(self.queue(start=self.today),[])
+        self.assertIn(self.start.strftime('%d/%m/%Y'),svc.balance_badge(self.account)['label'])
+        repair=svc.enqueue(actor=self.actor,link_id=self.link.pk,automatic=True)
+        self.assertEqual((repair.start,repair.end),(self.start,self.today))
+        self.complete(repair,[])
+        self.assertEqual(svc.balance_badge(self.account)['symbol'],'✓')
+
+    def test_historical_refresh_today_does_not_certify_stale_current_day(self):
+        self.complete(self.queue(),[])
+        self.link.days.filter(date=self.today).update(checked_at=timezone.now()-timedelta(days=1))
+        self.complete(self.queue(end=self.start),[])
+        self.assertNotEqual(svc.balance_badge(self.account)['symbol'],'✓')
+
+    def test_large_wallet_pages_are_published_once_with_exact_signed_total(self):
+        run=self.queue()
+        for page in range(6):
+            self.page(run,[self.row(str(page*100+i+1),valor='0.11',debCred='D') for i in range(100)])
+        self.assertFalse(self.link.entries.exists())
+        self.page(run,[]);self.page(run,[])
+        self.assertEqual(self.link.entries.count(),600)
+        self.assertEqual(svc.comparison(self.link,self.start,self.today)['remote_balance'],D('34'))
+        self.assertIn('66,00',svc.balance_badge(self.account)['label'])
+
     def test_permissions_csrf_read_only_gets_and_revocation(self):
         user=User.objects.create_user('bank-no-access')
         self.client.force_login(user)
