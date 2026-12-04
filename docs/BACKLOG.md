@@ -380,7 +380,26 @@ Uma única PR em rascunho até comando explícito de integrar: baixa parcial ace
 | [#139](https://github.com/andreiruck-max/mvet/pull/139) | `7cb76376` | [820 testes gerais executados e 58 Chromium](https://github.com/andreiruck-max/mvet/actions/runs/46861092997). Entrada emitida por terceiro bloqueada mesmo após nova consulta sem XML. |
 | [#140](https://github.com/andreiruck-max/mvet/pull/140) | `eb696eff` | [825 gerais e 58 Chromium](https://github.com/andreiruck-max/mvet/actions/runs/46861342539). Custo por SKU, regra de crédito da compradora e comprovante da linha. |
 | [#141](https://github.com/andreiruck-max/mvet/pull/141) | `fe372ee8` | [840 gerais e 59 Chromium](https://github.com/andreiruck-max/mvet/actions/runs/46861605726). Prévia sintética, rateio por NCM e obrigação do fornecedor conferidos em centavos. |
+| [#142](https://github.com/andreiruck-max/mvet/pull/142) | `84378bc8` | [844 gerais e 59 Chromium](https://github.com/andreiruck-max/mvet/actions/runs/46928842353). Confirmações simultâneas geraram um único título fiscal. [Laboratório Docker aprovado](https://github.com/andreiruck-max/mvet/actions/runs/46928842224). |
 
 As linhas de navegador são executadas em rodada própria. Para a [#142](https://github.com/andreiruck-max/mvet/pull/142), a validação local de obrigações, concorrência e importação concluiu 21 testes em PostgreSQL 16. A migration de junção depende dos dois ramos aditivos de compras. O histórico das migrations anteriores foi preservado.
 
 O próximo aceite exige rastrear em cada saída de venda ou componente quanto saiu sem saldo próprio naquele depósito. Os snapshots de quantidade existentes por proprietário agregam depósitos. A compra posterior de terceiro deve continuar distinguível do fornecimento interno documentado, inclusive após cancelamento, recuperação e correção de depósito. A ativação operacional da Agro e a homologação com as conexões reais dependem de autorização.
+
+### Estoque por venda e depósito em 02/12/2026
+
+O detalhe da venda mostra o descoberto na saída por movimento do SKU físico.
+O teste de duas vendas simultâneas de oito unidades, num depósito que tinha dez,
+atribui zero a uma venda e seis à outra. Um recebimento de terceiro posterior
+preserva a evidência. O laboratório cobre ainda componente de kit, estorno,
+recuperação, troca de depósito, acesso direto e leitura do livro legado (ADR 0097).
+
+O passo seguinte é identificar a empresa fornecedora e vincular a quantidade
+documentada à linha de venda ou componente. A baixa parcial terá de preservar o
+saldo pendente e bloquear repetição, inclusive após correção de depósito. Os
+cenários Mercadovet → Agro, Agro → Mercadovet e compra externa própria ainda
+precisam ser homologados pelo fluxo comercial antes de qualquer uso operacional.
+
+Em 03/12, a regressão local deste incremento passou em PostgreSQL 16 com 850
+testes gerais e mais 60 testes no Chromium. Também passaram o check do Django,
+a conferência de migrations e os 24 testes direcionados do estoque e da venda.

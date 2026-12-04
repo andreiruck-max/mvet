@@ -142,6 +142,7 @@ def _apply(operation, product, location, quantity, value, *, average_override=No
     product.full_clean()
     product.save(update_fields=['quantity','value','average_cost'])
     movement = StockMovement.objects.create(company_id=company_id, operation=operation, product=product, location=location,
+        local_before_quantity=before_local,
         owner_before_quantity=owner_q, owner_after_quantity=owner_q+quantity,
         owner_before_value=owner_v, owner_after_value=owner_v+value,
         cost_variance=variance, before_local_average=before_local_average, quantity=quantity, value=value, unit_cost=unit_cost if unit_cost is not None else (quant(abs(source_value/quantity)) if quantity else product.average_cost),

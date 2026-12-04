@@ -208,3 +208,10 @@ registro por empresa, SKU e depósito da tela. “Estoque por local” mantém u
 posição própria zerada e não cria uma linha de detalhe se apenas outra empresa
 possui o produto no local. O cadastro do SKU continua compartilhado. O valor de
 estoque vem da posição contabilizada, sem multiplicar uma média arredondada.
+
+O livro registra o saldo de quantidade do proprietário no depósito imediatamente
+antes de cada movimento novo. A conferência `check_inventory` compara esse dado
+com o histórico da mesma empresa, SKU e depósito. Para uma saída antiga, a
+consulta da venda reconstitui o saldo somando apenas os movimentos anteriores
+daquela posição, em ordem de lançamento. Data comercial retroativa e reposição
+posterior preservam a quantidade que faltou no momento da saída. Ver ADR 0097.

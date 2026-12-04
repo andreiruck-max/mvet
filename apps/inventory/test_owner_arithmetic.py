@@ -42,6 +42,7 @@ class OwnerArithmeticTests(StockFixtures, TestCase):
         # Explicit provisional reference, not inherited silently from another CNPJ.
         self.leg(2, '0', '0', 'REVALUE', reference='5')
         sale=self.leg(2, '-2', '-10', 'SALE_OUT')
+        self.assertEqual(sale.local_before_quantity, D('0'))
         self.assert_physical('10', '-2', '8')
         with transaction.atomic():
             self.leg(1, '-2', '-10', 'TRANSFER')
@@ -54,7 +55,8 @@ class OwnerArithmeticTests(StockFixtures, TestCase):
     def test_secondary_supplies_primary_without_second_physical_issue(self):
         self.leg(2, '5', '35')
         self.leg(1, '0', '0', 'REVALUE', reference='7')
-        self.leg(1, '-3', '-21', 'SALE_OUT')
+        sale = self.leg(1, '-3', '-21', 'SALE_OUT')
+        self.assertEqual(sale.local_before_quantity, D('0'))
         self.assert_physical('-3', '5', '2')
         with transaction.atomic():
             self.leg(2, '-3', '-21', 'TRANSFER')

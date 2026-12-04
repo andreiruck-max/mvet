@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 from .models import Sale, SalesChannel, TaxRule
 from .forms import CommissionTerms, SaleForm, Items, MasterItems, CancelForm, ChannelForm, TaxForm, FilterForm, ExtraCosts, MasterExtraCosts, TaxChangeForm
 from .services import save_draft, confirm, cancel, save_configuration, EDIT_FIELDS
-from .selectors import sales
+from .selectors import sale_shortfalls, sales
 from .taxes import change_rate, configuration_rules, effective_terms
 from apps.core.services import require
 from .forms import RecoveryForm
@@ -60,8 +60,10 @@ def sale_edit(request,pk=None):
 @login_required
 def sale_detail(request,pk):
     check_read(request.user)
-    sale=get_object_or_404(Sale.objects.select_related('channel','location','created_by','confirmed_by','cancelled_by'),pk=pk)
-    return render(request,'sales/detail.html',{'sale':sale,'items':sale.items.select_related('product'),'cancel_form':CancelForm(),'extra_costs':sale.extra_costs.all(),'tax_revisions':sale.tax_revisions.select_related('change__actor'),'recoveries':sale.recoveries.select_related('actor')})
+    scope = getattr(request, 'company_scope', None)
+    owner = scope.require_operation() if scope else 1
+    sale=get_object_or_404(Sale.objects.select_related('channel','location','created_by','confirmed_by','cancelled_by'),pk=pk,company_id=owner)
+    return render(request,'sales/detail.html',{'sale':sale,'items':sale.items.select_related('product'),'cancel_form':CancelForm(),'extra_costs':sale.extra_costs.all(),'tax_revisions':sale.tax_revisions.select_related('change__actor'),'recoveries':sale.recoveries.select_related('actor'),'shortfalls':sale_shortfalls(sale, actor=request.user)})
 
 @login_required
 def sale_recover(request,pk):
