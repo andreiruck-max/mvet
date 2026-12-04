@@ -44,7 +44,7 @@ class SupplyInvoiceFixture(Fixture):
         self.origin = allocate_supply(actor=self.actor, sale_id=self.sale.pk, movement_id=self.sale.stock_operation.movements.get().pk,
                                      supplier_id=self.supplier_company.pk, quantity=D(1), key=uuid4(), reference='Origem comprovada')
 
-    def make_invoice(self, prices=(56,), own_entry=False):
+    def make_invoice(self, prices=(56,), own_entry=False, legacy=False):
         connection = BlingConnection.objects.create(pk=1, issuer=ISSUER, company=self.company)
         supplier = Supplier.objects.create(legal_name='Fornecedora sintética', document=SUPPLIER)
         issuer, recipient = (ISSUER, SUPPLIER) if own_entry else (SUPPLIER, ISSUER)
@@ -65,8 +65,14 @@ class SupplyInvoiceFixture(Fixture):
         header = SubElement(SubElement(info, 'total'), 'ICMSTot')
         for name, value in [('vNF', sum(prices)), ('vProd', sum(prices)), ('vDesc', 0)]:
             SubElement(header, name).text = str(value)
+        self.xml = tostring(root)
+        self.payload = data
+        staged = enriched(data, self.xml)
+        if legacy:
+            # Older imports stored the XML amounts without the fiscal line number.
+            staged['_xml_discounts'].pop('line_numbers')
         with patch('django.utils.timezone.localdate', return_value=self.invoiced_on):
-            self.invoice = purchase_services.stage(actor=self.actor, connection=connection, payload=enriched(data, tostring(root)))
+            self.invoice = purchase_services.stage(actor=self.actor, connection=connection, payload=staged)
             self.purchase = purchase_services.create_draft(
                 actor=self.actor, invoice_id=self.invoice.pk, revision=self.invoice.revision, supplier=supplier,
                 location=self.location, products=[self.component] * len(rows), discount=D(0), freight=D(0), other_costs=D(0),
@@ -110,6 +116,37 @@ class SupplyInvoiceTests(SupplyInvoiceFixture, TestCase):
         for changes in ({'position': 3}, {'quantity': D('1.001')}, {'access_key': '1' * 44}):
             with self.assertRaises(ValidationError):
                 self.preview(**changes)
+
+    def test_legacy_draft_preserves_its_unique_match_after_xml_refresh(self):
+        self.make_invoice(prices=(56, 57), legacy=True)
+        refreshed = purchase_services.stage(
+            actor=self.actor, connection=self.invoice.connection, payload=enriched(self.payload, self.xml),
+        )
+        self.assertFalse(refreshed.discrepancy)
+        self.assertEqual(self.preview(position=2)['documented'], 57)
+
+    def test_legacy_draft_with_indistinguishable_lines_cannot_pick_one_by_position(self):
+        self.make_invoice(prices=(56, 56), legacy=True)
+        for position in (1, 2):
+            with self.assertRaisesMessage(ValidationError, 'não distingue'):
+                self.preview(position=position)
+
+    def test_self_issued_xml_with_new_counterparty_evidence_invalidates_preview(self):
+        self.make_invoice(own_entry=True)
+        # A missing download preserves the original evidence.
+        connection = self.invoice.connection
+        purchase_services.stage(actor=self.actor, connection=connection, payload=self.payload)
+        self.assertEqual(self.preview()['adjustment'], 6)
+        changed_xml = self.xml.replace(
+            f'<CNPJ>{SUPPLIER}</CNPJ>'.encode(), b'<CPF>11111111111</CPF>',
+        )
+        refreshed = purchase_services.stage(
+            actor=self.actor, connection=connection, payload=enriched(self.payload, changed_xml),
+        )
+        self.assertNotIn('xml_supplier_cnpj', refreshed.source)
+        self.assertTrue(refreshed.discrepancy)
+        with self.assertRaisesMessage(ValidationError, 'indisponível'):
+            self.preview()
 
     def test_company_permissions_xml_discrepancy_and_reversal_prevent_preview(self):
         self.make_invoice()

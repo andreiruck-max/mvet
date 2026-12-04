@@ -168,7 +168,9 @@ def stage(*, actor, connection, payload):
         xml = payload.get('_xml_buyer') or {}
         supplier_cnpj = (xml.get('recipient') if evidence == PurchaseInvoiceImport.BuyerCheck.MATCH
                          and xml.get('direction') == '0' else None)
-        if not supplier_cnpj and obj:
+        # Retain an earlier identity only when the XML could not be read.
+        # A newly read CPF or missing CNPJ supersedes the previous evidence.
+        if not xml and obj:
             supplier_cnpj = obj.source.get('xml_supplier_cnpj')
         if supplier_cnpj:
             source['xml_supplier_cnpj'] = supplier_cnpj
