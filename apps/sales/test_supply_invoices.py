@@ -1,0 +1,141 @@
+from datetime import date
+from decimal import Decimal as D
+from unittest.mock import patch
+from uuid import uuid4
+from xml.etree.ElementTree import Element, SubElement, tostring
+
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.http import Http404
+from django.test import TestCase, override_settings
+from django.urls import reverse
+
+from apps.accounts.company_context import CompanyScope
+from apps.accounts.models import UserCompanyAccess
+from apps.core.models import Company
+from apps.finance.models import FinancialEntry, FinancialTitle
+from apps.integrations import purchase_services
+from apps.integrations.models import BlingConnection
+from apps.integrations.test_purchase_buyer import enriched
+from apps.integrations.test_purchase_import import SUPPLIER, incoming
+from apps.integrations.tests import ISSUER
+from apps.inventory.models import StockMovement
+from apps.inventory.services import execute
+from apps.products.models import Product
+from apps.purchases.models import Supplier
+from apps.reporting.selectors import dre
+from .supply import allocate_supply, reverse_supply
+from .supply_invoices import preview_invoice
+from .tests import Fixture
+
+
+class SupplyInvoiceFixture(Fixture):
+    sold_on = date(2026, 11, 14)
+    invoiced_on = date(2026, 12, 2)
+
+    def make_origin(self):
+        self.company.cnpj = ISSUER
+        self.company.save(update_fields=['cnpj'])
+        self.supplier_company, _ = Company.objects.update_or_create(pk=2, defaults={'cnpj': SUPPLIER, 'active': False})
+        self.component = Product.objects.create(sku='SINT-FORN', name='Componente de fornecimento')
+        with patch('django.utils.timezone.localdate', return_value=self.sold_on):
+            execute(actor=self.actor, key=uuid4(), kind='REVALUE', date=self.sold_on, reason='Custo de referência',
+                    product_id=self.component.pk, location_id=self.location.pk, quantity=D(0), cost=D(50))
+            self.sale = self.confirmed(date=self.sold_on, items=[(self.component.pk, D(1))])
+        self.origin = allocate_supply(actor=self.actor, sale_id=self.sale.pk, movement_id=self.sale.stock_operation.movements.get().pk,
+                                     supplier_id=self.supplier_company.pk, quantity=D(1), key=uuid4(), reference='Origem comprovada')
+
+    def make_invoice(self, prices=(56,), own_entry=False):
+        connection = BlingConnection.objects.create(pk=1, issuer=ISSUER, company=self.company)
+        supplier = Supplier.objects.create(legal_name='Fornecedora sintética', document=SUPPLIER)
+        issuer, recipient = (ISSUER, SUPPLIER) if own_entry else (SUPPLIER, ISSUER)
+        key = '412612' + issuer + '550010000001231000000019'
+        rows = [dict(codigo=self.component.sku, descricao='Produto sintético', quantidade=1, unidade='UN',
+                     valor=str(price), tipo='P', cfop='5102') for price in prices]
+        data = incoming(chaveAcesso=key, dataEmissao=str(self.invoiced_on), valorNota=str(sum(prices)), itens=rows)
+        root = Element('nfeProc', xmlns='http://www.portalfiscal.inf.br/nfe')
+        info = SubElement(SubElement(root, 'NFe'), 'infNFe', Id='NFe' + key)
+        SubElement(SubElement(info, 'ide'), 'tpNF').text = '0' if own_entry else '1'
+        SubElement(SubElement(info, 'emit'), 'CNPJ').text = issuer
+        SubElement(SubElement(info, 'dest'), 'CNPJ').text = recipient
+        for pos, price in enumerate(prices, 1):
+            product = SubElement(SubElement(info, 'det', nItem=str(pos)), 'prod')
+            for name, value in [('cProd', self.component.sku), ('qCom', '1'), ('vUnCom', price),
+                                ('vProd', price), ('NCM', '12345678'), ('CFOP', '5102')]:
+                SubElement(product, name).text = str(value)
+        header = SubElement(SubElement(info, 'total'), 'ICMSTot')
+        for name, value in [('vNF', sum(prices)), ('vProd', sum(prices)), ('vDesc', 0)]:
+            SubElement(header, name).text = str(value)
+        with patch('django.utils.timezone.localdate', return_value=self.invoiced_on):
+            self.invoice = purchase_services.stage(actor=self.actor, connection=connection, payload=enriched(data, tostring(root)))
+            self.purchase = purchase_services.create_draft(
+                actor=self.actor, invoice_id=self.invoice.pk, revision=self.invoice.revision, supplier=supplier,
+                location=self.location, products=[self.component] * len(rows), discount=D(0), freight=D(0), other_costs=D(0),
+                installments=[(self.invoiced_on, D(sum(prices)), '')], reviewed=True,
+            )
+        self.invoice.refresh_from_db()
+
+    def preview(self, **changes):
+        args = dict(actor=self.actor, sale_id=self.sale.pk, allocation_id=self.origin.pk, access_key=self.invoice.access_key,
+                    position=1, quantity=D(1))
+        return preview_invoice(**{**args, **changes})
+
+
+@override_settings(COMPANY_CONTEXT_ENABLED=True)
+class SupplyInvoiceTests(SupplyInvoiceFixture, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.make_origin()
+
+    def test_november_sale_december_invoice_and_partial_preview_keep_ledger_unchanged(self):
+        self.make_invoice()
+        movements = StockMovement.objects.count()
+        for q, expected in [('1', (50, 56, 6)), ('0.5', (25, 28, 3)), ('1', (50, 56, 6))]:
+            result = self.preview(quantity=D(q))
+            self.assertEqual((result['provisional'], result['documented'], result['adjustment']), expected)
+            self.assertEqual((result['competence'], result['issued_on']), (self.sold_on, self.invoiced_on))
+        self.assertEqual(dre(dict(start=self.sold_on, end=self.sold_on))['sales']['cmv'], 50)
+        self.assertEqual(dre(dict(start=self.invoiced_on, end=self.invoiced_on))['expenses']['OPERATING'], 0)
+        self.assertEqual(StockMovement.objects.count(), movements)
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.assertFalse(FinancialEntry.objects.exists())
+
+    def test_fiscal_line_distinguishes_identical_skus_in_self_issued_invoice(self):
+        self.make_invoice(prices=(49, 49), own_entry=True)
+        lines = list(self.purchase.items.all())
+        self.assertEqual([line.fiscal_components['xml_line_number'] for line in lines], [1, 2])
+        for position, line in enumerate(lines, 1):
+            result = self.preview(position=position)
+            self.assertEqual(result['line'], line)
+            self.assertEqual(result['adjustment'], -1)
+        for changes in ({'position': 3}, {'quantity': D('1.001')}, {'access_key': '1' * 44}):
+            with self.assertRaises(ValidationError):
+                self.preview(**changes)
+
+    def test_company_permissions_xml_discrepancy_and_reversal_prevent_preview(self):
+        self.make_invoice()
+        grant = UserCompanyAccess.objects.update_or_create(user=self.operator, company=self.company, defaults={
+            'active': True, 'inherit_legacy': False,
+            'rules': {'core.view_sales': True, 'core.view_stock': True, 'core.allocate_sale_origin': True,
+                      'core.operate_purchases': True},
+        })[0]
+        with self.assertRaises(PermissionDenied):
+            self.preview(actor=self.operator)
+        self.actor._mvet_company_scope = CompanyScope((1,), group=True)
+        with self.assertRaises(PermissionDenied):
+            self.preview()
+        del self.actor._mvet_company_scope
+        page = reverse('sale_supply_invoice', args=(self.sale.pk, self.origin.pk))
+        self.client.force_login(self.operator)
+        self.assertEqual(self.client.post(page, {'position': 1, 'access_key': self.invoice.access_key, 'quantity': 1}).status_code, 403)
+        grant.rules['core.view_costs'] = True
+        grant.save(update_fields=['rules'])
+        self.assertEqual(self.client.get(page).status_code, 404)
+        self.invoice.discrepancy = True
+        self.invoice.save(update_fields=['discrepancy'])
+        with self.assertRaisesMessage(ValidationError, 'indisponível'):
+            self.preview()
+        self.invoice.discrepancy = False
+        self.invoice.save(update_fields=['discrepancy'])
+        reverse_supply(actor=self.actor, sale_id=self.sale.pk, allocation_id=self.origin.pk, key=uuid4(), reason='Referência errada')
+        with self.assertRaises(Http404):
+            self.preview()

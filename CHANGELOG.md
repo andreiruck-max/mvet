@@ -1,3 +1,5 @@
+04/12/2026 — MVet 3.0: a origem da venda permite conferir a linha da NF-e de fornecimento e projetar a diferença entre CMV provisório e custo de aquisição na competência da venda, inclusive por quantidade parcial. ADR 0100.
+
 04/12/2026 — MVet 3.0: compra com itens de estoque fornecidos por outro CNPJ do grupo fica reservada para transferência de propriedade. A identificação considera o cadastro e a NF de entrada, inclusive quando emitida pela compradora. ADR 0101.
 
 03/12/2026 — MVet 3.0: origem de fornecimento por empresa, linha e saída com

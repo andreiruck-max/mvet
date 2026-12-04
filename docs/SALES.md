@@ -137,3 +137,17 @@ também precisa de vínculo ativo com consulta de estoque nessa empresa. O maste
 pode identificar uma empresa cadastrada e inativa no laboratório. Só a empresa
 que fez a venda recebe o registro de origem. O fornecimento fiscal, a troca de
 propriedade e os títulos têm lançamento próprio.
+
+### Conferir NF de fornecimento
+
+Em **Origem do fornecimento**, abra **Conferir NF de fornecimento** na origem
+ativa. Informe a chave da NF-e importada pela compradora, a posição da linha
+na conferência e a quantidade. A tela mostra o custo provisório da saída
+original, o custo de aquisição daquela quantidade e a diferença na competência
+da venda. A emissão da NF pode cair em outro mês. Uma revisão manual anterior
+aparece como aviso para conciliação.
+
+A conferência exige consulta de custos e operação de compras no CNPJ da venda.
+O XML precisa identificar as duas empresas, o SKU físico, o depósito e os
+valores. Uma NF de entrada própria identifica a fornecedora pela contraparte.
+A prévia pode ser repetida e mantém a quantidade em aberto para regularização.

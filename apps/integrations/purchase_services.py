@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from uuid import uuid4
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from apps.core.models import Company
 from apps.core.services import require, audit
 from apps.inventory.services import domain_lock, _fingerprint, _require_owner
 from apps.purchases import services as purchases
@@ -171,6 +172,16 @@ def stage(*, actor, connection, payload):
             supplier_cnpj = obj.source.get('xml_supplier_cnpj')
         if supplier_cnpj:
             source['xml_supplier_cnpj'] = supplier_cnpj
+    numbers = (payload.get('_xml_discounts') or {}).get('line_numbers', [])
+    if numbers and source.get('fiscal') and evidence == PurchaseInvoiceImport.BuyerCheck.MATCH:
+        seller = source.get('xml_supplier_cnpj') if source['key'][6:20] == connection.issuer else source['key'][6:20]
+        # Preserve the accepted shape of older linked invoices on a fresh download.
+        linked = obj.approved_source.get('items', []) if obj and obj.purchase_id else []
+        track_lines = not linked or any('xml_line_number' in r.get('fiscal_components', {}) for r in linked)
+        if (seller and track_lines and len(numbers) == len(source['items'])
+                and Company.objects.exclude(pk=connection.company_id).filter(cnpj=seller).exists()):
+            for row, line_number in zip(source['items'], numbers):
+                row['fiscal_components']['xml_line_number'] = line_number
     if obj and not source.get('fiscal') and obj.source.get('fiscal'):
         # A missing optional download does not erase verified charges or resolve a known gap.
         previous = obj.source

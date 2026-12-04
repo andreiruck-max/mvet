@@ -6,6 +6,7 @@ urlpatterns=[
     path('nova/',views.sale_edit,name='sale_new'),
     path('<int:pk>/',views.sale_detail,name='sale_detail'),
     path('<int:pk>/origem/', supply_views.sale_supply, name='sale_supply'),
+    path('<int:pk>/origem/<int:allocation_id>/nota/', supply_views.sale_supply_invoice, name='sale_supply_invoice'),
     path('<int:pk>/origem/<int:allocation_id>/estornar/', supply_views.reverse_sale_supply, name='reverse_sale_supply'),
     path('<int:pk>/editar/',views.sale_edit,name='sale_edit'),
     path('<int:pk>/corrigir-cmv/',views.sale_correct_cost,name='sale_correct_cost'),

@@ -13,6 +13,7 @@ from apps.core.models import Company
 from .models import Sale, SaleSupplyAllocation
 from .selectors import sale_shortfalls
 from .supply import allocate_supply, allocation_owner, reverse_supply, suppliers_for
+from .supply_invoices import can_review_costs, origin_for_review, preview_invoice
 
 
 class SupplyForm(forms.Form):
@@ -26,6 +27,12 @@ class SupplyForm(forms.Form):
 class ReversalForm(forms.Form):
     key = forms.UUIDField(widget=forms.HiddenInput, initial=uuid4)
     reason = forms.CharField(label='Motivo do estorno', max_length=180)
+
+
+class SupplyInvoiceForm(forms.Form):
+    access_key = forms.RegexField(label='Chave da NF-e', regex=r'^[0-9]{44}$', max_length=44, min_length=44)
+    position = forms.IntegerField(label='Posição do item na conferência', min_value=1, max_value=100)
+    quantity = forms.DecimalField(label='Quantidade a conferir', min_value=Decimal('0.0001'), max_digits=18, decimal_places=4)
 
 
 @login_required
@@ -63,7 +70,23 @@ def sale_supply(request, pk):
     for entry in entries:
         entry.current_issue = sale.status == 'CONFIRMED' and entry.movement.operation_id == sale.stock_operation_id
         entry.reversal_form = ReversalForm(auto_id=f'id_reversal_{entry.pk}_%s')
-    return render(request, 'sales/supply.html', {'sale': sale, 'rows': rows, 'entries': entries, 'form': form})
+    return render(request, 'sales/supply.html', {'sale': sale, 'rows': rows, 'entries': entries, 'form': form,
+                  'can_review_costs': can_review_costs(request.user, owner)})
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def sale_supply_invoice(request, pk, allocation_id):
+    origin = origin_for_review(request.user, pk, allocation_id)
+    form = SupplyInvoiceForm(request.POST if request.method == 'POST' else None,
+                             initial={'quantity': origin.quantity, 'position': 1})
+    result = None
+    if request.method == 'POST' and form.is_valid():
+        try:
+            result = preview_invoice(actor=request.user, sale_id=pk, allocation_id=allocation_id, **form.cleaned_data)
+        except ValidationError as exc:
+            form.add_error(None, exc)
+    return render(request, 'sales/supply_invoice.html', {'origin': origin, 'form': form, 'result': result})
 
 
 @login_required

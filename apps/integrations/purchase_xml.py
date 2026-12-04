@@ -46,4 +46,10 @@ def project(info):
                     ('vIPI','vST','vFCPST','vFrete','vSeg','vOutro','vII','vIPIDevol')),Decimal(0))
     fiscal={**{k:str(v) for k,v in totals.items()},'reconstructed':str(reconstructed),
             'difference':str(reconstructed-totals['vNF']),'issues':issues}
-    return {'tax_items':lines,'fiscal':fiscal}
+    result = {'tax_items':lines,'fiscal':fiscal}
+    line_numbers = [detail.get('nItem', '') for detail in details]
+    if all(n.isascii() and n.isdecimal() and 0 < len(n) <= 4 and int(n) > 0 for n in line_numbers):
+        numbers = list(map(int, line_numbers))
+        if len(set(numbers)) == len(numbers):
+            result['line_numbers'] = numbers
+    return result
