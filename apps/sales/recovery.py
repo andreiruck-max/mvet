@@ -11,6 +11,7 @@ from apps.inventory.models import StockOperation
 from apps.inventory.services import domain_lock, _apply, _date, _fingerprint, number, _require_owner, validate_operation_owner
 from apps.products.models import Product
 from .models import Sale, SaleRecovery, SaleCorrection
+from .stock_origins import movement_origins, record_origins
 
 
 @transaction.atomic
@@ -64,8 +65,12 @@ def recover_sale(*, actor, sale_id, revision, key, fees, reason):
         raise ValidationError('Produto ou depósito inativo. Confira o cadastro antes de recuperar.')
     today=timezone.localdate();_date(today,products.values(),company_id=sale.company_id)
     operation=StockOperation.objects.create(company_id=sale.company_id, kind='SALE_OUT',date=today,actor=actor,reason=reason,reversal_of=returned,fingerprint=_fingerprint(['recover_sale',sale.pk,str(key)]))
+    sources = movement_origins(sale, returned.pk, moves)
+    recovered = []
     for movement in moves:
-        _apply(operation,products[movement.product_id],movement.location,-movement.quantity,-(movement.value+movement.cost_variance),unit_cost=movement.unit_cost)
+        entry = _apply(operation,products[movement.product_id],movement.location,-movement.quantity,-(movement.value+movement.cost_variance),unit_cost=movement.unit_cost)
+        recovered.append((entry, sources.get(movement.pk)))
+    record_origins(operation, recovered)
     recovery=SaleRecovery.objects.create(company_id=sale.company_id,key=key,sale=sale,actor=actor,reason=reason,before_revision=revision,before_fees=sale.fees,after_fees=fees,
         original_operation_id=sale.stock_operation_id,returned_operation=returned,recovery_operation=operation,
         cancellation_snapshot={'actor_id':sale.cancelled_by_id,'at':sale.cancelled_at.isoformat() if sale.cancelled_at else None,'reason':sale.cancellation_reason})

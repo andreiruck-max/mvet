@@ -113,3 +113,11 @@ que excedeu o saldo disponível naquela saída. Uma venda de 3 unidades iniciada
 com saldo de −2 mostra 3 unidades descobertas. Uma reposição de terceiro não muda
 essa medida histórica. O cancelamento identifica a saída estornada. Recuperar a
 venda ou corrigir o depósito passa a mostrar os movimentos da nova saída.
+
+Na mesma tabela, **Item vendido** identifica a linha comercial pelo SKU gravado
+na confirmação e pelo identificador do item. **SKU movimentado** identifica
+a unidade física que saiu. Um produto vendido avulso e também dentro de um kit
+pode aparecer nas duas linhas. O estorno, a recuperação e a troca de depósito
+propagam o vínculo de cada movimento com seu consumo original. Para saídas
+históricas sem vínculo explícito, “Linha de origem a conferir” indica que as
+evidências disponíveis não distinguem as linhas.

@@ -1,3 +1,8 @@
+03/12/2026 — MVet 3.0: a saída sem saldo próprio identifica o item da venda e
+o SKU físico em colunas distintas, inclusive depois de estorno, recuperação e
+troca de depósito. Movimentos históricos ambíguos ficam para conferência.
+ADR 0098.
+
 02/12/2026 — MVet 3.0: detalhe da venda indica a quantidade que saiu sem saldo
 próprio por SKU ou componente e depósito. Recuperações e trocas de depósito usam
 a saída correspondente, e uma compra de terceiro preserva a evidência original.

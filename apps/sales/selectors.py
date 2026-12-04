@@ -1,11 +1,12 @@
 from datetime import timedelta
 from decimal import Decimal
-from django.db.models import OuterRef, Q, Subquery, Sum
+from django.db.models import Case, F, OuterRef, Q, Subquery, Sum, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from apps.inventory.models import StockMovement
 from apps.inventory.services import _require_owner
 from .models import Sale
+from .stock_origins import movement_origins
 
 
 def sale_shortfalls(sale, *, actor):
@@ -21,15 +22,29 @@ def sale_shortfalls(sale, *, actor):
     issues = (StockMovement.objects.filter(
         company_id=sale.company_id, operation_id=sale.stock_operation_id,
         operation__company_id=sale.company_id, operation__kind='SALE_OUT', quantity__lt=0,
-    ).annotate(available_before=Coalesce('local_before_quantity', Subquery(earlier.values('total')), Decimal(0)))
-      .values('pk', 'product__sku', 'location__name', 'quantity', 'available_before').order_by('pk'))
+    ).annotate(
+        available_before=Coalesce('local_before_quantity', Subquery(earlier.values('total')), Decimal(0)),
+        item_id=Case(When(saleconsumption__item__sale_id=sale.pk, then=F('saleconsumption__item_id')),
+                     When(sale_line_origin__consumption__item__sale_id=sale.pk,
+                          then=F('sale_line_origin__consumption__item_id'))),
+        item_sku=Case(When(saleconsumption__item__sale_id=sale.pk, then=F('saleconsumption__item__sku_snapshot')),
+                      When(sale_line_origin__consumption__item__sale_id=sale.pk,
+                           then=F('sale_line_origin__consumption__item__sku_snapshot'))),
+    ).values('pk', 'product__sku', 'location__name', 'quantity', 'available_before', 'item_id', 'item_sku').order_by('pk'))
     rows = []
     for movement in issues:
         issued = -movement['quantity']
         shortfall = issued - max(movement['available_before'], 0)
         if shortfall > 0:
             rows.append({'movement_id': movement['pk'], 'sku': movement['product__sku'],
+                         'item_id': movement['item_id'], 'item_sku': movement['item_sku'],
                          'location': movement['location__name'], 'issued': issued, 'shortfall': shortfall})
+    if any(row['item_id'] is None for row in rows):
+        movements = list(StockMovement.objects.filter(operation_id=sale.stock_operation_id, company_id=sale.company_id))
+        origins = movement_origins(sale, sale.stock_operation_id, movements)
+        for row in rows:
+            if row['item_id'] is None and (source := origins.get(row['movement_id'])):
+                row.update(item_id=source.item_id, item_sku=source.item.sku_snapshot)
     return rows
 
 def sales(data):

@@ -122,6 +122,18 @@ class SaleConsumption(Immutable):
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='sale_consumption_primary_transition')]
 
+class SaleMovementOrigin(Immutable):
+    """Original sale line for a return, recovery, or replacement issue."""
+    movement = models.OneToOneField(StockMovement, on_delete=models.PROTECT, related_name='sale_line_origin')
+    operation = models.ForeignKey(StockOperation, on_delete=models.PROTECT)
+    consumption = models.ForeignKey(SaleConsumption, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['operation', 'consumption'], name='sale_origin_once_per_operation'),
+        ]
+
+
 class SaleExtraCost(models.Model):
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
     sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name='extra_costs')

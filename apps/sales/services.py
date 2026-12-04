@@ -10,6 +10,7 @@ from apps.products.models import Product
 from apps.inventory.models import StockLocation, StockOperation
 from apps.inventory.services import domain_lock, number, QTY, _fingerprint, _apply, _value_out, quant, _date, _require_owner, validate_operation_owner
 from .models import Sale, SaleItem, SaleConsumption, SalesChannel, TaxRule, SaleExtraCost
+from .stock_origins import movement_origins, record_origins
 
 FINANCIAL_FIELDS = ['products_amount','discount','shipping_received','shipping_paid','fees','difal','commission','other_costs']
 EDIT_FIELDS = ['customer_name','commission_payee','commission_manual_total','date','invoice_number','invoice_series','channel','location',*FINANCIAL_FIELDS,'tax_rule','tax_override','tax_reason','notes','revenue_adjustment','revenue_adjustment_reason']
@@ -187,8 +188,12 @@ def cancel(*,actor,sale_id,reason):
         products={p.pk:p for p in Product.objects.select_for_update().filter(pk__in=[m.product_id for m in moves]).order_by('pk')}
         today=timezone.localdate();_date(today,products.values(),company_id=sale.company_id)
         operation=StockOperation.objects.create(company_id=sale.company_id, kind='SALE_RETURN',date=today,actor=actor,reason=reason.strip(),fingerprint=_fingerprint(['cancel_sale',sale.pk]),reversal_of=sale.stock_operation)
+        sources = movement_origins(sale, sale.stock_operation_id, moves)
+        returned = []
         for movement in moves:
-            _apply(operation,products[movement.product_id],movement.location,-movement.quantity,-(movement.value+movement.cost_variance),unit_cost=movement.unit_cost)
+            entry = _apply(operation,products[movement.product_id],movement.location,-movement.quantity,-(movement.value+movement.cost_variance),unit_cost=movement.unit_cost)
+            returned.append((entry, sources.get(movement.pk)))
+        record_origins(operation, returned)
         sale.return_operation=operation
     sale.status='CANCELLED';sale.cancelled_by=actor;sale.cancelled_at=timezone.now();sale.cancellation_reason=reason.strip();sale.revision+=1;sale.save()
     from apps.commissions.services import sale_state_changed
