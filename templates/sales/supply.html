@@ -17,6 +17,8 @@
 <p>{{ entry.actor }} · {{ entry.created_at|date:'d/m/Y H:i' }}
 {% if entry.reversal %} · Estornada por {{ entry.reversal.actor }} · {{ entry.reversal.reference }}
 {% elif entry.current_issue %} · Aguardando fornecimento documentado{% else %} · Saída estornada{% endif %}</p>
-{% if not entry.reversal and entry.current_issue %}<details><summary>Estornar origem</summary><form method="post" action="{% url 'reverse_sale_supply' sale.pk entry.pk %}">{% csrf_token %}{{ entry.reversal_form.as_p }}<button>Confirmar estorno de origem</button></form></details>{% endif %}
+{% if not entry.reversal and entry.current_issue %}
+{% if can_review_costs %}<p><a href="{% url 'sale_supply_invoice' sale.pk entry.pk %}">Conferir NF de fornecimento</a></p>{% endif %}
+<details><summary>Estornar origem</summary><form method="post" action="{% url 'reverse_sale_supply' sale.pk entry.pk %}">{% csrf_token %}{{ entry.reversal_form.as_p }}<button>Confirmar estorno de origem</button></form></details>{% endif %}
 </article>{% endfor %}</section>{% endif %}
 {% endblock %}

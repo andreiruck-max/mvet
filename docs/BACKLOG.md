@@ -453,3 +453,17 @@ a R$ 62 (R$ 56 na venda em novembro e R$ 6 de variância em dezembro).
 O aceite do ADR 0100 exige custo total R$ 56, identificação do ajuste de R$ 6 e
 efeito zero dessa diferença em dezembro. O cenário inverso, compra própria da
 Agro, contas a pagar, estorno e consolidado ainda exigem homologação.
+
+### Conferência do CMV por linha fiscal em 04/12/2026
+
+A venda identifica a NF de fornecimento por chave, compradora, fornecedora, SKU
+e depósito. A posição do item seleciona a linha da conferência. Nas novas
+importações com identificação empresarial, o número do item do XML distingue
+linhas idênticas. Em documentos anteriores, a correspondência precisa ser única.
+O ensaio usa a venda de novembro com CMV provisório de R$ 50 e a nota de
+dezembro de R$ 56. Metade da quantidade projeta diferença de R$ 3 em novembro.
+A prévia preserva os saldos, a DRE, as parcelas e a pendência de origem.
+
+Próximo aceite: registrar a baixa parcial da quantidade da origem e da linha
+fiscal com reenvio e estorno, lançar as duas pernas de propriedade, conciliar a
+variância do recebimento e reconhecer a diferença uma única vez na DRE.

@@ -138,3 +138,10 @@ bloqueada inclusive para notas mistas. Uma compra em trânsito que passe a
 apresentar esse vínculo conserva o título existente para conciliação.
 A entrada exclusiva de serviços ou uso mantém seu tratamento normal.
 [ADR 0101](adr/0101-recebimento-de-fornecedora-do-grupo.md)
+
+Na venda, o operador pode conferir a linha da nota de fornecimento pendente
+pela chave da NF-e da compradora. O valor usado para o CMV vem do custo de
+aquisição da linha, inclusive na conferência parcial. A nota permanece
+em rascunho durante a prévia. Consulte [o fluxo de vendas](SALES.md).
+
+Na entrada de emissão própria, uma reconsulta sem XML conserva a identificação anterior. Se o XML relido trouxer uma contraparte sem CNPJ, a conferência de fornecimento fica indisponível até a divergência ser esclarecida.

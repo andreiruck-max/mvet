@@ -21,7 +21,7 @@ class BrowserAcceptance(StaticLiveServerTestCase):
         company=Company.objects.update_or_create(pk=1, defaults={})[0]
         actor=User.objects.create_superuser('ui-test-owner')
         p=Product.objects.create(sku='TEST-01',name='Produto de demonstração',minimum=2)
-        Product.objects.create(sku='NEED-UI',name='Produto para reposição',minimum=3)
+        Product.objects.create(pk=123456, sku='NEED-UI',name='Produto para reposição',minimum=3)
         location=StockLocation.objects.create(name='Local de teste')
         execute(actor=actor,key=uuid4(),kind='OPENING',date=company.cutover_date,reason='Dados sintéticos de teste',product_id=p.pk,location_id=location.pk,quantity=Decimal('10'),cost=Decimal('5'))
         client=Client();client.force_login(actor)

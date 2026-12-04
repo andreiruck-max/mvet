@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Conferir NF de fornecimento{% endblock %}
+{% block content %}
+<div class="page-heading"><div><h1>Conferir NF de fornecimento</h1>
+<p>Venda {{ origin.consumption.item.sale.reference }} · {{ origin.movement.product.sku }} · {{ origin.movement.location }} · {{ origin.supplier }}</p></div>
+<a href="{% url 'sale_supply' origin.consumption.item.sale_id %}">Voltar à origem</a></div>
+<form class="panel" method="post">{% csrf_token %}
+<p>Use a chave da NF-e importada pela compradora e a posição do item na conferência.</p>
+{{ form.as_p }}<button>Calcular prévia do CMV</button></form>
+{% if result %}
+<section class="panel"><h2>Prévia do CMV da quantidade conferida</h2>
+<dl class="metrics"><dt>NF-e da fornecedora</dt><dd><a href="{% url 'purchase_detail' result.purchase.pk %}">{{ result.purchase.document }} / {{ result.purchase.series }}</a> · Linha {{ result.position }}</dd>
+<dt>Data da NF-e</dt><dd>{{ result.issued_on|date:'d/m/Y' }}</dd>
+<dt>Competência da venda</dt><dd>{{ result.competence|date:'m/Y' }}</dd>
+<dt>Quantidade conferida</dt><dd>{{ result.quantity|floatformat:'-4' }}</dd>
+<dt>CMV provisório original</dt><dd>R$ {{ result.provisional|floatformat:2 }}</dd>
+<dt>Custo de aquisição documentado</dt><dd>R$ {{ result.documented|floatformat:2 }}</dd>
+<dt>Diferença de CMV na competência da venda</dt><dd>R$ {{ result.adjustment|floatformat:2 }}</dd></dl>
+{% if result.manual_revision %}<p>Esta venda já tem revisão de CMV. Confira o histórico antes de apropriar a diferença.</p>{% endif %}
+<p>A prévia mantém a origem em aberto. O lançamento na DRE depende da regularização do fornecimento.</p></section>
+{% endif %}{% endblock %}
