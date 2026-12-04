@@ -13,6 +13,7 @@ from apps.inventory.models import StockLocation
 from apps.inventory.services import execute
 from .models import SalesChannel, TaxRule, Sale
 from .tests import Fixture
+from .test_supply_invoices import SupplyInvoiceFixture
 
 @skipUnless(os.environ.get('MVET_BROWSER_TESTS')=='1','Browser acceptance is enabled in CI')
 @override_settings(STORAGES={'default':{'BACKEND':'django.core.files.storage.FileSystemStorage'},'staticfiles':{'BACKEND':'django.contrib.staticfiles.storage.StaticFilesStorage'}})
@@ -230,3 +231,32 @@ class SalesBrowser(StaticLiveServerTestCase):
         product.refresh_from_db();self.assertEqual(product.quantity,10)
         sale=Sale.objects.get(invoice_number='9876');self.assertEqual(sale.status,'CANCELLED');self.assertEqual(sale.cmv,15);self.assertEqual(sale.extra_costs_total,Decimal('3.50'));self.assertEqual(sale.tax_amount,Decimal('9.50'))
         self.assertEqual(product.balances.get(location=full).quantity,4);self.assertEqual(product.balances.get(location=location).quantity,6)
+
+
+
+@skipUnless(os.environ.get('MVET_BROWSER_TESTS') == '1', 'Browser acceptance is enabled in CI')
+@override_settings(COMPANY_CONTEXT_ENABLED=True, STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class SupplyInvoiceBrowser(SupplyInvoiceFixture, StaticLiveServerTestCase):
+    def test_review_invoice_from_sale_identifies_the_month_and_signed_cost_difference(self):
+        from django.urls import reverse
+        from playwright.sync_api import expect, sync_playwright
+        self.make_origin()
+        self.make_invoice()
+        client = Client()
+        client.force_login(self.actor)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context(locale='pt-BR')
+            context.add_cookies([{'name':'sessionid', 'value':client.cookies['sessionid'].value, 'url':self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('sale_supply', args=[self.sale.pk]))
+            page.get_by_role('link', name='Conferir NF de fornecimento').click()
+            page.get_by_label('Chave da NF-e').fill(self.invoice.access_key)
+            page.get_by_role('button', name='Calcular prévia do CMV').click()
+            result = page.locator('section').filter(has=page.get_by_role('heading', name='Prévia do CMV da quantidade conferida'))
+            for label in ('11/2026', '02/12/2026', 'R$ 50,00', 'R$ 56,00', 'R$ 6,00'):
+                expect(result.get_by_text(label, exact=True)).to_be_visible()
+            browser.close()
