@@ -33,6 +33,7 @@ class Purchase(models.Model):
     fingerprint=models.CharField(max_length=64,editable=False)
     revision=models.PositiveIntegerField(default=0,editable=False)
     supplier=models.ForeignKey(Supplier,on_delete=models.PROTECT,related_name='purchases',verbose_name='Fornecedor')
+    supplier_document_snapshot = models.CharField(max_length=18, blank=True, default='', editable=False)
     document=models.CharField('NF / documento',max_length=60)
     series=models.CharField('Série',max_length=20,blank=True)
     date=models.DateField('Data da compra',db_index=True)

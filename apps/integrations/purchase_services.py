@@ -162,6 +162,15 @@ def stage(*, actor, connection, payload):
         obj.revision += 1; obj.save(); return obj
     if PurchaseInvoiceImport.objects.filter(connection=connection, access_key=source['key']).exclude(pk=obj.pk if obj else None).exists():
         raise ValidationError('Chave fiscal já consultada com outro identificador.')
+    # On a self-issued entry the issuer is the buyer. The supplier is in dest.
+    if source['key'][6:20] == connection.issuer:
+        xml = payload.get('_xml_buyer') or {}
+        supplier_cnpj = (xml.get('recipient') if evidence == PurchaseInvoiceImport.BuyerCheck.MATCH
+                         and xml.get('direction') == '0' else None)
+        if not supplier_cnpj and obj:
+            supplier_cnpj = obj.source.get('xml_supplier_cnpj')
+        if supplier_cnpj:
+            source['xml_supplier_cnpj'] = supplier_cnpj
     if obj and not source.get('fiscal') and obj.source.get('fiscal'):
         # A missing optional download does not erase verified charges or resolve a known gap.
         previous = obj.source
@@ -219,6 +228,8 @@ def create_draft(*, actor, invoice_id, revision, supplier, location, products, d
         supplier=purchases.save_supplier(actor=actor,data=supplier_data)
     if supplier is None:raise ValidationError('Selecione ou cadastre o fornecedor.')
     supplier.refresh_from_db()
+    if invoice.source.get('xml_supplier_cnpj') and supplier.document != invoice.source['xml_supplier_cnpj']:
+        raise ValidationError('CNPJ do fornecedor selecionado diverge da contraparte no XML de entrada própria.')
     if invoice.source['supplier_document'] and supplier.document != invoice.source['supplier_document']:
         raise ValidationError('CPF/CNPJ do fornecedor selecionado não corresponde à nota. Corrija o cadastro.')
     source_rows = invoice.source['items']

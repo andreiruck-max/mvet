@@ -435,3 +435,21 @@ em novembro e NF de fornecimento de R$ 56 em dezembro revisam o CMV da venda
 e a DRE de novembro em R$ 6, mesmo com novembro fechado. Dezembro não deve
 reconhecer essa mesma diferença. A homologação exige os dois meses, o total do
 período, o relatório por venda e o reenvio da mesma NF.
+
+### Checkpoint de fornecimento em 04/12/2026
+
+A [#153](https://github.com/andreiruck-max/mvet/pull/153) entrou em
+`4b1923fe`, com [853 testes de backend e 60 de Chromium](https://github.com/andreiruck-max/mvet/actions/runs/47241508890).
+A [#154](https://github.com/andreiruck-max/mvet/pull/154) entrou em
+`caad4cb9`, com [858 de backend e 61 de Chromium](https://github.com/andreiruck-max/mvet/actions/runs/47242285854).
+No ensaio de uma compra interna de dez unidades a R$ 5, o recebimento comum
+acrescentava dez unidades ao físico do grupo e criava um título de R$ 50.
+O ADR 0101 reserva a NF de estoque do grupo para a regularização de propriedade.
+
+A conciliação ainda deve ligar uma linha da NF à origem declarada, controlar o
+saldo parcial de ambas e registrar as duas pernas no mesmo depósito. Um ensaio
+com os mecanismos antigos de reposição e correção manual levou o custo combinado
+a R$ 62 (R$ 56 na venda em novembro e R$ 6 de variância em dezembro).
+O aceite do ADR 0100 exige custo total R$ 56, identificação do ajuste de R$ 6 e
+efeito zero dessa diferença em dezembro. O cenário inverso, compra própria da
+Agro, contas a pagar, estorno e consolidado ainda exigem homologação.

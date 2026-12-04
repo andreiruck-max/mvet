@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, render, redirect
 from django.views.decorators.http import require_POST
 from .models import Supplier, Purchase
 from .forms import SupplierForm, PurchaseForm, Items, Installments, ReceiveForm, CancelForm, FilterForm
-from .services import save_supplier, save_draft, confirm, receive, confirm_and_receive, cancel, FIELDS
+from .services import save_supplier, save_draft, confirm, receive, confirm_and_receive, cancel, is_internal_stock_purchase, FIELDS
 from .selectors import purchases, supplier_report, owned_purchases
 
 def check_read(user):
@@ -87,6 +87,7 @@ def purchase_detail(request,pk):
 
 def _detail(request, purchase, receive_form=None):
     return render(request,'purchases/detail.html',{'purchase':purchase,'items':purchase.items.all(),
+        'internal_stock': purchase.status in {'DRAFT', 'ORDERED'} and is_internal_stock_purchase(purchase),
         'installments':purchase.installments.select_related('financial_title','purchase'),
         'receive_form':receive_form if receive_form is not None else ReceiveForm(initial={'revision':purchase.revision}),
         'cancel_form':CancelForm()})

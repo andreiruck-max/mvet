@@ -2,7 +2,7 @@
 from decimal import Decimal, ROUND_HALF_UP, ROUND_FLOOR
 from uuid import UUID
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 from apps.core.models import Company
 from apps.core.services import require, audit
@@ -227,6 +227,22 @@ def validate_bling_buyer(purchase):
         raise ValidationError('O XML do Bling não identifica esta empresa como compradora. Revise a nota antes de prosseguir.')
 
 
+def is_internal_stock_purchase(purchase):
+    # Use the same fiscal identities as the PostgreSQL transition guard.
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT mvet3_internal_stock_purchase(id, company_id, supplier_id, supplier_document_snapshot)
+            FROM purchases_purchase WHERE id = %s
+        """, [purchase.pk])
+        return cursor.fetchone()[0]
+
+
+def validate_external_receipt(purchase):
+    validate_bling_buyer(purchase)
+    if is_internal_stock_purchase(purchase):
+        raise ValidationError('Esta nota exige o fluxo de fornecimento entre empresas para os itens de estoque.')
+
+
 @transaction.atomic
 def confirm(*,actor,purchase_id,revision):
     require(actor,'core.confirm_purchases')
@@ -235,7 +251,7 @@ def confirm(*,actor,purchase_id,revision):
     if p.status in {'ORDERED','RECEIVED'}:return p
     if p.status!='DRAFT':raise ValidationError('Compra cancelada não pode ser confirmada.')
     if p.revision!=revision:raise ValidationError('A compra mudou. Revise antes de confirmar.')
-    validate_bling_buyer(p)
+    validate_external_receipt(p)
     validate_active(p);validate_schedule(p)
     if not p.items.exists():raise ValidationError('Compra sem itens.')
     if p.items.filter(moves_stock=True,product__active=False).exists():raise ValidationError('Produto inativo.')
@@ -259,7 +275,7 @@ def receive(*,actor,purchase_id,date,revision):
     if p.status=='RECEIVED':return p
     if p.status!='ORDERED':raise ValidationError('Confirme a compra antes de receber.')
     if p.revision!=revision:raise ValidationError('A compra mudou. Revise antes de receber.')
-    validate_bling_buyer(p)
+    validate_external_receipt(p)
     validate_active(p);validate_schedule(p)
     if date<p.date:raise ValidationError('Recebimento não pode ser anterior à compra.')
     items=list(p.items.filter(moves_stock=True).order_by('product_id','pk'))
