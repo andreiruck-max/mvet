@@ -1,5 +1,6 @@
 """Independent capabilities. Legacy aliases preserve existing roles until edited."""
 CAPABILITIES = {
+    'allocate_sale_origin': ('Vendas: registrar e estornar origem de estoque entre empresas', ()),
     'view_own_commissions': ('Comissões: consultar somente as próprias comissões', ()),
     'manage_commissions': ('Comissões: gerenciar todas, registrar recebimentos e pagamentos', ()),
     'operate_crm': ('CRM: acessar e operar a própria carteira comercial', ()),

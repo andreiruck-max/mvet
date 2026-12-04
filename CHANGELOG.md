@@ -1,3 +1,7 @@
+03/12/2026 — MVet 3.0: origem de fornecimento por empresa, linha e saída com
+identificação parcial, referência auditável, controle de reenvio e estorno.
+A reposição externa preserva a pendência de fornecimento. ADR 0099.
+
 03/12/2026 — MVet 3.0: a saída sem saldo próprio identifica o item da venda e
 o SKU físico em colunas distintas, inclusive depois de estorno, recuperação e
 troca de depósito. Movimentos históricos ambíguos ficam para conferência.

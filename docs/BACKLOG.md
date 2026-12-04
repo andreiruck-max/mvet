@@ -415,3 +415,23 @@ registra a evidência exigida para esse vínculo.
 
 Falta vincular a fornecedora e a parcela documentada do fornecimento a esses
 consumos para controlar os saldos pendentes e a regularização nos dois sentidos.
+
+### Pendência por fornecedora em 03/12/2026
+
+A [#152](https://github.com/andreiruck-max/mvet/pull/152) entrou na base em
+`73df0896`. Passaram [850 testes gerais e 60 no Chromium](https://github.com/andreiruck-max/mvet/actions/runs/47195083065).
+A [#153](https://github.com/andreiruck-max/mvet/pull/153) preserva a identidade
+da linha ao gerar novos movimentos de estoque. A entrega seguinte registra
+quanto da saída foi atribuído explicitamente a cada fornecedora. O teste
+concorrente aceita uma única declaração de três unidades quando duas disputam
+uma saída com quatro unidades descobertas.
+
+O próximo aceite é vincular a NF de fornecimento à quantidade pendente, baixar
+parcialmente essa pendência e conferir as duas pernas de propriedade no mesmo
+depósito, o título a pagar da compradora e a diferença de CMV reconhecida na DRE.
+
+Decisão confirmada para o próximo aceite (ADR 0100): custo provisório de R$ 50
+em novembro e NF de fornecimento de R$ 56 em dezembro revisam o CMV da venda
+e a DRE de novembro em R$ 6, mesmo com novembro fechado. Dezembro não deve
+reconhecer essa mesma diferença. A homologação exige os dois meses, o total do
+período, o relatório por venda e o reenvio da mesma NF.

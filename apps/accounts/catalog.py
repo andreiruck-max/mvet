@@ -1,7 +1,7 @@
 """Presentation and starter profiles; authorization stays in domain services."""
 GROUPS = [
  ('Comercial e CRM', ['operate_crm','view_own_commissions','manage_commissions']),
- ('Vendas', ['view_sales','operate_sales','confirm_sales','cancel_sales','view_sales_report']),
+ ('Vendas', ['view_sales','operate_sales','confirm_sales','cancel_sales','view_sales_report','allocate_sale_origin']),
  ('Estoque e produtos', ['view_stock','operate_stock','manage_products','remove_products','manage_stock_catalogs','transfer_stock','adjust_stock','receive_stock','fraction_stock','adjust_stock_cost','reverse_stock']),
  ('Compras e fornecedores', ['operate_purchases','manage_suppliers','confirm_purchases','receive_purchases','cancel_purchases','view_purchase_reports']),
  ('Financeiro', ['view_finance','operate_finance','manage_financial_accounts','create_financial_titles','schedule_financial_titles','pay_titles','receive_titles','transfer_finance','reverse_finance','cancel_financial_titles']),
@@ -13,6 +13,7 @@ GROUPS = [
 ]
 SENSITIVE = {'view_costs','view_margins','view_dre','view_finance','view_auditlog','manage_configuration','retroactive_taxes','manage_commissions','operate_purchases','view_purchase_reports','operate_expenses','view_expense_reports','operate_finance'}
 DEPENDENCIES = {}
+DEPENDENCIES['allocate_sale_origin'] = ['view_sales', 'view_stock']
 for action in ('confirm_sales','cancel_sales'):
  DEPENDENCIES[action] = ['operate_sales']
 for action in ('manage_products','remove_products','manage_stock_catalogs','transfer_stock','adjust_stock','receive_stock','fraction_stock','adjust_stock_cost','reverse_stock'):

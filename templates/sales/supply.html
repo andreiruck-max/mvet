@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}Origem do fornecimento{% endblock %}
+{% block content %}
+<div class="page-heading"><div><h1>Origem do fornecimento</h1><p>{{ sale.reference }} · {{ sale.company }}</p></div>
+<a href="{% url 'sale_detail' sale.pk %}">Voltar à venda</a></div>
+{% if not rows and not entries %}<p class="panel">Esta venda não tem saída descoberta nem origem registrada neste contexto.</p>{% endif %}
+{% if rows %}<section class="panel table-wrap"><h2>Unidades que saíram sem saldo próprio</h2>
+{% if sale.status == 'CANCELLED' %}<p>Saída estornada pelo cancelamento da venda.</p>{% endif %}
+<table><thead><tr><th>Item vendido</th><th>SKU físico</th><th>Depósito</th><th>Descoberto na saída</th><th>Origem identificada</th><th>A identificar</th></tr></thead>
+<tbody>{% for row in rows %}<tr><td>{% if row.item_id %}{{ row.item_sku }} · Item #{{ row.item_id }}{% else %}Linha de origem a conferir{% endif %}</td><td>{{ row.sku }}</td><td>{{ row.location }}</td><td>{{ row.shortfall|floatformat:"-4" }}</td><td>{{ row.allocated|floatformat:"-4" }}</td><td>{{ row.available|floatformat:"-4" }}</td></tr>{% endfor %}</tbody></table></section>{% endif %}
+{% if form.errors or sale.status == 'CONFIRMED' and form.fields.movement.choices %}
+<form method="post" class="panel">{% csrf_token %}<h2>Identificar fornecedora</h2>
+<p>Registra a origem declarada para futura regularização. O estoque e o financeiro só mudam no fornecimento documentado.</p>
+{{ form.as_p }}<button>Registrar origem</button></form>{% endif %}
+{% if entries %}<section class="panel"><h2>Histórico de origem</h2>
+{% for entry in entries %}<article><p><strong>{{ entry.supplier }}</strong> · {{ entry.movement.product.sku }} · {{ entry.movement.location }} · {{ entry.quantity|floatformat:"-4" }} · {{ entry.reference }}</p>
+<p>{{ entry.actor }} · {{ entry.created_at|date:'d/m/Y H:i' }}
+{% if entry.reversal %} · Estornada por {{ entry.reversal.actor }} · {{ entry.reversal.reference }}
+{% elif entry.current_issue %} · Aguardando fornecimento documentado{% else %} · Saída estornada{% endif %}</p>
+{% if not entry.reversal and entry.current_issue %}<details><summary>Estornar origem</summary><form method="post" action="{% url 'reverse_sale_supply' sale.pk entry.pk %}">{% csrf_token %}{{ entry.reversal_form.as_p }}<button>Confirmar estorno de origem</button></form></details>{% endif %}
+</article>{% endfor %}</section>{% endif %}
+{% endblock %}

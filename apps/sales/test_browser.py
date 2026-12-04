@@ -17,6 +17,42 @@ from .tests import Fixture
 @skipUnless(os.environ.get('MVET_BROWSER_TESTS')=='1','Browser acceptance is enabled in CI')
 @override_settings(STORAGES={'default':{'BACKEND':'django.core.files.storage.FileSystemStorage'},'staticfiles':{'BACKEND':'django.contrib.staticfiles.storage.StaticFilesStorage'}})
 class RecoveryBrowser(Fixture,StaticLiveServerTestCase):
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_identify_partial_supply_and_reverse_from_sale(self):
+        from django.urls import reverse
+        from playwright.sync_api import expect, sync_playwright
+        from .models import SaleSupplyAllocation
+
+        sale = self.confirmed(items=[(self.product.pk, Decimal(14))])
+        agro = Company.objects.get_or_create(pk=2, defaults={'name': 'Agro sintética', 'active': False})[0]
+        client = Client()
+        client.force_login(self.actor)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context(locale='pt-BR')
+            context.add_cookies([{'name': 'sessionid', 'value': client.cookies['sessionid'].value,
+                                 'url': self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('sale_detail', args=[sale.pk]))
+            page.get_by_role('link', name='Origem do fornecimento').click()
+            page.get_by_label('Empresa fornecedora').select_option(str(agro.pk))
+            page.get_by_label('Quantidade da fornecedora').fill('1.5')
+            page.get_by_label('Documento ou referência de origem').fill('Origem sintética 7')
+            page.get_by_role('button', name='Registrar origem').click()
+            cells = page.get_by_role('table').get_by_role('row').nth(1).get_by_role('cell')
+            expect(cells.nth(3)).to_have_text('4')
+            expect(cells.nth(4)).to_have_text('1,5000')
+            expect(cells.nth(5)).to_have_text('2,5000')
+            page.get_by_text('Estornar origem', exact=True).click()
+            page.get_by_label('Motivo do estorno').fill('Referência substituída')
+            page.get_by_role('button', name='Confirmar estorno de origem').click()
+            expect(cells.nth(4)).to_have_text('0')
+            expect(cells.nth(5)).to_have_text('4')
+            expect(page.get_by_text('Referência substituída', exact=False)).to_be_visible()
+            browser.close()
+        self.assertEqual(list(SaleSupplyAllocation.objects.order_by('pk').values_list('quantity', flat=True)),
+                         [Decimal('1.5'), Decimal('-1.5')])
+
     def test_shortfall_stays_visible_after_new_stock_arrives(self):
         from django.urls import reverse
         from playwright.sync_api import expect, sync_playwright
