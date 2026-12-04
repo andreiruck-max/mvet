@@ -14,6 +14,38 @@ from .models import Purchase, Supplier
 @skipUnless(os.environ.get('MVET_BROWSER_TESTS')=='1','Browser acceptance is enabled in CI')
 @override_settings(STORAGES={'default':{'BACKEND':'django.core.files.storage.FileSystemStorage'},'staticfiles':{'BACKEND':'django.contrib.staticfiles.storage.StaticFilesStorage'}})
 class PurchasesBrowser(StaticLiveServerTestCase):
+    def test_group_stock_invoice_explains_ownership_and_keeps_draft_editable(self):
+        from django.urls import reverse
+        from django.utils import timezone
+        from playwright.sync_api import expect, sync_playwright
+        from .models import PurchaseItem
+
+        Company.objects.get_or_create(pk=1)
+        company, _ = Company.objects.update_or_create(pk=2, defaults={'active': False, 'cnpj': '22222222000122'})
+        actor = User.objects.create_superuser('group-invoice-browser')
+        product = Product.objects.create(sku='INT-BR', name='Produto sintético')
+        purchase = Purchase.objects.create(
+            supplier=Supplier.objects.create(legal_name='Fornecedor sintético', document=company.cnpj),
+            location=StockLocation.objects.create(name='Depósito de teste'), date=timezone.localdate(),
+            document='NF-INTERNA', created_by=actor,
+        )
+        PurchaseItem.objects.create(purchase=purchase, product=product, quantity=2, unit_cost=5,
+                                    subtotal=10, allocated_total=10, name_snapshot=product.name)
+        client = Client()
+        client.force_login(actor)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context()
+            context.add_cookies([{'name':'sessionid', 'value':client.cookies['sessionid'].value, 'url':self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('purchase_detail', args=[purchase.pk]))
+            expect(page.get_by_role('heading', name='Fornecimento entre empresas')).to_be_visible()
+            expect(page.get_by_role('button', name='Confirmar compra', exact=True)).to_have_count(0)
+            expect(page.get_by_role('button', name='Confirmar compra e recebimento')).to_have_count(0)
+            page.get_by_role('link', name='Editar rascunho').click()
+            expect(page.get_by_label('NF / documento:', exact=True)).to_have_value('NF-INTERNA')
+            browser.close()
+
     def test_same_supplier_document_opens_only_the_current_buyers_purchase(self):
         from django.urls import reverse
         from django.utils import timezone

@@ -128,3 +128,13 @@ DIFAL, o credor e o vencimento; a conta prevista é opcional e deve pertencer
 vai ao financeiro pelo valor bruto recolhido, sem alterar parcelas, estoque ou
 DRE e sem efetuar pagamento. Se a compra precisar ser cancelada, confira os
 títulos fiscais antes; o sistema não os cancela por conta própria.
+
+### Nota de fornecedora do grupo
+
+No detalhe da compra, **Fornecimento entre empresas** indica que a NF contém
+estoque fornecido por outro CNPJ do grupo. Confira a empresa, o depósito e os
+itens. O rascunho pode ser editado ou cancelado. A confirmação comum fica
+bloqueada inclusive para notas mistas. Uma compra em trânsito que passe a
+apresentar esse vínculo conserva o título existente para conciliação.
+A entrada exclusiva de serviços ou uso mantém seu tratamento normal.
+[ADR 0101](adr/0101-recebimento-de-fornecedora-do-grupo.md)

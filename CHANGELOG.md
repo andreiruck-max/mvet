@@ -1,3 +1,5 @@
+04/12/2026 — MVet 3.0: compra com itens de estoque fornecidos por outro CNPJ do grupo fica reservada para transferência de propriedade. A identificação considera o cadastro e a NF de entrada, inclusive quando emitida pela compradora. ADR 0101.
+
 03/12/2026 — MVet 3.0: origem de fornecimento por empresa, linha e saída com
 identificação parcial, referência auditável, controle de reenvio e estorno.
 A reposição externa preserva a pendência de fornecimento. ADR 0099.

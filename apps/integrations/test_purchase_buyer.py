@@ -7,6 +7,7 @@ from django.test import TestCase, SimpleTestCase
 from django.urls import reverse
 from django.utils import timezone
 from apps.sales.tests import Fixture
+from apps.core.models import Company
 from apps.finance.models import FinancialTitle
 from apps.inventory.models import StockMovement
 from apps.purchases import services as purchases
@@ -81,6 +82,40 @@ class BuyerWorkflowTests(Fixture,TestCase):
             supplier=self.supplier,location=self.location,products=[self.product],discount=Decimal(0),
             freight=Decimal(0),other_costs=Decimal(0),reviewed=True,
             installments=[(timezone.localdate()+timedelta(days=30),Decimal('100'),'')])
+
+    def test_group_counterparty_in_self_issued_xml_survives_missing_download_and_supplier_edit(self):
+        Company.objects.update_or_create(pk=2, defaults={'cnpj': SUPPLIER, 'active': False})
+        data = dict(self.data, chaveAcesso=payload()['chaveAcesso'], contato={'nome': 'Fornecedor sintético'})
+        raw = invoice_document(data, f'<CNPJ>{SUPPLIER}</CNPJ>', direction='0', issuer=ISSUER)
+        row = services.stage(actor=self.actor, connection=self.conn, payload=enriched(data, raw))
+        self.assertEqual((row.buyer_check, row.source['xml_supplier_cnpj']), ('MATCH', SUPPLIER))
+        self.supplier.document = OTHER
+        self.supplier.save()
+        with self.assertRaisesMessage(ValidationError, 'contraparte'):
+            self.draft(row)
+        self.supplier.document = SUPPLIER
+        self.supplier.save()
+        row = services.stage(actor=self.actor, connection=self.conn, payload=data)
+        self.assertEqual(row.source['xml_supplier_cnpj'], SUPPLIER)
+        purchase = self.draft(row)
+        with self.assertRaisesMessage(ValidationError, 'fornecimento entre empresas'):
+            purchases.confirm_and_receive(actor=self.actor, purchase_id=purchase.pk, revision=purchase.revision,
+                                          date=purchase.date)
+        self.assertEqual(StockMovement.objects.count(), self.before)
+        self.assertFalse(FinancialTitle.objects.exists())
+
+    def test_imported_invoice_keeps_its_issuer_when_draft_supplier_is_replaced(self):
+        Company.objects.update_or_create(pk=2, defaults={'cnpj': SUPPLIER, 'active': False})
+        row = self.stage(ISSUER)
+        purchase = self.draft(row)
+        external = Supplier.objects.create(legal_name='Outro fornecedor', document=OTHER)
+        Purchase.objects.filter(pk=purchase.pk).update(supplier=external)
+        purchase.refresh_from_db()
+        self.assertEqual(purchase.supplier_document_snapshot, OTHER)
+        self.stage()
+        with self.assertRaisesMessage(ValidationError, 'fornecimento entre empresas'):
+            purchases.confirm(actor=self.actor, purchase_id=purchase.pk, revision=purchase.revision)
+        self.assertFalse(FinancialTitle.objects.exists())
 
     def test_third_party_own_entry_cannot_be_our_purchase_even_if_we_are_named_in_dest(self):
         initial = self.stage(ISSUER)

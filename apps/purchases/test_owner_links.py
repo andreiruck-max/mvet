@@ -85,12 +85,15 @@ class PurchaseOwnerHistoryTests(Fixture, TransactionTestCase):
         purchase = self.draft()
         latest = MigrationExecutor(connection).loader.graph.leaf_nodes()
         try:
-            MigrationExecutor(connection).migrate([('purchases','0008_purchase_company_identity')])
-            Purchase.objects.filter(pk=purchase.pk).update(receipt=operation)
+            before = [('purchases','0008_purchase_company_identity')]
+            executor = MigrationExecutor(connection)
+            executor.migrate(before)
+            historical = executor.loader.project_state(before).apps.get_model('purchases', 'Purchase')
+            historical.objects.filter(pk=purchase.pk).update(receipt_id=operation.pk)
             with self.assertRaises(IntegrityError) as error:
                 MigrationExecutor(connection).migrate([('purchases','0009_purchase_owner_links')])
             self.assertEqual(error.exception.__cause__.diag.constraint_name, 'purchase_owner_receipt_fk')
-            self.assertEqual(Purchase.objects.get(pk=purchase.pk).receipt_id, operation.pk)
+            self.assertEqual(historical.objects.get(pk=purchase.pk).receipt_id, operation.pk)
         finally:
             Purchase.objects.filter(pk=purchase.pk).update(receipt=None)
             MigrationExecutor(connection).migrate(latest)

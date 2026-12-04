@@ -258,9 +258,16 @@ def _cancel_titles(actor, rows, reason):
         audit(actor,title,'cancel_title',{}, {'reason':reason})
 
 
+@transaction.atomic
 def create_purchase_titles(purchase, actor):
     from apps.inventory.services import _require_owner
+    from apps.purchases.models import Purchase
     company_id = _require_owner(purchase.company_id, actor)
+    require(actor, 'core.operate_purchases')
+    require(actor, 'core.confirm_purchases')
+    purchase = Purchase.objects.select_for_update().get(pk=purchase.pk, company_id=company_id)
+    if purchase.status not in {'ORDERED', 'RECEIVED'}:
+        raise ValidationError('Confirme a compra antes de gerar os títulos das parcelas.')
     supplier_name=(purchase.supplier.trade_name.strip() or purchase.supplier.legal_name.strip())
     if not supplier_name: raise ValidationError('Informe o nome do fornecedor antes de gerar os títulos da compra.')
     classifications=set()
