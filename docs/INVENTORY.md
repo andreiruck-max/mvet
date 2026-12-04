@@ -220,3 +220,8 @@ Os movimentos de estorno e de nova saída de uma venda carregam a referência
 ao consumo da linha original. A origem inclui o componente efetivamente
 despachado quando o item comercial é um kit. O banco verifica a empresa, a
 cadeia de operações, o SKU físico, a quantidade e o custo unitário do movimento.
+
+A venda pode identificar a empresa de origem de parte da quantidade descoberta
+mediante referência explícita. Duas declarações concorrentes compartilham o
+mesmo limite por saída. A reposição externa e o estorno da declaração são
+eventos distintos do livro físico. Consulte o ADR 0099.

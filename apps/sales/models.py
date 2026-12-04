@@ -134,6 +134,26 @@ class SaleMovementOrigin(Immutable):
         ]
 
 
+class SaleSupplyAllocation(Immutable):
+    key = models.UUIDField(unique=True, editable=False)
+    movement = models.ForeignKey(StockMovement, on_delete=models.PROTECT, related_name='supply_allocations')
+    consumption = models.ForeignKey(SaleConsumption, on_delete=models.PROTECT)
+    supplier = models.ForeignKey('core.Company', on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=18, decimal_places=4)
+    reference = models.CharField(max_length=180)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reversal_of = models.OneToOneField('self', null=True, on_delete=models.PROTECT, related_name='reversal')
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(models.Q(reversal_of__isnull=True, quantity__gt=0) |
+                           models.Q(reversal_of__isnull=False, quantity__lt=0)),
+                name='sale_supply_allocation_direction'),
+        ]
+
+
 class SaleExtraCost(models.Model):
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
     sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name='extra_costs')

@@ -121,3 +121,19 @@ pode aparecer nas duas linhas. O estorno, a recuperação e a troca de depósito
 propagam o vínculo de cada movimento com seu consumo original. Para saídas
 históricas sem vínculo explícito, “Linha de origem a conferir” indica que as
 evidências disponíveis não distinguem as linhas.
+
+**Origem do fornecimento** permite identificar, por documento ou referência, qual
+empresa forneceu parte das unidades que saíram sem saldo próprio. Abra a venda
+confirmada, escolha a saída, a fornecedora e a quantidade. O quadro mostra o
+descoberto original, as unidades já identificadas e o restante a identificar.
+O histórico conserva a referência, o responsável e o motivo de cada estorno.
+Uma compra posterior de terceiro pode recompor o saldo físico e preservar a
+origem em aberto. A venda cancelada ou com depósito corrigido exibe a alocação
+anterior como histórica. Uma nova saída exige sua própria identificação.
+
+No vínculo da empresa vendedora, o funcionário precisa das permissões de consulta
+de vendas, consulta de estoque e registro de origem. Para escolher a fornecedora
+também precisa de vínculo ativo com consulta de estoque nessa empresa. O master
+pode identificar uma empresa cadastrada e inativa no laboratório. Só a empresa
+que fez a venda recebe o registro de origem. O fornecimento fiscal, a troca de
+propriedade e os títulos têm lançamento próprio.
