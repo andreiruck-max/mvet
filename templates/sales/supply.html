@@ -20,5 +20,10 @@
 {% if not entry.reversal and entry.current_issue %}
 {% if can_review_costs %}<p><a href="{% url 'sale_supply_invoice' sale.pk entry.pk %}">Conferir NF de fornecimento</a></p>{% endif %}
 <details><summary>Estornar origem</summary><form method="post" action="{% url 'reverse_sale_supply' sale.pk entry.pk %}">{% csrf_token %}{{ entry.reversal_form.as_p }}<button>Confirmar estorno de origem</button></form></details>{% endif %}
+{% if can_review_costs %}{% for match in entry.invoice_matches.all %}
+<p>NF-e {{ match.access_key }} · Linha {{ match.position }} · Quantidade vinculada {{ match.quantity|floatformat:"-4" }}
+{% if match.release %} · Estornada por {{ match.release.actor }} · {{ match.release.reason }}{% endif %}</p>
+{% if not match.release %}<details><summary>Estornar vínculo documental</summary><form method="post" action="{% url 'release_supply_invoice' sale.pk match.pk %}">{% csrf_token %}<label>Motivo <input name="reason" required maxlength="180"></label><button>Confirmar estorno documental</button></form></details>{% endif %}
+{% endfor %}{% endif %}
 </article>{% endfor %}</section>{% endif %}
 {% endblock %}

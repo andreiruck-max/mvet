@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
 from apps.core.models import Company
+from .supply_matches import confirm_match, match_token, release_match
 from .models import Sale, SaleSupplyAllocation
 from .selectors import sale_shortfalls
 from .supply import allocate_supply, allocation_owner, reverse_supply, suppliers_for
@@ -65,7 +66,7 @@ def sale_supply(request, pk):
         else:
             messages.success(request, 'Origem registrada.')
             return redirect('sale_supply', pk=pk)
-    entries = list(history.filter(supplier__in=suppliers, reversal_of__isnull=True)
+    entries = list(history.prefetch_related('invoice_matches__release').filter(supplier__in=suppliers, reversal_of__isnull=True)
                    .select_related('supplier', 'actor', 'movement__location', 'movement__product', 'reversal__actor').order_by('pk'))
     for entry in entries:
         entry.current_issue = sale.status == 'CONFIRMED' and entry.movement.operation_id == sale.stock_operation_id
@@ -81,12 +82,22 @@ def sale_supply_invoice(request, pk, allocation_id):
     form = SupplyInvoiceForm(request.POST if request.method == 'POST' else None,
                              initial={'quantity': origin.quantity, 'position': 1})
     result = None
+    token = None
+    if request.method == 'POST' and 'match_token' in request.POST:
+        try:
+            confirm_match(request.user, pk, allocation_id, request.POST['match_token'])
+        except ValidationError as exc:
+            messages.error(request, ' '.join(exc.messages))
+        else:
+            messages.success(request, 'Quantidade vinculada à NF.')
+        return redirect('sale_supply', pk=pk)
     if request.method == 'POST' and form.is_valid():
         try:
             result = preview_invoice(actor=request.user, sale_id=pk, allocation_id=allocation_id, **form.cleaned_data)
+            token = match_token(request.user, result, form.cleaned_data['access_key'])
         except ValidationError as exc:
             form.add_error(None, exc)
-    return render(request, 'sales/supply_invoice.html', {'origin': origin, 'form': form, 'result': result})
+    return render(request, 'sales/supply_invoice.html', {'origin': origin, 'form': form, 'result': result, 'match_token': token})
 
 
 @login_required
@@ -104,4 +115,16 @@ def reverse_sale_supply(request, pk, allocation_id):
             messages.success(request, 'Origem estornada.')
     else:
         messages.error(request, 'Informe o motivo do estorno e reabra a página se o envio for inválido.')
+    return redirect('sale_supply', pk=pk)
+
+
+@login_required
+@require_http_methods(['POST'])
+def release_supply_invoice(request, pk, match_id):
+    try:
+        release_match(request.user, pk, match_id, request.POST.get('reason', ''))
+    except ValidationError as exc:
+        messages.error(request, ' '.join(exc.messages))
+    else:
+        messages.success(request, 'Vínculo documental estornado.')
     return redirect('sale_supply', pk=pk)

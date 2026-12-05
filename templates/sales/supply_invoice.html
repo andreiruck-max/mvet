@@ -17,5 +17,5 @@
 <dt>Custo de aquisição documentado</dt><dd>R$ {{ result.documented|floatformat:2 }}</dd>
 <dt>Diferença de CMV na competência da venda</dt><dd>R$ {{ result.adjustment|floatformat:2 }}</dd></dl>
 {% if result.manual_revision %}<p>Esta venda já tem revisão de CMV. Confira o histórico antes de apropriar a diferença.</p>{% endif %}
-<p>A prévia mantém a origem em aberto. O lançamento na DRE depende da regularização do fornecimento.</p></section>
+<p>A prévia mantém a origem em aberto. O lançamento na DRE depende da regularização do fornecimento.</p><form method="post">{% csrf_token %}<input type="hidden" name="match_token" value="{{ match_token }}"><button>Vincular quantidade à NF</button></form></section>
 {% endif %}{% endblock %}

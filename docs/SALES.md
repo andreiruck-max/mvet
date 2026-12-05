@@ -151,3 +151,5 @@ A conferência exige consulta de custos e operação de compras no CNPJ da venda
 O XML precisa identificar as duas empresas, o SKU físico, o depósito e os
 valores. Uma NF de entrada própria identifica a fornecedora pela contraparte.
 A prévia pode ser repetida e mantém a quantidade em aberto para regularização.
+
+05/12/2026 — A conferência da NF permite vincular uma quantidade à origem e à linha fiscal. O histórico conserva o custo conferido e permite estorno com motivo. O vínculo consome o saldo documental de ambos. A transferência de propriedade e a apropriação na DRE permanecem pendentes.

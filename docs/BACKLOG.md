@@ -467,3 +467,5 @@ A prévia preserva os saldos, a DRE, as parcelas e a pendência de origem.
 Próximo aceite: registrar a baixa parcial da quantidade da origem e da linha
 fiscal com reenvio e estorno, lançar as duas pernas de propriedade, conciliar a
 variância do recebimento e reconhecer a diferença uma única vez na DRE.
+
+05/12/2026 — A conferência da NF permite vincular uma quantidade à origem e à linha fiscal. O histórico conserva o custo conferido e permite estorno com motivo. O vínculo consome o saldo documental de ambos. A transferência de propriedade e a apropriação na DRE permanecem pendentes.

@@ -117,6 +117,25 @@ class SupplyInvoiceTests(SupplyInvoiceFixture, TestCase):
             with self.assertRaises(ValidationError):
                 self.preview(**changes)
 
+    def test_partial_documentary_matches_replay_release_and_reuse(self):
+        from .supply_matches import confirm_match, match_token, release_match
+        self.make_invoice()
+        preview = self.preview(quantity=D('0.5'))
+        def confirm(token):
+            return confirm_match(self.actor, self.sale.pk, self.origin.pk, token)
+        token = match_token(self.actor, preview, self.invoice.access_key)
+        match = confirm(token)
+        self.assertEqual(confirm(token), match)
+        self.assertEqual((match.provisional, match.documented), (25, 28))
+        confirm(match_token(self.actor, preview, self.invoice.access_key))
+        with self.assertRaisesMessage(ValidationError, 'saldo documental'):
+            confirm(match_token(self.actor, preview, self.invoice.access_key))
+        release_match(self.actor, self.sale.pk, match.pk, 'Corrigir associação')
+        self.assertEqual(confirm(token), match)
+        confirm(match_token(self.actor, preview, self.invoice.access_key))
+        self.assertEqual(dre(dict(start=self.sold_on, end=self.sold_on))['sales']['cmv'], 50)
+        self.assertFalse(FinancialTitle.objects.exists())
+
     def test_legacy_draft_preserves_its_unique_match_after_xml_refresh(self):
         self.make_invoice(prices=(56, 57), legacy=True)
         refreshed = purchase_services.stage(
