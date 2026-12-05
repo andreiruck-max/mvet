@@ -138,6 +138,81 @@ class SupplyInvoiceTests(SupplyInvoiceFixture, TestCase):
         self.assertEqual(dre(dict(start=self.sold_on, end=self.sold_on))['sales']['cmv'], 50)
         self.assertFalse(FinancialTitle.objects.exists())
 
+    def seed_supplier_stock(self):
+        from apps.inventory.models import StockOperation
+        from apps.inventory.services import _apply
+        # Simulate future tenant activation in this rollback-only TestCase.
+        # The production migration continues to enforce secondary inactivity.
+        from django.db import connection
+        with connection.cursor() as cursor:
+            cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
+            cursor.execute('ALTER TABLE core_company DROP CONSTRAINT company_secondary_inactive')
+        self.supplier_company.active = True
+        self.supplier_company.save(update_fields=['active'])
+        self.component.refresh_from_db()
+        operation = StockOperation.objects.create(company=self.supplier_company, kind='OPENING',
+            date=self.sold_on, reason='Abertura sintética', actor=self.actor, fingerprint='synthetic')
+        _apply(operation, self.component, self.location, D(2), D(100))
+
+    def test_transfer_and_reversal_reconcile_ownership_and_both_months(self):
+        from .supply_matches import match_token, confirm_match, release_match
+        from .supply_postings import settle
+        from apps.inventory.models import StockBalance
+        self.seed_supplier_stock()
+        self.make_invoice()
+        match = confirm_match(self.actor, self.sale.pk, self.origin.pk,
+                              match_token(self.actor, self.preview(), self.invoice.access_key))
+        def quantity(owner):
+            return StockBalance.objects.get(company=owner, product=self.component, location=self.location).quantity
+        def results():
+            return (dre({'start':self.sold_on, 'end':self.sold_on})['sales']['cmv'],
+                    dre({'start':self.invoiced_on,'end':self.invoiced_on})['expenses']['OPERATING'])
+        with patch('django.utils.timezone.localdate', return_value=self.invoiced_on):
+            posting = settle(self.actor, self.sale.pk, match.pk)
+            self.assertEqual(settle(self.actor, self.sale.pk, match.pk), posting)
+            self.assertEqual((quantity(self.company), quantity(self.supplier_company)), (0, 1))
+            self.component.refresh_from_db()
+            self.assertEqual(self.component.quantity, 1)
+            self.assertEqual(results(), (56, 0))
+            self.sale.refresh_from_db()
+            self.assertEqual(self.sale.cmv, 50)
+            with self.assertRaises(ValidationError):
+                release_match(self.actor, self.sale.pk, match.pk, 'Prematuro')
+            reversal = settle(self.actor, self.sale.pk, match.pk, reverse=True, reason='NF incorreta')
+            self.assertEqual(settle(self.actor, self.sale.pk, match.pk, reverse=True, reason='NF incorreta'), reversal)
+            self.assertEqual((quantity(self.company), quantity(self.supplier_company)), (-1, 2))
+            self.assertEqual(results(), (50, 0))
+            self.assertFalse(FinancialEntry.objects.exists())
+
+    def test_intermediate_external_receipt_rolls_back_both_transfer_legs(self):
+        from .supply_matches import confirm_match, match_token
+        from .supply_postings import settle
+        from apps.inventory.models import StockOperation
+        self.seed_supplier_stock()
+        self.make_invoice()
+        match = confirm_match(self.actor, self.sale.pk, self.origin.pk,
+                              match_token(self.actor, self.preview(), self.invoice.access_key))
+        with patch('django.utils.timezone.localdate', return_value=self.invoiced_on):
+            self.receive(self.component, D(1), D(54))
+            counts = (StockOperation.objects.count(), StockMovement.objects.count())
+            with self.assertRaisesMessage(ValidationError, 'reposições intermediárias'):
+                settle(self.actor, self.sale.pk, match.pk)
+            self.assertEqual((StockOperation.objects.count(), StockMovement.objects.count()), counts)
+            self.assertFalse(match.postings.exists())
+            self.assertEqual(dre({'start':self.sold_on, 'end':self.sold_on})['sales']['cmv'], 50)
+
+    def test_posting_requires_master_and_active_supplier(self):
+        from .supply_matches import confirm_match, match_token
+        from .supply_postings import settle
+        self.make_invoice()
+        match = confirm_match(self.actor, self.sale.pk, self.origin.pk,
+                              match_token(self.actor, self.preview(), self.invoice.access_key))
+        with self.assertRaises(PermissionDenied):
+            settle(self.operator, self.sale.pk, match.pk)
+        with self.assertRaisesMessage(ValidationError, 'ativos'):
+            settle(self.actor, self.sale.pk, match.pk)
+        self.assertFalse(match.postings.exists())
+
     def test_legacy_draft_preserves_its_unique_match_after_xml_refresh(self):
         self.make_invoice(prices=(56, 57), legacy=True)
         refreshed = purchase_services.stage(

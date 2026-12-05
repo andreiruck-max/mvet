@@ -93,6 +93,8 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0,c
         purchase=Purchase(company_id=company_id,key=key,fingerprint=fingerprint,created_by=actor);before={}
     else:
         purchase=Purchase.objects.select_for_update().get(company_id=company_id,pk=purchase_id)
+        from apps.sales.supply_postings import require_unposted
+        require_unposted(match__purchase=purchase)
         if purchase.status!='DRAFT':raise ValidationError('Somente rascunhos podem ser editados.')
         if purchase.revision!=revision:raise ValidationError('A compra mudou em outra sessão. Reabra a edição.')
         before=snapshot(purchase)
@@ -315,6 +317,8 @@ def cancel(*,actor,purchase_id,reason):
     require(actor,'core.operate_purchases')
     if not reason.strip() or len(reason)>500:raise ValidationError('Informe motivo de até 500 caracteres.')
     domain_lock();p=Purchase.objects.select_for_update().get(company_id=_require_owner(1, actor),pk=purchase_id)
+    from apps.sales.supply_postings import require_unposted
+    require_unposted(match__purchase=p)
     if p.status=='CANCELLED':return p
     if p.tax_obligations.filter(title__status='OPEN').exists():
         raise ValidationError('Existe obrigação fiscal vinculada. Revise os tributos externos antes de cancelar a compra.')

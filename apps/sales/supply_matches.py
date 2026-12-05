@@ -62,6 +62,8 @@ def release_match(actor, sale_id, match_id, reason):
     domain_lock()
     match = get_object_or_404(SupplyInvoiceMatch, pk=match_id, origin__consumption__item__sale_id=sale_id,
                               origin__consumption__company_id=owner, origin__supplier__in=suppliers_for(actor, owner))
+    from .supply_postings import require_unposted
+    require_unposted(match=match)
     release, created = SupplyInvoiceRelease.objects.get_or_create(match=match, defaults=dict(actor=actor, reason=reason))
     if created:
         audit(actor, release, 'release_supply_invoice', after={'match':match.pk, 'reason':reason})

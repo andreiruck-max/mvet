@@ -280,3 +280,15 @@ class SupplyInvoiceRelease(Immutable):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     reason = models.CharField(max_length=180)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class SupplyPosting(Immutable):
+    match = models.ForeignKey(SupplyInvoiceMatch, related_name='postings', on_delete=models.PROTECT)
+    incoming = models.OneToOneField(StockMovement, related_name='supply_receipt', on_delete=models.PROTECT)
+    outgoing = models.OneToOneField(StockMovement, related_name='supply_issue', on_delete=models.PROTECT)
+    revision = models.OneToOneField(SaleCostRevision, null=True, on_delete=models.PROTECT, related_name='supply_posting')
+    reversal_of = models.OneToOneField('self', null=True, on_delete=models.PROTECT, related_name='reversal')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['match'], condition=models.Q(reversal_of__isnull=True),
+                                               name='one_post_per_supply_match')]

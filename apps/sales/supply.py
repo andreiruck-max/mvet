@@ -108,6 +108,8 @@ def reverse_supply(*, actor, sale_id, allocation_id, reason, key):
     sale = original.consumption.item.sale
     if sale.status != 'CONFIRMED' or sale.stock_operation_id != original.movement.operation_id:
         raise ValidationError('Esta origem pertence a uma saída já estornada.')
+    from .supply_postings import require_unposted
+    require_unposted(match__origin=original)
     reversal = SaleSupplyAllocation.objects.create(key=key, movement_id=original.movement_id,
                consumption_id=original.consumption_id, supplier_id=original.supplier_id, quantity=-original.quantity,
                actor=actor, reversal_of=original, reference=reason)

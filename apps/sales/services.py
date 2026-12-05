@@ -178,6 +178,8 @@ def cancel(*,actor,sale_id,reason):
     domain_lock()
     sale=Sale.objects.select_for_update().get(pk=sale_id)
     _require_owner(sale.company_id, actor)
+    from .supply_postings import require_unposted
+    require_unposted(match__origin__consumption__item__sale=sale)
     if sale.status=='CANCELLED':return sale
     from apps.finance.services import cancel_origin
     cancel_origin(actor,reason,sale=sale)
