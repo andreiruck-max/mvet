@@ -128,7 +128,7 @@ def account_entry(*, actor, account_id, key, direction, date, description, amoun
 def schedule_title(*, actor, pk, due_date, account, notes, revision):
     require(actor,'core.schedule_financial_titles')
     require(actor,'core.operate_finance'); domain_lock()
-    title = Title.objects.select_for_update().get(pk=pk)
+    title = Title.objects.select_for_update().get(company_id=1,pk=pk)
     if title.status!='OPEN' or not title.remaining: raise ValidationError('Título encerrado.')
     if title.revision != revision: raise ValidationError('Título mudou; reabra para atualizar.')
     if due_date < title.date: raise ValidationError('Vencimento anterior à origem.')
@@ -143,7 +143,7 @@ def schedule_title(*, actor, pk, due_date, account, notes, revision):
 @transaction.atomic
 def settle(*, actor, key, title_id, account_id, date, principal, interest, discount, actual, notes='', revision):
     require(actor,'core.operate_finance'); domain_lock()
-    title = Title.objects.select_for_update().get(pk=title_id)
+    title = Title.objects.select_for_update().get(company_id=1,pk=title_id)
     require(actor, 'core.pay_titles' if title.direction=='PAY' else 'core.receive_titles')
     principal=number(principal,CENT)
     interest,discount,actual=[number(v,CENT,zero=True) for v in [interest,discount,actual]]
@@ -224,7 +224,7 @@ def reverse(*, actor, pk, date, reason):
         account_for(entry.account_id,date,active=False)
         Entry.objects.create(operation=reversal,account_id=entry.account_id,amount=-entry.amount)
     if op.title_id:
-        title=Title.objects.select_for_update().get(pk=op.title_id)
+        title=Title.objects.select_for_update().get(company_id=1,pk=op.title_id)
         title.settled-=op.principal; title.revision+=1; title.save(update_fields=['settled','revision'])
         # A direct account entry has no independent obligation to reopen.
         # The UUID identifies the shortcut without guessing from descriptions.
@@ -242,7 +242,7 @@ def reverse(*, actor, pk, date, reason):
 def cancel_title(*, actor, pk, reason):
     require(actor,'core.cancel_financial_titles')
     require(actor,'core.operate_finance'); domain_lock()
-    title=Title.objects.select_for_update().get(pk=pk)
+    title=Title.objects.select_for_update().get(company_id=1,pk=pk)
     if title.purchase_installment_id or title.sale_id or hasattr(title,'expense'): raise ValidationError('Cancele pela compra, venda ou despesa de origem, após estornar liquidações.')
     _cancel_titles(actor,Title.objects.filter(pk=pk),reason)
 
@@ -289,4 +289,4 @@ def _book_purchase_installments(purchase, actor):
 
 
 def cancel_origin(actor, reason, **filters):
-    _cancel_titles(actor,Title.objects.filter(**filters),reason)
+    _cancel_titles(actor,Title.objects.filter(company_id=1, **filters),reason)

@@ -65,7 +65,7 @@ def sources(token,data):
                 add(row.operation.date,'Movimento #'+str(row.operation_id),str(row.product)+' · '+str(row.location),row.cost_variance,'operation_detail',row.operation_id)
     elif kind=='financial' and spec.get('direction') in ('PAY','RECEIVE'):
         direction=spec['direction']
-        titles=FinancialTitle.objects.filter(status='OPEN',opening=False,source='manual',sale__isnull=True,purchase_installment__isnull=True,expense__isnull=True,date__range=dates,category='FINANCIAL',direction=direction)
+        titles=FinancialTitle.objects.filter(company_id=1,status='OPEN',opening=False,source='manual',sale__isnull=True,purchase_installment__isnull=True,expense__isnull=True,date__range=dates,category='FINANCIAL',direction=direction)
         for row in titles:add(row.date,'Título #'+str(row.pk),row.description,row.amount,'financial_title',row.pk)
         ops=FinancialOperation.objects.filter(status='POSTED',date__range=dates).select_related('title','reversal_of__title')
         for row in ops:

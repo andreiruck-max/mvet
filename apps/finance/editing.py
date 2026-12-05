@@ -21,7 +21,7 @@ def snapshot(title):
 @transaction.atomic
 def edit_title(*, actor, pk, revision, reason, data):
     master(actor);domain_lock()
-    title=Title.objects.select_for_update().get(pk=pk)
+    title=Title.objects.select_for_update().get(company_id=1,pk=pk)
     if title.status!='OPEN' or title.revision!=revision:
         raise ValidationError('Título cancelado ou alterado por outra operação. Reabra a edição.')
     if title.source=='expense' or hasattr(title,'expense'):

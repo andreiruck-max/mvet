@@ -1,3 +1,5 @@
+05/12/2026 — MVet 3.0: consulta de contas a pagar por CNPJ, com isolamento dos títulos da compradora no financeiro e nas exportações. ADR 0103.
+
 05/12/2026 — MVet 3.0: lançamento das parcelas na compradora após regularização integral da NF de fornecimento. ADR 0102.
 
 04/12/2026 — Planejar compra: a seleção para planilha e PDF aceita produtos e depósitos com identificadores de quatro ou mais dígitos.

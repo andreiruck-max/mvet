@@ -11,7 +11,7 @@ from django.db.models import F
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 from .models import FinancialAccount as Account, FinancialTitle as Title, FinancialOperation as Operation, FinancialEntry as Entry
 from . import forms, services, selectors
 
@@ -22,6 +22,25 @@ def check_read(user):
 
 def error(form, exc):
     form.add_error(None,'; '.join(exc.messages) if isinstance(exc,ValidationError) else 'Registro duplicado ou inconsistente. Reabra e confira os dados.')
+
+
+@login_required
+@require_GET
+def company_payables(request):
+    from apps.accounts.company_access import has_company_permission
+    from apps.core.models import Company
+
+    scope = getattr(request, 'company_scope', None)
+    if scope is None or scope.group or len(scope.company_ids) != 1:
+        raise PermissionDenied
+    company_id, = scope.company_ids
+    if not has_company_permission(request.user, company_id, 'core.view_finance'):
+        raise PermissionDenied
+    rows = selectors.titles({'direction': 'PAY', 'status': 'pending'}, company_id=company_id)
+    return render(request, 'finance/company_payables.html', {
+        'company': Company.objects.get(pk=company_id),
+        'page': Paginator(rows, 30).get_page(request.GET.get('page')),
+    })
 
 
 @login_required
@@ -52,7 +71,7 @@ def title_new(request):
 @login_required
 def title_detail(request,pk):
     check_read(request.user)
-    title=get_object_or_404(Title.objects.select_related('account','sale','expense','purchase_installment__purchase'),pk=pk)
+    title=get_object_or_404(Title.objects.select_related('account','sale','expense','purchase_installment__purchase'),company_id=1,pk=pk)
     settlement=forms.SettlementForm(initial={'principal':title.remaining,'actual':title.remaining,'account':title.account_id,'revision':title.revision})
     schedule=forms.ScheduleForm(initial={'due_date':title.due_date,'account':title.account_id,'notes':title.notes,'revision':title.revision})
     from .editing import LABELS
@@ -66,7 +85,7 @@ def title_detail(request,pk):
 @permission_required('core.operate_finance',raise_exception=True)
 @require_POST
 def title_action(request,pk,action):
-    title=get_object_or_404(Title,pk=pk)
+    title=get_object_or_404(Title,company_id=1,pk=pk)
     form={'settle':forms.SettlementForm,'schedule':forms.ScheduleForm,'cancel':forms.ReverseForm}[action](request.POST)
     if form.is_valid():
         data=dict(form.cleaned_data)
@@ -170,7 +189,7 @@ def cash(request):
             today_summary={'end':today,'actual':sum((row['final'] for row in rows if row['date']==today),Decimal('0'))}
         else:
             today_summary=selectors.cash_summary(today,today,account_id,active_only=True)
-        pending=Title.objects.filter(status='OPEN',settled__lt=F('amount'),direction='PAY',due_date__lte=data['end']).select_related('account','purchase_installment__purchase__supplier').order_by('due_date','pk')
+        pending=Title.objects.filter(company_id=1,status='OPEN',settled__lt=F('amount'),direction='PAY',due_date__lte=data['end']).select_related('account','purchase_installment__purchase__supplier').order_by('due_date','pk')
         if account_id: pending=pending.filter(account_id=account_id)
         pending=Paginator(pending,20).get_page(request.GET.get('payments_page'))
         dates=[data['start']+timedelta(days=i) for i in range((data['end']-data['start']).days+1)]
@@ -227,7 +246,7 @@ def account_detail(request,pk):
         summary=selectors.cash_summary(start,end,account.pk)
         summary['closing']=summary['projected'] if end>today else summary['actual']
         display=form.data.copy();display.update(start=start.isoformat(),end=end.isoformat());form.data=display
-    pending=Title.objects.filter(account=account,status='OPEN',settled__lt=F('amount')).select_related('purchase_installment__purchase__supplier').order_by('due_date','pk')
+    pending=Title.objects.filter(company_id=1,account=account,status='OPEN',settled__lt=F('amount')).select_related('purchase_installment__purchase__supplier').order_by('due_date','pk')
     from apps.integrations.bank_views import panel_context
     return render(request,'finance/account.html',{'account':account,'form':form,'initial':initial,'summary':summary,'today_summary':today_summary,'today':today,
         **panel_context(request,account,compact=True),
@@ -255,7 +274,7 @@ def title_edit(request,pk):
     from apps.accounts.access import master
     from .editing import edit_title
     master(request.user)
-    title=get_object_or_404(Title.objects.select_related('expense'),pk=pk)
+    title=get_object_or_404(Title.objects.select_related('expense'),company_id=1,pk=pk)
     if hasattr(title,'expense'):
         return redirect('expense_edit',pk=title.expense.pk)
     form=forms.TitleEditForm(request.POST if request.method=='POST' else None,instance=title)
@@ -279,7 +298,7 @@ def settlement_form(request,pk):
     if request.method != 'GET':
         from django.http import HttpResponseNotAllowed
         return HttpResponseNotAllowed(['GET'])
-    title=get_object_or_404(Title,pk=pk)
+    title=get_object_or_404(Title,company_id=1,pk=pk)
     require(request.user,'core.pay_titles' if title.direction=='PAY' else 'core.receive_titles')
     form=forms.SettlementForm(initial={'principal':title.remaining,'actual':title.remaining,'account':title.account_id,'revision':title.revision})
     return render(request,'finance/form.html',{
@@ -294,7 +313,7 @@ def settlement_form(request,pk):
 def due_payment(request,pk):
     from .models import DuePayment
     from .due_payments import configure
-    title=get_object_or_404(Title,pk=pk,direction='PAY')
+    title=get_object_or_404(Title,company_id=1,pk=pk,direction='PAY')
     scheduled=DuePayment.objects.filter(title=title).first()
     form=forms.DuePaymentForm(request.POST if request.method=='POST' else None, initial={
         'account':scheduled.account_id if scheduled else title.account_id,

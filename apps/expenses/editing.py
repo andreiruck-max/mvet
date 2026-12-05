@@ -30,7 +30,7 @@ def edit_snapshot(obj, title):
 def edit_expense(*, actor, pk, revision, title_revision, reason, data):
     master(actor);domain_lock()
     obj=Expense.objects.select_for_update().get(pk=pk)
-    title=FinancialTitle.objects.select_for_update().get(pk=obj.title_id) if obj.title_id else None
+    title=FinancialTitle.objects.select_for_update().get(company_id=1,pk=obj.title_id) if obj.title_id else None
     if obj.status!='ACTIVE' or obj.revision!=revision or (title and title.revision!=title_revision):
         raise ValidationError('A despesa ou o pagamento mudou. Reabra a edição antes de salvar.')
     if not reason.strip() or len(reason)>500:raise ValidationError('Informe o motivo da edição (até 500 caracteres).')

@@ -13,7 +13,7 @@ from .services import settle, account_for
 @transaction.atomic
 def configure(*, actor, title_id, account_id, enabled, revision):
     require(actor, 'core.operate_finance'); require(actor, 'core.pay_titles'); domain_lock()
-    title=FinancialTitle.objects.select_for_update().get(pk=title_id)
+    title=FinancialTitle.objects.select_for_update().get(company_id=1,pk=title_id)
     if title.direction!='PAY' or title.status!='OPEN' or not title.remaining:
         raise ValidationError('Somente títulos a pagar com saldo podem ser programados.')
     if title.revision!=revision:raise ValidationError('Título alterado. Reabra antes de programar.')
@@ -33,7 +33,7 @@ def configure(*, actor, title_id, account_id, enabled, revision):
 def execute(pk):
     domain_lock()
     obj=DuePayment.objects.select_for_update(of=('self',)).select_related('title','account','actor').get(pk=pk)
-    title=FinancialTitle.objects.select_for_update().get(pk=obj.title_id)
+    title=FinancialTitle.objects.select_for_update().get(company_id=1,pk=obj.title_id)
     if not obj.enabled or title.due_date>timezone.localdate():return
     if title.status!='OPEN' or not title.remaining:
         obj.enabled=False;obj.message='Encerrado: título cancelado ou já liquidado.';obj.save();return
