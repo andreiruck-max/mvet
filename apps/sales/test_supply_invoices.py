@@ -44,7 +44,7 @@ class SupplyInvoiceFixture(Fixture):
         self.origin = allocate_supply(actor=self.actor, sale_id=self.sale.pk, movement_id=self.sale.stock_operation.movements.get().pk,
                                      supplier_id=self.supplier_company.pk, quantity=D(1), key=uuid4(), reference='Origem comprovada')
 
-    def make_invoice(self, prices=(56,), own_entry=False, legacy=False):
+    def make_invoice(self, prices=(56,), own_entry=False, legacy=False, installments=None):
         connection = BlingConnection.objects.create(pk=1, issuer=ISSUER, company=self.company)
         supplier = Supplier.objects.create(legal_name='Fornecedora sintética', document=SUPPLIER)
         issuer, recipient = (ISSUER, SUPPLIER) if own_entry else (SUPPLIER, ISSUER)
@@ -76,7 +76,7 @@ class SupplyInvoiceFixture(Fixture):
             self.purchase = purchase_services.create_draft(
                 actor=self.actor, invoice_id=self.invoice.pk, revision=self.invoice.revision, supplier=supplier,
                 location=self.location, products=[self.component] * len(rows), discount=D(0), freight=D(0), other_costs=D(0),
-                installments=[(self.invoiced_on, D(sum(prices)), '')], reviewed=True,
+                installments=installments or [(self.invoiced_on, D(sum(prices)), '')], reviewed=True,
             )
         self.invoice.refresh_from_db()
 
@@ -183,6 +183,39 @@ class SupplyInvoiceTests(SupplyInvoiceFixture, TestCase):
             self.assertEqual((quantity(self.company), quantity(self.supplier_company)), (-1, 2))
             self.assertEqual(results(), (50, 0))
             self.assertFalse(FinancialEntry.objects.exists())
+
+    def test_payables_require_entire_invoice_and_survive_stock_reversal(self):
+        from .supply_matches import confirm_match, match_token
+        from .supply_postings import book_invoice_payables, settle
+        from apps.purchases.services import cancel
+        self.seed_supplier_stock()
+        due = date(2027, 1, 5)
+        self.make_invoice(installments=[(self.invoiced_on, D(20), ''), (due, D(36), '')])
+        matches = []
+        with patch('django.utils.timezone.localdate', return_value=self.invoiced_on):
+            for _ in range(2):
+                token = match_token(self.actor, self.preview(quantity=D('0.5')), self.invoice.access_key)
+                match = confirm_match(self.actor, self.sale.pk, self.origin.pk, token)
+                settle(self.actor, self.sale.pk, match.pk)
+                matches.append(match)
+                if len(matches) == 1:
+                    with self.assertRaisesMessage(ValidationError, 'todas as linhas'):
+                        book_invoice_payables(self.actor, self.sale.pk, match.pk)
+                    self.assertFalse(FinancialTitle.objects.exists())
+            self.client.force_login(self.actor)
+            url = reverse('book_supply_payables', args=[self.sale.pk, match.pk])
+            for _ in range(2):
+                self.assertEqual(self.client.post(url).status_code, 302)
+            titles = FinancialTitle.objects.order_by('due_date')
+            self.assertEqual(list(titles.values_list('company_id', 'direction', 'amount', 'due_date')), [
+                (self.company.pk, 'PAY', D(20), self.invoiced_on), (self.company.pk, 'PAY', D(36), due),
+            ])
+            self.assertFalse(FinancialEntry.objects.exists())
+            for posted in reversed(matches):
+                settle(self.actor, self.sale.pk, posted.pk, reverse=True, reason='Correção')
+            self.assertEqual(titles.filter(status='OPEN').count(), 2)
+            cancel(actor=self.actor, purchase_id=self.purchase.pk, reason='Nota cancelada')
+            self.assertEqual(titles.filter(status='CANCELLED').count(), 2)
 
     def test_intermediate_external_receipt_rolls_back_both_transfer_legs(self):
         from .supply_matches import confirm_match, match_token

@@ -268,6 +268,12 @@ def create_purchase_titles(purchase, actor):
     purchase = Purchase.objects.select_for_update().get(pk=purchase.pk, company_id=company_id)
     if purchase.status not in {'ORDERED', 'RECEIVED'}:
         raise ValidationError('Confirme a compra antes de gerar os títulos das parcelas.')
+    _book_purchase_installments(purchase, actor)
+
+
+def _book_purchase_installments(purchase, actor):
+    company_id = purchase.company_id
+    created_titles = []
     supplier_name=(purchase.supplier.trade_name.strip() or purchase.supplier.legal_name.strip())
     if not supplier_name: raise ValidationError('Informe o nome do fornecedor antes de gerar os títulos da compra.')
     classifications=set()
@@ -276,7 +282,10 @@ def create_purchase_titles(purchase, actor):
         classifications.add(nature if nature in {'OPERATING','FINANCIAL'} else 'PRINCIPAL' if nature in {'ASSET','LIABILITY','EQUITY'} else 'OTHER')
     category=next(iter(classifications)) if len(classifications)==1 else 'OTHER'
     for installment in purchase.installments.all():
-        Title.objects.get_or_create(company_id=company_id,purchase_installment=installment,defaults=dict(direction='PAY',description=f'Compra {purchase.document} · parcela {installment.number}',counterparty=supplier_name,date=purchase.date,due_date=installment.due_date,amount=installment.amount,actor=actor,source='purchase',category=category,account=purchase.account))
+        title, created = Title.objects.get_or_create(company_id=company_id,purchase_installment=installment,defaults=dict(direction='PAY',description=f'Compra {purchase.document} · parcela {installment.number}',counterparty=supplier_name,date=purchase.date,due_date=installment.due_date,amount=installment.amount,actor=actor,source='purchase',category=category,account=purchase.account))
+        if created:
+            created_titles.append(title.pk)
+    return created_titles
 
 
 def cancel_origin(actor, reason, **filters):

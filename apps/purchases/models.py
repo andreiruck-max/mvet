@@ -141,8 +141,8 @@ class PurchaseInstallment(models.Model):
     @property
     def display_status(self):
         if self.status=='CANCELLED':return 'Cancelada'
-        if self.purchase.status=='DRAFT':return 'Planejada (rascunho)'
         if hasattr(self,'financial_title'):return self.financial_title.display_status
+        if self.purchase.status=='DRAFT':return 'Planejada (rascunho)'
         return 'Vencida' if self.due_date<timezone.localdate() else 'Pendente'
     @property
     def remaining(self):

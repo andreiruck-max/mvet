@@ -1,3 +1,5 @@
+05/12/2026 — MVet 3.0: lançamento das parcelas na compradora após regularização integral da NF de fornecimento. ADR 0102.
+
 04/12/2026 — Planejar compra: a seleção para planilha e PDF aceita produtos e depósitos com identificadores de quatro ou mais dígitos.
 
 04/12/2026 — MVet 3.0: a origem da venda permite conferir a linha da NF-e de fornecimento e projetar a diferença entre CMV provisório e custo de aquisição na competência da venda, inclusive por quantidade parcial. ADR 0100.
