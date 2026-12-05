@@ -132,3 +132,19 @@ def release_supply_invoice(request, pk, match_id):
     else:
         messages.success(request, 'Vínculo documental estornado.')
     return redirect('sale_supply', pk=pk)
+
+
+@login_required
+@require_http_methods(['POST'])
+def settle_supply(request, pk, match_id):
+    from .supply_postings import settle
+    try:
+        action = request.POST.get('action')
+        if action not in ('settle', 'reverse'):
+            raise ValidationError('Ação de regularização inválida.')
+        settle(request.user, pk, match_id, reverse=action == 'reverse', reason=request.POST.get('reason', ''))
+    except ValidationError as exc:
+        messages.error(request, ' '.join(exc.messages))
+    else:
+        messages.success(request, 'Regularização registrada.' if action == 'settle' else 'Regularização estornada.')
+    return redirect('sale_supply', pk=pk)

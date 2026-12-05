@@ -59,12 +59,19 @@ def correct_cost(*, actor, sale_id, revision, key, reason, costs):
         return sale
     if sale.status != 'CONFIRMED' or sale.revision != revision:
         raise ValidationError('A venda mudou ou não está confirmada. Reabra a página.')
+    from .supply_postings import require_unposted
+    require_unposted(match__origin__consumption__item__sale=sale)
     before, after = preview(sale, costs)
     if all(Decimal(a['unit_cost']) == Decimal(b['unit_cost']) for a, b in zip(before['items'], after['items'])):
         raise ValidationError('Nenhum custo foi alterado.')
+    record_revision(sale, actor, key, reason, before, after)
+    return sale
+
+
+def record_revision(sale, actor, key, reason, before, after):
     adjustment = Decimal(after['total']) - sale.cmv
     entry = SaleCostRevision.objects.create(key=key, sale=sale, actor=actor, reason=reason,
-        before_revision=revision, before_adjustment=sale.cmv_adjustment, after_adjustment=adjustment,
+        before_revision=sale.revision, before_adjustment=sale.cmv_adjustment, after_adjustment=adjustment,
         before=before, after=after)
     if connection.vendor == 'postgresql':
         with connection.cursor() as cursor:
@@ -80,4 +87,4 @@ def correct_cost(*, actor, sale_id, revision, key, reason, costs):
     from apps.commissions.services import refresh_profit_commission
     refresh_profit_commission(sale, actor, f'Correção do CMV {key}: {reason}'[:500])
     audit(actor, sale, 'correct_sale_cost', before, dict(after, reason=reason, correction_id=entry.pk))
-    return sale
+    return entry

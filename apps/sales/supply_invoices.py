@@ -32,7 +32,7 @@ def origin_for_review(actor, sale_id, allocation_id):
 
 
 @transaction.atomic
-def preview_invoice(*, actor, sale_id, allocation_id, access_key, position, quantity):
+def preview_invoice(*, actor, sale_id, allocation_id, access_key, position, quantity, _reserved_match=None):
     domain_lock()
     origin = origin_for_review(actor, sale_id, allocation_id)
     quantity = number(quantity, QTY)
@@ -84,6 +84,8 @@ def preview_invoice(*, actor, sale_id, allocation_id, access_key, position, quan
     if quantity > line.quantity:
         raise ValidationError('A quantidade excede a linha da NF-e.')
     matches = SupplyInvoiceMatch.objects.filter(release__isnull=True)
+    if _reserved_match is not None:
+        matches = matches.exclude(pk=_reserved_match.pk)
     origin_used = matches.filter(origin=origin).aggregate(total=Sum('quantity'))['total'] or Decimal(0)
     line_used = matches.filter(access_key=access_key, position=position).aggregate(total=Sum('quantity'))['total'] or Decimal(0)
     origin_remaining = origin.quantity - origin_used
