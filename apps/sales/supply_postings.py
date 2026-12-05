@@ -112,3 +112,44 @@ def settle(actor, sale_id, match_id, *, reverse=False, reason=''):
     audit(actor, posting, 'reverse_supply_transfer' if reverse else 'post_supply_transfer',
           after={'sale':sale.pk, 'delta':str(delta), 'reason':reason})
     return posting
+
+
+@transaction.atomic
+def book_invoice_payables(actor, sale_id, match_id):
+    """Recognize the whole supplier invoice once its fiscal lines are posted."""
+    from apps.finance.services import _book_purchase_installments
+    from apps.purchases.services import validate_schedule
+    from apps.integrations.models import PurchaseInvoiceImport
+    from django.db.models import Sum
+
+    master(actor)
+    buyer = allocation_owner(actor)
+    domain_lock()
+    match = get_object_or_404(
+        SupplyInvoiceMatch, pk=match_id, origin__consumption__item__sale_id=sale_id,
+        purchase__company_id=buyer, origin__consumption__company_id=buyer,
+        release__isnull=True, postings__reversal_of__isnull=True, postings__reversal__isnull=True,
+        postings__isnull=False,
+    )
+    result = preview_invoice(actor=actor, sale_id=sale_id, allocation_id=match.origin_id,
+                             access_key=match.access_key, position=match.position,
+                             quantity=match.quantity, _reserved_match=match)
+    purchase = result['purchase']
+    if purchase.pk != match.purchase_id or purchase.revision != match.purchase_revision:
+        raise ValidationError('A compra mudou desde a regularização.')
+    invoice = PurchaseInvoiceImport.objects.get(purchase=purchase, access_key=match.access_key)
+    expected = {pos: Decimal(row['quantity']) for pos, row in enumerate(invoice.approved_source['items'], 1)}
+    posted = SupplyInvoiceMatch.objects.filter(
+        purchase=purchase, purchase_revision=purchase.revision, access_key=match.access_key,
+        release__isnull=True, postings__isnull=False, postings__reversal_of__isnull=True,
+        postings__reversal__isnull=True,
+    )
+    totals = dict(posted.values('position').annotate(total=Sum('quantity')).values_list('position', 'total'))
+    if totals != expected or purchase.items.count() != len(expected) or purchase.items.filter(moves_stock=False).exists():
+        raise ValidationError('Regularize todas as linhas e quantidades da NF antes de lançar as parcelas.')
+    validate_schedule(purchase)
+    if not purchase.installments.exists():
+        raise ValidationError('Informe as parcelas da NF.')
+    created = _book_purchase_installments(purchase, actor)
+    if created:
+        audit(actor, purchase, 'book_supply_payables', after={'titles': created, 'access_key': match.access_key})

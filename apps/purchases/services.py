@@ -95,6 +95,8 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0,c
         purchase=Purchase.objects.select_for_update().get(company_id=company_id,pk=purchase_id)
         from apps.sales.supply_postings import require_unposted
         require_unposted(match__purchase=purchase)
+        if purchase.status == 'DRAFT' and purchase.installments.filter(financial_title__isnull=False).exists():
+            raise ValidationError('Esta NF já tem parcelas lançadas. Para invalidá-la, cancele a compra.')
         if purchase.status!='DRAFT':raise ValidationError('Somente rascunhos podem ser editados.')
         if purchase.revision!=revision:raise ValidationError('A compra mudou em outra sessão. Reabra a edição.')
         before=snapshot(purchase)

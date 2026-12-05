@@ -148,3 +148,16 @@ def settle_supply(request, pk, match_id):
     else:
         messages.success(request, 'Regularização registrada.' if action == 'settle' else 'Regularização estornada.')
     return redirect('sale_supply', pk=pk)
+
+
+@login_required
+@require_http_methods(['POST'])
+def book_supply_payables(request, pk, match_id):
+    from .supply_postings import book_invoice_payables
+    try:
+        book_invoice_payables(request.user, pk, match_id)
+    except ValidationError as exc:
+        messages.error(request, ' '.join(exc.messages))
+    else:
+        messages.success(request, 'Parcelas da NF registradas no contas a pagar da compradora.')
+    return redirect('sale_supply', pk=pk)
