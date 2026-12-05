@@ -93,7 +93,10 @@ def _apply(operation, product, location, quantity, value, *, average_override=No
     # Secondary public commands remain blocked by _require_owner.
     company_id = operation.company_id
     scope = getattr(operation.actor, '_mvet_company_scope', None)
-    if scope is not None and scope.require_operation() != company_id:
+    if scope is not None and scope.require_operation() != company_id and not (
+            operation.kind == 'SUPPLY_ISSUE' and operation.actor.is_superuser or
+            operation.kind == 'REVERSAL' and operation.actor.is_superuser and operation.reversal_of_id
+            and operation.reversal_of.kind == 'SUPPLY_ISSUE'):
         raise PermissionDenied('Empresa da operação difere do contexto selecionado.')
     balance, _ = StockBalance.objects.get_or_create(company_id=company_id, product=product, location=location)
     balance = StockBalance.objects.select_for_update().get(pk=balance.pk)
@@ -238,7 +241,7 @@ def reverse(*,actor,operation_id,key,date,reason,company_id=1):
     original=StockOperation.objects.get(pk=operation_id, company_id=company_id)
     if original.kind == 'RECONCILE':
         raise ValidationError('Conciliação preservada para auditoria. Corrija por contagem, ajuste de custo ou nova data-base.')
-    if original.kind in {'SALE_OUT','SALE_RETURN','PUR_RECEIPT','PUR_RETURN'}:
+    if original.kind in {'SALE_OUT','SALE_RETURN','PUR_RECEIPT','PUR_RETURN','SUPPLY_ISSUE','SUPPLY_RECEIPT'}:
         raise ValidationError('Operação vinculada a compra ou venda. Utilize o cancelamento na tela correspondente.')
     if original.kind=='REVERSAL' or StockOperation.objects.filter(reversal_of=original).exists():
         raise ValidationError('Operação já estornada ou é um estorno.')

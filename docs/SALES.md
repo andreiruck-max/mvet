@@ -153,3 +153,20 @@ valores. Uma NF de entrada própria identifica a fornecedora pela contraparte.
 A prévia pode ser repetida e mantém a quantidade em aberto para regularização.
 
 05/12/2026 — A conferência da NF permite vincular uma quantidade à origem e à linha fiscal. O histórico conserva o custo conferido e permite estorno com motivo. O vínculo consome o saldo documental de ambos. A transferência de propriedade e a apropriação na DRE permanecem pendentes.
+
+### Regularização do fornecimento documentado
+
+Em Origem do fornecimento, o master pode transferir a quantidade vinculada
+da fornecedora ativa à compradora, no mesmo depósito. O lançamento exige
+saldo próprio na fornecedora e a mesma revisão da nota conferida. O livro
+preserva os dois movimentos na data da operação. A revisão do CMV é ligada
+ao item vendido e reconhecida na data da venda. O extrato da DRE exclui
+somente a variância da perna da compradora já apropriada integralmente no CMV.
+O estorno com motivo reverte as duas pernas e a revisão na mesma transação.
+Movimentos posteriores exigem estorno em ordem inversa.
+
+Quando a variância do recebimento difere do custo ainda a regularizar,
+a operação é desfeita e exige conciliação das reposições intermediárias.
+Vendas com correção manual de CMV também exigem conferência individual.
+A geração de parcelas da NF segue pendente. A restrição de ativação da
+segunda empresa continua vigente neste estágio do projeto.

@@ -23,6 +23,12 @@
 {% if can_review_costs %}{% for match in entry.invoice_matches.all %}
 <p>NF-e {{ match.access_key }} · Linha {{ match.position }} · Quantidade vinculada {{ match.quantity|floatformat:"-4" }}
 {% if match.release %} · Estornada por {{ match.release.actor }} · {{ match.release.reason }}{% endif %}</p>
+{% if request.user.is_superuser and not match.release %}
+{% with posting=match.postings.first %}{% if not posting and entry.current_issue and not entry.reversal and entry.supplier.active %}
+<form method="post" action="{% url 'settle_supply' sale.pk match.pk %}">{% csrf_token %}<button name="action" value="settle">Transferir propriedade e apropriar CMV</button></form>
+{% elif posting and not posting.reversal_of_id and not posting.reversal %}<p>Propriedade e CMV regularizados.</p>
+<form method="post" action="{% url 'settle_supply' sale.pk match.pk %}">{% csrf_token %}<label>Motivo do estorno da regularização <input name="reason" maxlength="180" required></label><button name="action" value="reverse">Estornar regularização</button></form>
+{% elif posting %}<p>Regularização estornada.</p>{% elif not entry.supplier.active %}<p>Regularização disponível após ativação da fornecedora.</p>{% endif %}{% endwith %}{% endif %}
 {% if not match.release %}<details><summary>Estornar vínculo documental</summary><form method="post" action="{% url 'release_supply_invoice' sale.pk match.pk %}">{% csrf_token %}<label>Motivo <input name="reason" required maxlength="180"></label><button>Confirmar estorno documental</button></form></details>{% endif %}
 {% endfor %}{% endif %}
 </article>{% endfor %}</section>{% endif %}

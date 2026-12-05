@@ -5,6 +5,7 @@ urlpatterns=[
     path('',views.sale_list,name='sales'),
     path('nova/',views.sale_edit,name='sale_new'),
     path('<int:pk>/',views.sale_detail,name='sale_detail'),
+    path('<int:pk>/documento/<int:match_id>/regularizar/', supply_views.settle_supply, name='settle_supply'),
     path('<int:pk>/documento/<int:match_id>/estornar/', supply_views.release_supply_invoice, name='release_supply_invoice'),
     path('<int:pk>/origem/', supply_views.sale_supply, name='sale_supply'),
     path('<int:pk>/origem/<int:allocation_id>/nota/', supply_views.sale_supply_invoice, name='sale_supply_invoice'),
