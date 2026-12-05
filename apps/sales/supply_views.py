@@ -69,6 +69,9 @@ def sale_supply(request, pk):
     entries = list(history.prefetch_related('invoice_matches__release').filter(supplier__in=suppliers, reversal_of__isnull=True)
                    .select_related('supplier', 'actor', 'movement__location', 'movement__product', 'reversal__actor').order_by('pk'))
     for entry in entries:
+        entry.document_remaining = entry.quantity - sum(
+            match.quantity for match in entry.invoice_matches.all() if not hasattr(match, 'release')
+        )
         entry.current_issue = sale.status == 'CONFIRMED' and entry.movement.operation_id == sale.stock_operation_id
         entry.reversal_form = ReversalForm(auto_id=f'id_reversal_{entry.pk}_%s')
     return render(request, 'sales/supply.html', {'sale': sale, 'rows': rows, 'entries': entries, 'form': form,
@@ -80,7 +83,8 @@ def sale_supply(request, pk):
 def sale_supply_invoice(request, pk, allocation_id):
     origin = origin_for_review(request.user, pk, allocation_id)
     form = SupplyInvoiceForm(request.POST if request.method == 'POST' else None,
-                             initial={'quantity': origin.quantity, 'position': 1})
+                             initial={'quantity': origin.quantity - (origin.invoice_matches.filter(release__isnull=True)
+                                      .aggregate(total=Sum('quantity'))['total'] or 0), 'position': 1})
     result = None
     token = None
     if request.method == 'POST' and 'match_token' in request.POST:

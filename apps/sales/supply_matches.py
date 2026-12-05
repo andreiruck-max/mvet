@@ -5,7 +5,6 @@ from decimal import Decimal
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Sum
 from django.shortcuts import get_object_or_404
 
 from apps.core.services import audit
@@ -45,12 +44,6 @@ def confirm_match(actor, sale_id, allocation_id, token):
     if (purchase.pk, purchase.revision, result['documented'], result['provisional']) != (
             data['purchase'], data['revision'], Decimal(data['documented']), Decimal(data['provisional'])):
         raise ValidationError('A conferência mudou. Calcule a prévia novamente.')
-    active = SupplyInvoiceMatch.objects.filter(release__isnull=True)
-    line = active.filter(access_key=data['access_key'], position=data['position'])
-    for rows, limit in ((line, result['line'].quantity), (active.filter(origin=origin), origin.quantity)):
-        used = rows.aggregate(total=Sum('quantity'))['total'] or 0
-        if qty > limit - used:
-            raise ValidationError('Quantidade maior que o saldo documental disponível na origem ou na linha fiscal.')
     match = SupplyInvoiceMatch.objects.create(key=data['key'], origin=origin, purchase=purchase,
         purchase_revision=purchase.revision, access_key=data['access_key'], position=data['position'], quantity=qty,
         provisional=result['provisional'], documented=result['documented'], actor=actor)

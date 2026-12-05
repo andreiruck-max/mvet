@@ -126,6 +126,8 @@ class SupplyInvoiceTests(SupplyInvoiceFixture, TestCase):
         token = match_token(self.actor, preview, self.invoice.access_key)
         match = confirm(token)
         self.assertEqual(confirm(token), match)
+        remainder = self.preview(quantity=D('0.5'))
+        self.assertEqual((remainder['origin_remaining'], remainder['line_remaining']), (D('0.5'), D('0.5')))
         self.assertEqual((match.provisional, match.documented), (25, 28))
         confirm(match_token(self.actor, preview, self.invoice.access_key))
         with self.assertRaisesMessage(ValidationError, 'saldo documental'):

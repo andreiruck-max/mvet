@@ -12,6 +12,8 @@
 <dl class="metrics"><dt>NF-e da fornecedora</dt><dd><a href="{% url 'purchase_detail' result.purchase.pk %}">{{ result.purchase.document }} / {{ result.purchase.series }}</a> · Linha {{ result.position }}</dd>
 <dt>Data da NF-e</dt><dd>{{ result.issued_on|date:'d/m/Y' }}</dd>
 <dt>Competência da venda</dt><dd>{{ result.competence|date:'m/Y' }}</dd>
+<dt>Disponível na origem</dt><dd>{{ result.origin_remaining|floatformat:"-4" }}</dd>
+<dt>Disponível na linha da NF</dt><dd>{{ result.line_remaining|floatformat:"-4" }}</dd>
 <dt>Quantidade conferida</dt><dd>{{ result.quantity|floatformat:'-4' }}</dd>
 <dt>CMV provisório original</dt><dd>R$ {{ result.provisional|floatformat:2 }}</dd>
 <dt>Custo de aquisição documentado</dt><dd>R$ {{ result.documented|floatformat:2 }}</dd>

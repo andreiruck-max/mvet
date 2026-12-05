@@ -3,14 +3,14 @@ from decimal import Decimal
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Sum
 from django.shortcuts import get_object_or_404
 
 from apps.accounts.company_access import has_company_permission
 from apps.integrations.models import PurchaseInvoiceImport
 from apps.inventory.services import domain_lock, number, quant, QTY
 from apps.purchases.services import normalized_document
-from .models import SaleSupplyAllocation
+from .models import SaleSupplyAllocation, SupplyInvoiceMatch
 from .supply import allocation_owner, suppliers_for
 
 
@@ -83,9 +83,17 @@ def preview_invoice(*, actor, sale_id, allocation_id, access_key, position, quan
     line = lines[0]
     if quantity > line.quantity:
         raise ValidationError('A quantidade excede a linha da NF-e.')
+    matches = SupplyInvoiceMatch.objects.filter(release__isnull=True)
+    origin_used = matches.filter(origin=origin).aggregate(total=Sum('quantity'))['total'] or Decimal(0)
+    line_used = matches.filter(access_key=access_key, position=position).aggregate(total=Sum('quantity'))['total'] or Decimal(0)
+    origin_remaining = origin.quantity - origin_used
+    line_remaining = line.quantity - line_used
+    if quantity > min(origin_remaining, line_remaining):
+        raise ValidationError(f'Quantidade maior que o saldo documental. Origem: {origin_remaining:.4f}. '
+                              f'Linha da NF: {line_remaining:.4f}.')
     original = origin.consumption.movement
     provisional = quant((original.value + original.cost_variance) * quantity / original.quantity)
     documented = quant(line.allocated_total * quantity / line.quantity)
-    return dict(origin=origin, purchase=purchase, line=line, position=position, quantity=quantity,
+    return dict(origin_remaining=origin_remaining, line_remaining=line_remaining, origin=origin, purchase=purchase, line=line, position=position, quantity=quantity,
                 competence=sale.date, issued_on=invoice.issued_on, provisional=provisional,
                 documented=documented, adjustment=documented - provisional, manual_revision=sale.cost_revisions.exists())
