@@ -12,10 +12,12 @@
 <dl class="metrics"><dt>NF-e da fornecedora</dt><dd><a href="{% url 'purchase_detail' result.purchase.pk %}">{{ result.purchase.document }} / {{ result.purchase.series }}</a> · Linha {{ result.position }}</dd>
 <dt>Data da NF-e</dt><dd>{{ result.issued_on|date:'d/m/Y' }}</dd>
 <dt>Competência da venda</dt><dd>{{ result.competence|date:'m/Y' }}</dd>
+<dt>Disponível na origem</dt><dd>{{ result.origin_remaining|floatformat:"-4" }}</dd>
+<dt>Disponível na linha da NF</dt><dd>{{ result.line_remaining|floatformat:"-4" }}</dd>
 <dt>Quantidade conferida</dt><dd>{{ result.quantity|floatformat:'-4' }}</dd>
 <dt>CMV provisório original</dt><dd>R$ {{ result.provisional|floatformat:2 }}</dd>
 <dt>Custo de aquisição documentado</dt><dd>R$ {{ result.documented|floatformat:2 }}</dd>
 <dt>Diferença de CMV na competência da venda</dt><dd>R$ {{ result.adjustment|floatformat:2 }}</dd></dl>
 {% if result.manual_revision %}<p>Esta venda já tem revisão de CMV. Confira o histórico antes de apropriar a diferença.</p>{% endif %}
-<p>A prévia mantém a origem em aberto. O lançamento na DRE depende da regularização do fornecimento.</p></section>
+<p>A prévia mantém a origem em aberto. O lançamento na DRE depende da regularização do fornecimento.</p><form method="post">{% csrf_token %}<input type="hidden" name="match_token" value="{{ match_token }}"><button>Vincular quantidade à NF</button></form></section>
 {% endif %}{% endblock %}

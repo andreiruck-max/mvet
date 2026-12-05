@@ -255,3 +255,28 @@ class SaleCostRevision(Immutable):
     class Meta:
         ordering = ['-pk']
         constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='sales_cost_revision_primary_transition'), models.UniqueConstraint(fields=['sale', 'before_revision'], name='sales_unique_cost_revision')]
+
+
+class SupplyInvoiceMatch(Immutable):
+    key = models.UUIDField(default=uuid.uuid4, unique=True)
+    origin = models.ForeignKey(SaleSupplyAllocation, related_name='invoice_matches', on_delete=models.PROTECT)
+    purchase = models.ForeignKey('purchases.Purchase', on_delete=models.PROTECT)
+    access_key = models.CharField(max_length=44)
+    position = models.PositiveSmallIntegerField()
+    purchase_revision = models.PositiveIntegerField()
+    quantity = models.DecimalField(max_digits=18, decimal_places=4)
+    provisional = models.DecimalField(max_digits=24, decimal_places=6)
+    documented = models.DecimalField(max_digits=24, decimal_places=6)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(quantity__gt=0, position__gt=0), name='positive_fiscal_match')]
+        indexes = [models.Index(fields=['access_key', 'position'])]
+
+
+class SupplyInvoiceRelease(Immutable):
+    match = models.OneToOneField(SupplyInvoiceMatch, related_name='release', on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reason = models.CharField(max_length=180)
+    created_at = models.DateTimeField(auto_now_add=True)

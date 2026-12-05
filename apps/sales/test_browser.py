@@ -259,4 +259,9 @@ class SupplyInvoiceBrowser(SupplyInvoiceFixture, StaticLiveServerTestCase):
             result = page.locator('section').filter(has=page.get_by_role('heading', name='Prévia do CMV da quantidade conferida'))
             for label in ('11/2026', '02/12/2026', 'R$ 50,00', 'R$ 56,00', 'R$ 6,00'):
                 expect(result.get_by_text(label, exact=True)).to_be_visible()
+            result.get_by_role('button', name='Vincular quantidade à NF').click()
+            page.get_by_text('Estornar vínculo documental', exact=True).click()
+            page.locator('form').filter(has=page.get_by_role('button', name='Confirmar estorno documental')).get_by_label('Motivo').fill('Rever vínculo')
+            page.get_by_role('button', name='Confirmar estorno documental').click()
+            expect(page.get_by_text('Vínculo documental estornado.', exact=True)).to_be_visible()
             browser.close()

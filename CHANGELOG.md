@@ -525,3 +525,5 @@ MVet 3.0 — Créditos de compra dependem da orientação contábil cadastrada n
 MVet 3.0 — Conferência de compras do Bling: descontos, tributos e encargos do XML por SKU; ST e DIFAL externos por NCM. A prévia mostra parcelas do fornecedor e custo de aquisição sem salvar nem movimentar o banco.
 
 MVet 3.0 — ST/DIFAL externos de compra têm credor e vencimento próprios. O registro do título fiscal é explícito e separado do pagamento ao fornecedor.
+
+05/12/2026 — A conferência da NF permite vincular uma quantidade à origem e à linha fiscal. O histórico conserva o custo conferido e permite estorno com motivo. O vínculo consome o saldo documental de ambos. A transferência de propriedade e a apropriação na DRE permanecem pendentes.
