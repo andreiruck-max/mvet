@@ -48,8 +48,10 @@ class Company(models.Model):
         ]
         constraints = [
             models.CheckConstraint(condition=models.Q(default_markup__gte=0), name="company_markup_nonnegative"),
-            # Temporary PR 1 guard: no operations in secondary companies before scoping.
-            models.CheckConstraint(condition=models.Q(id=1) | models.Q(active=False), name="company_secondary_inactive"),
+            models.CheckConstraint(
+                condition=models.Q(id=1) | models.Q(active=False) | models.Q(id=2, cnpj__isnull=False),
+                name="company_active_primary_or_identified_agro",
+            ),
             models.CheckConstraint(condition=models.Q(cnpj__isnull=True) | models.Q(cnpj__regex=r"^[0-9]{14}$"), name="company_cnpj_format"),
             models.CheckConstraint(condition=models.Q(minimum_margin__gte=0, minimum_margin__lte=100),
                                    name="valid_minimum_margin"),

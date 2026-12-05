@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% block content %}
 <h1>Contexto empresarial · MVet 3.0</h1>
-<p class="notice">Escolha Mercadovet para fazer lançamentos ou Grupo para consultar posições de estoque. Empresas secundárias continuam inativas.</p>
+<p class="notice">Escolha Mercadovet para fazer lançamentos ou Grupo para consultar posições de estoque. A MVet Agro, quando ativa, permite consultar suas parcelas com acesso financeiro.</p>
 <form method="post" class="panel">{% csrf_token %}<label for="company-scope">Empresa</label><select id="company-scope" name="company">{% for company in scope_companies %}<option value="{{ company.pk }}" {% if selection == company.pk|stringformat:'s' %}selected{% endif %}>{{ company.trade_name|default:company.name }}</option>{% endfor %}{% if group_allowed %}<option value="group" {% if selection == 'group' %}selected{% endif %}>Grupo · somente leitura</option>{% endif %}</select><button>Selecionar contexto</button></form>
 {% if show_payables %}<p><a href="{% url 'company_payables' %}">Consultar contas a pagar da empresa</a></p>{% endif %}
 {% if show_group_stock %}<p><a class="button primary" href="{% url 'group_stock' %}">Consultar estoque do grupo</a></p>{% endif %}

@@ -85,3 +85,9 @@ No laboratório, master acessa Empresas · preparação 3.0 e os vínculos na te
 funcionário. MVet Agro permanece inativa. Cadastro não libera operação multiempresa.
 A migration de carga preserva registros existentes e não possui reversão destrutiva;
 antes de atualizar laboratório com dados próprios, guardar checkpoint. ADR 0062.
+
+## Ativar a MVet Agro no laboratório
+
+No contexto Mercadovet, entre como master em **Configurações → Empresas · preparação 3.0**. Edite a MVet Agro, informe o CNPJ, salve e clique em **Ativar contexto da MVet Agro**. No seletor de empresa, escolha a Agro e abra **Consultar contas a pagar da empresa**. Para funcionários, habilite o vínculo com a Agro e a permissão de visualizar contas e saldos financeiros.
+
+A migração preserva a situação atual de cada cadastro. Desativar o contexto no mesmo formulário conserva os títulos e os movimentos registrados. O acesso dos funcionários é reavaliado a cada requisição. A Agro ativa também pode fornecer estoque à Mercadovet no fluxo de regularização documentada. Importar NF como compradora e baixar pelo banco próprio ainda dependem de etapas posteriores.

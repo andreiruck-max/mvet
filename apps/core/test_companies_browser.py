@@ -44,6 +44,36 @@ class CompanyRegistryBrowser(StaticLiveServerTestCase):
         self.assertEqual(grant.rules, {})
 
     @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_master_activates_agro_and_opens_payables(self):
+        from django.urls import reverse
+        from playwright.sync_api import sync_playwright
+
+        Company.objects.get_or_create(pk=1)
+        Company.objects.get_or_create(pk=2, defaults={'name': 'MVet Agro', 'active': False})
+        actor = User.objects.create_superuser('activation-browser')
+        client = Client()
+        client.force_login(actor)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context()
+            context.add_cookies([{'name': 'sessionid', 'value': client.cookies['sessionid'].value,
+                                  'url': self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('company_registry_edit', args=[2]))
+            page.get_by_label('CNPJ (preencher quando disponível)').fill('12345678000199')
+            page.get_by_role('button', name='Salvar cadastro').click()
+            page.get_by_text('Cadastro salvo.', exact=True).wait_for()
+            page.get_by_role('button', name='Ativar contexto da MVet Agro', exact=True).click()
+            page.get_by_text('Contexto da MVet Agro ativo.', exact=True).wait_for()
+            page.goto(self.live_server_url + reverse('company_context'))
+            page.locator('#company-scope').select_option('2')
+            page.get_by_role('button', name='Selecionar contexto').click()
+            page.get_by_role('link', name='Contexto: MVet Agro · Trocar empresa').wait_for()
+            page.get_by_role('link', name='Consultar contas a pagar da empresa').click()
+            page.get_by_text('Nenhuma parcela pendente.').wait_for()
+            browser.close()
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
     def test_group_context_blocks_legacy_dashboard(self):
         from playwright.sync_api import sync_playwright
         from django.urls import reverse
