@@ -1,3 +1,5 @@
+05/12/2026 — Ativação da Agro no laboratório e consulta de parcelas por usuário autorizado disponíveis. Pendentes a importação fiscal da Agro como compradora, a regularização nesse sentido e a baixa bancária própria.
+
 05/12/2026 — Banco e consulta preparados para parcelas de compra da empresa secundária. Pendentes a ativação da compradora, a importação e regularização de sua NF e a baixa em banco próprio. ADR 0103.
 
 05/12/2026 — O laboratório cobre o contas a pagar interempresa com a compradora principal. Pendentes a habilitação do financeiro do segundo CNPJ e a conciliação de reposições intermediárias.

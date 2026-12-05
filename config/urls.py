@@ -15,7 +15,7 @@ from apps.purchases.views import supplier_summary
 from apps.finance.views import cash_api
 from apps.expenses.views import report_api as expense_report_api
 
-from apps.core.companies import registry as company_registry
+from apps.core.companies import agro_activation, registry as company_registry
 from apps.sales.views import configuration as tax_configuration, tax_change
 from apps.accounts.company_access import access as company_user_access
 
@@ -23,6 +23,7 @@ from apps.accounts.company_context import context_view
 
 urlpatterns = [
     path('contexto-empresa/', context_view, name='company_context'),
+    path('empresas/agro/ativacao/', agro_activation, name='agro_activation'),
     path('empresas/', company_registry, name='company_registry'),
     path('empresas/<int:pk>/', company_registry, name='company_registry_edit'),
     path('empresas/<int:company_id>/tributacao/', tax_configuration, {'kind':'impostos'}, name='company_tax_rules'),

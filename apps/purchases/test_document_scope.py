@@ -106,7 +106,6 @@ class PurchaseDocumentScopeTests(Fixture, TestCase):
 
     def test_company_view_requires_current_finance_grant_and_active_company(self):
         from django.contrib.auth.models import User
-        from django.db import connection
         from apps.accounts.models import UserCompanyAccess
         FinancialTitle.objects.create(company_id=2, purchase_installment=self.term,
             description=self.private_name, source='purchase', direction='PAY', category='PRINCIPAL',
@@ -119,11 +118,16 @@ class PurchaseDocumentScopeTests(Fixture, TestCase):
             context = reverse('company_context')
             url = reverse('company_payables')
             self.assertEqual(self.client.post(context, {'company': '2'}).status_code, 403)
-            # Transaction-scoped simulation of a future active buyer.
-            with connection.cursor() as cursor:
-                cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
-                cursor.execute('ALTER TABLE core_company DROP CONSTRAINT company_secondary_inactive')
-            Company.objects.filter(pk=2).update(active=True)
+            self.client.force_login(self.admin)
+            company = Company.objects.get(pk=2)
+            self.client.post(reverse('company_registry_edit', args=[2]), {
+                'name': 'MVet Agro', 'cnpj': '12345678000199', 'revision': company.revision})
+            company.refresh_from_db()
+            activate = reverse('agro_activation')
+            payload = {'active': '1', 'revision': company.revision}
+            self.assertEqual(self.client.post(activate, payload).status_code, 302)
+            self.assertEqual(self.client.post(activate, payload).status_code, 302)
+            self.client.force_login(user)
             self.assertEqual(self.client.post(context, {'company': '2'}).status_code, 302)
             self.assertContains(self.client.get(url), self.private_name)
             self.assertEqual(self.client.get(reverse('financial_titles')).status_code, 403)

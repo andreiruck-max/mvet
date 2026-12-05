@@ -141,14 +141,8 @@ class SupplyInvoiceTests(SupplyInvoiceFixture, TestCase):
     def seed_supplier_stock(self):
         from apps.inventory.models import StockOperation
         from apps.inventory.services import _apply
-        # Simulate future tenant activation in this rollback-only TestCase.
-        # The production migration continues to enforce secondary inactivity.
-        from django.db import connection
-        with connection.cursor() as cursor:
-            cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
-            cursor.execute('ALTER TABLE core_company DROP CONSTRAINT company_secondary_inactive')
-        self.supplier_company.active = True
-        self.supplier_company.save(update_fields=['active'])
+        from apps.core.companies import set_agro_active
+        self.supplier_company = set_agro_active(actor=self.actor, active=True, revision=self.supplier_company.revision)
         self.component.refresh_from_db()
         operation = StockOperation.objects.create(company=self.supplier_company, kind='OPENING',
             date=self.sold_on, reason='Abertura sintética', actor=self.actor, fingerprint='synthetic')

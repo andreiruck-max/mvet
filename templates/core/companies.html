@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% block content %}
 <p><a href="{% url 'company_context' %}">Selecionar contexto empresarial (laboratório)</a></p><h1>Empresas · preparação MVet 3.0</h1>
-<p class="notice">O cadastro não habilita operações multiempresa. A Mercadovet mantém os módulos atuais; empresas secundárias permanecem inativas até a separação dos registros. Nenhum saldo ou histórico é transferido aqui.</p>
+<p class="notice">Novas empresas são cadastradas inativas. No laboratório, o master pode ativar a MVet Agro após informar seu CNPJ.</p>
 <table><thead><tr><th>Empresa</th><th>Nome fantasia</th><th>CNPJ</th><th>Situação</th><th>Ação</th></tr></thead><tbody>
 {% for row in companies %}<tr><td>{{ row.name }}{% if row.is_primary %} · Principal{% endif %}</td><td>{{ row.trade_name }}</td><td>{{ row.cnpj|default:'Não informado' }}</td><td>{{ row.active|yesno:'Ativa,Inativa' }}</td><td><a href="{% url 'company_registry_edit' row.pk %}">Editar cadastro</a>
 {% if company_context_enabled and company_context_selection != 'group' %} ·
@@ -8,5 +8,11 @@
 {% else %}<a href="{% url 'company_tax_rules' row.pk %}">Tributação das vendas</a>{% endif %}{% endif %}</td></tr>{% endfor %}</tbody></table>
 <section class="panel"><h2>{% if selected_company %}Editar {{ selected_company.trade_name|default:selected_company.name }}{% else %}Cadastrar empresa inativa{% endif %}</h2>
 <form method="post">{% csrf_token %}{{ form.as_p }}<button class="primary">Salvar cadastro</button></form><a href="{% url 'company_registry' %}">Novo cadastro</a></section>
-<details class="panel"><summary>Histórico de cadastros</summary>{% for entry in history %}<p>{{ entry.occurred_at }} · {{ entry.actor }} · Empresa {{ entry.entity_id }}</p>{% empty %}<p>Nenhuma alteração.</p>{% endfor %}</details>
+{% if selected_company.pk == 2 and company_context_enabled and company_context_selection == '1' %}
+<form method="post" class="panel" action="{% url 'agro_activation' %}">{% csrf_token %}
+<input type="hidden" name="revision" value="{{ selected_company.revision }}">
+<p>A ativação permite selecionar a Agro para consultar suas parcelas, conforme o acesso de cada usuário. Também habilita a Agro como fornecedora na regularização documentada da Mercadovet.</p>
+{% if selected_company.active %}<button name="active" value="0">Desativar contexto da MVet Agro</button>
+{% else %}<button name="active" value="1">Ativar contexto da MVet Agro</button>{% endif %}</form>{% endif %}
+<details class="panel"><summary>Histórico de cadastros</summary>{% for entry in history %}<p>{{ entry.occurred_at }} · {{ entry.actor }} · Empresa {{ entry.entity_id }}{% if entry.operation == "company_activation_changed" %} · {{ entry.after.active|yesno:"Ativação,Desativação" }}{% endif %}</p>{% empty %}<p>Nenhuma alteração.</p>{% endfor %}</details>
 {% endblock %}

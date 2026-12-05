@@ -31,6 +31,38 @@ class CompanyFoundationTests(TestCase):
             Company.objects.filter(pk=2).update(active=True)
         self.assertFalse(has_company_permission(self.master, 2, 'core.view_dashboard'))
 
+    def test_lab_activation_requires_master_cnpj_and_current_revision(self):
+        url = reverse('agro_activation')
+        self.client.force_login(self.master)
+        payload = {'active': '1', 'revision': self.agro.revision}
+        with self.settings(COMPANY_CONTEXT_ENABLED=False):
+            self.assertEqual(self.client.post(url, payload).status_code, 403)
+        with self.settings(COMPANY_CONTEXT_ENABLED=True):
+            self.client.post(url, payload)
+            self.agro.refresh_from_db()
+            self.assertFalse(self.agro.active)
+            self.agro = save_company(actor=self.master, company_id=2, name='MVet Agro',
+                                     cnpj='12345678000199', revision=self.agro.revision)
+            self.client.post(url, payload)
+            self.agro.refresh_from_db()
+            self.assertFalse(self.agro.active)
+            payload['revision'] = self.agro.revision
+            self.client.force_login(self.employee)
+            self.assertEqual(self.client.post(url, payload).status_code, 403)
+            self.client.force_login(self.master)
+            self.client.post(url, payload)
+            self.client.post(url, payload)
+            self.agro.refresh_from_db()
+            self.assertTrue(self.agro.active)
+            self.assertEqual(AuditLog.objects.filter(operation='company_activation_changed').count(), 1)
+            self.client.post(reverse('company_context'), {'company':'group'})
+            self.assertEqual(self.client.post(url, {'active':'0','revision':self.agro.revision}).status_code, 403)
+            self.client.post(reverse('company_context'), {'company':'1'})
+            self.client.post(url, {'active':'0','revision':self.agro.revision})
+            self.agro.refresh_from_db()
+            self.assertFalse(self.agro.active)
+            self.assertEqual(AuditLog.objects.filter(operation='company_activation_changed').count(), 2)
+
     def test_company_creation_is_inactive_audited_and_cnpj_is_unique(self):
         company = save_company(actor=self.master, name='Laboratório sintético', cnpj='12345678000199')
         self.assertFalse(company.active)
@@ -127,7 +159,7 @@ class CompanyFoundationTests(TestCase):
         self.client.force_login(self.employee)
         self.assertEqual(self.client.get(url).status_code, 403)
         self.client.force_login(self.master)
-        self.assertContains(self.client.get(url), 'empresas secundárias permanecem inativas')
+        self.assertContains(self.client.get(url), 'Novas empresas são cadastradas inativas')
         protected = Client(enforce_csrf_checks=True); protected.force_login(self.master)
         self.assertEqual(protected.post(url, {}).status_code, 403)
         self.client.post(url, {'name': 'MVet Agro', 'trade_name': 'Agro', 'cnpj': '', 'revision': 0, 'active': 'on'})

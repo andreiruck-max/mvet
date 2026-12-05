@@ -1,6 +1,7 @@
-"""Company registry foundation; secondary operations remain disabled by DB constraint."""
+"""Company registry and audited laboratory activation."""
 import re
 from django import forms
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -53,6 +54,58 @@ def save_company(*, actor, company_id=None, name, trade_name='', cnpj=None, revi
     return company
 
 
+class CompanyActivationForm(forms.Form):
+    active = forms.TypedChoiceField(choices=(('1', 'Ativar'), ('0', 'Desativar')),
+                                    coerce=lambda value: value == '1')
+    revision = forms.IntegerField(min_value=0)
+
+
+@transaction.atomic
+def set_agro_active(*, actor, active, revision):
+    master(actor)
+    if not getattr(settings, 'COMPANY_CONTEXT_ENABLED', False):
+        raise PermissionDenied
+    scope = getattr(actor, '_mvet_company_scope', None)
+    if scope is not None:
+        scope.require_operation()
+    from apps.inventory.services import domain_lock
+    domain_lock()
+    company = Company.objects.select_for_update().get(pk=2)
+    if company.active == active:
+        return company
+    if company.revision != revision:
+        raise ValidationError('O cadastro mudou. Reabra a tela antes de alterar a situação.')
+    if active and not company.cnpj:
+        raise ValidationError('Salve o CNPJ da MVet Agro antes de ativar o contexto.')
+    before = {'active': company.active, 'revision': company.revision}
+    company.active = active
+    company.revision += 1
+    company.full_clean()
+    company.save(update_fields=['active', 'revision', 'updated_at'])
+    audit(actor, company, 'company_activation_changed', before,
+          {'active': company.active, 'revision': company.revision})
+    return company
+
+
+@login_required
+@require_http_methods(['POST'])
+def agro_activation(request):
+    master(request.user)
+    if request.session.get('company_selection', '1') != '1' or not getattr(settings, 'COMPANY_CONTEXT_ENABLED', False):
+        raise PermissionDenied
+    form = CompanyActivationForm(request.POST)
+    if form.is_valid():
+        try:
+            company = set_agro_active(actor=request.user, **form.cleaned_data)
+        except ValidationError as exc:
+            messages.error(request, ' '.join(exc.messages))
+        else:
+            messages.success(request, 'Contexto da MVet Agro ativo.' if company.active else 'Contexto da MVet Agro desativado.')
+    else:
+        messages.error(request, 'Situação ou revisão inválida. Reabra o cadastro.')
+    return redirect('company_registry_edit', pk=2)
+
+
 @login_required
 @require_http_methods(['GET', 'POST'])
 def registry(request, pk=None):
@@ -68,8 +121,8 @@ def registry(request, pk=None):
         except ValidationError as exc:
             form.add_error(None, exc)
         else:
-            messages.success(request, 'Cadastro salvo. Empresas secundárias continuam sem operações nesta fase.')
+            messages.success(request, 'Cadastro salvo.')
             return redirect('company_registry_edit', pk=company.pk)
-    history = AuditLog.objects.filter(entity='core.Company', operation='company_registry_saved')[:10]
+    history = AuditLog.objects.filter(entity='core.Company', operation__in=['company_registry_saved', 'company_activation_changed'])[:10]
     return render(request, 'core/companies.html', {'form': form, 'selected_company': company,
         'companies': Company.objects.order_by('pk'), 'history': history})
