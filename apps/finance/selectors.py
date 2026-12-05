@@ -8,8 +8,8 @@ from .models import FinancialAccount as Account, FinancialTitle as Title, Financ
 ZERO=Decimal('0.00')
 
 
-def titles(data):
-    rows=Title.objects.select_related('account','purchase_installment__purchase','sale')
+def titles(data, *, company_id=1):
+    rows=Title.objects.filter(company_id=company_id).select_related('account','purchase_installment__purchase','sale')
     if data.get('q'):
         rows=rows.filter(Q(description__icontains=data['q'])|Q(counterparty__icontains=data['q']))
     for field in ['direction','account','category']:
@@ -49,7 +49,7 @@ def daily_cash(start,end,account_id=None, *, active_only=False):
             forecast[(row['account_id'],date)]+=row['total']
             forecast_credits[(row['account_id'],date)]+=row['credit'] or ZERO
             forecast_debits[(row['account_id'],date)]-=row['debit'] or ZERO
-    pending=Title.objects.filter(status='OPEN',settled__lt=F('amount'),due_date__lte=end).annotate(forecast_account_id=Case(When(due_payment__enabled=True,then=F('due_payment__account_id')),default=F('account_id')))
+    pending=Title.objects.filter(company_id=1,status='OPEN',settled__lt=F('amount'),due_date__lte=end).annotate(forecast_account_id=Case(When(due_payment__enabled=True,then=F('due_payment__account_id')),default=F('account_id')))
     for row in pending.filter(forecast_account_id__in=ids).values('forecast_account_id','due_date').annotate(total=Sum(F('amount')-F('settled'),filter=Q(direction='RECEIVE')),pay=Sum(F('amount')-F('settled'),filter=Q(direction='PAY'))):
         date=max(row['due_date'],today,opening_dates[row['forecast_account_id']])
         if date<=end:

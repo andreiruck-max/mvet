@@ -42,7 +42,7 @@ def conditions(config, now):
             percent = f'{sale.margin_percent:.2f}%' if sale.margin_percent is not None else 'sem percentual (receita zero)'
             yield 'MARGIN', sale.pk, f'NF {sale.invoice_number}: {sale.margin_label.lower()}', f'Série {sale.invoice_series or "única"} · contribuição R$ {sale.contribution:.2f} · {percent}. Limite da venda: {sale.minimum_margin}%.', 'CRITICAL' if sale.contribution < 0 else 'WARNING'
     if config.due:
-        for title in FinancialTitle.objects.filter(status='OPEN', amount__gt=F('settled'), due_date__lte=today+timedelta(days=config.due_days)).iterator():
+        for title in FinancialTitle.objects.filter(company_id=1,status='OPEN', amount__gt=F('settled'), due_date__lte=today+timedelta(days=config.due_days)).iterator():
             days = (title.due_date-today).days
             label = 'vencida' if days < 0 else ('vence hoje' if days == 0 else 'a vencer')
             yield 'DUE', title.pk, f'Conta {title.get_direction_display().lower()} · {label}', f'{title.description} · vencimento {title.due_date:%d/%m/%Y} · saldo R$ {title.remaining:.2f}.', 'CRITICAL' if days < 0 else ('WARNING' if days == 0 else 'INFO')

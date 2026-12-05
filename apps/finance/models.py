@@ -65,7 +65,11 @@ class FinancialTitle(models.Model):
 
     class Meta:
         ordering = ['due_date','pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='finance_title_primary_transition'), models.CheckConstraint(condition=models.Q(amount__gt=0, settled__gte=0, settled__lte=models.F('amount')), name='finance_title_amounts'), models.CheckConstraint(condition=models.Q(purchase_installment__isnull=True)|models.Q(sale__isnull=True), name='finance_single_origin')]
+        constraints = [models.CheckConstraint(
+            condition=models.Q(company_id=1) | models.Q(source='purchase', direction='PAY',
+                category='PRINCIPAL', purchase_installment__isnull=False, account__isnull=True,
+                sale__isnull=True, opening=False, settled=0),
+            name='finance_secondary_purchase_payable'), models.CheckConstraint(condition=models.Q(amount__gt=0, settled__gte=0, settled__lte=models.F('amount')), name='finance_title_amounts'), models.CheckConstraint(condition=models.Q(purchase_installment__isnull=True)|models.Q(sale__isnull=True), name='finance_single_origin')]
         indexes = [models.Index(fields=['status','due_date'])]
 
     @property

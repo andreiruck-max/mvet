@@ -1,3 +1,5 @@
+05/12/2026 — Banco e consulta preparados para parcelas de compra da empresa secundária. Pendentes a ativação da compradora, a importação e regularização de sua NF e a baixa em banco próprio. ADR 0103.
+
 05/12/2026 — O laboratório cobre o contas a pagar interempresa com a compradora principal. Pendentes a habilitação do financeiro do segundo CNPJ e a conciliação de reposições intermediárias.
 
 19/11/2026 — MVet 3.0 PR 1a: cadastro de empresas e vínculos empresariais auditados, Mercadovet pk=1 preservada e MVet Agro inativa. Restrição de banco impede ativação secundária. As telas atuais ainda usam permissões legadas; seletor e aplicação de escopo ficam na PR 1b. ADR 0062.

@@ -65,7 +65,7 @@ def financial_result(d):
     linked to an expense/sale/purchase is never recognized a second time.
     Abatements are unresolved (may already be marketplace costs), not guessed.
     """
-    titles=Title.objects.filter(status='OPEN',opening=False,source='manual',sale__isnull=True,purchase_installment__isnull=True,expense__isnull=True,date__range=(d['start'],d['end']))
+    titles=Title.objects.filter(company_id=1,status='OPEN',opening=False,source='manual',sale__isnull=True,purchase_installment__isnull=True,expense__isnull=True,date__range=(d['start'],d['end']))
     financial=titles.filter(category='FINANCIAL').aggregate(income=Sum('amount',filter=Q(direction='RECEIVE')),expense=Sum('amount',filter=Q(direction='PAY')))
     income=financial['income'] or ZERO;expense=financial['expense'] or ZERO
     ops=Operation.objects.filter(status='POSTED',date__range=(d['start'],d['end']))

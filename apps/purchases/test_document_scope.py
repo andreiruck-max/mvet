@@ -88,3 +88,45 @@ class PurchaseDocumentScopeTests(Fixture, TestCase):
                 date=self.date,due_date=self.date,description='Teste',amount=10,actor=self.admin)
         self.assertEqual(error.exception.__cause__.diag.constraint_name, 'purchase_owner_title_fk')
         self.assertFalse(PurchaseInvoiceImport.objects.exists())
+
+    def test_secondary_installment_isolated_from_cash_and_legacy_actions(self):
+        from apps.finance.models import DuePayment
+        from apps.finance import selectors
+        title = FinancialTitle.objects.create(company_id=2, purchase_installment=self.term,
+            description=self.private_name, source='purchase', direction='PAY', category='PRINCIPAL',
+            actor=self.admin, amount=self.term.amount, due_date=self.term.due_date, date=self.other.date)
+        self.assertFalse(selectors.titles({}).exists())
+        self.assertEqual(selectors.daily_cash(self.date, self.date)[1]['pay'], 0)
+        self.assertNotIn(self.private_name, str(build('titles', self.admin, {}).rows))
+        for name in ('financial_title', 'financial_title_edit', 'financial_settlement_form', 'financial_due_payment'):
+            self.assertEqual(self.client.get(reverse(name, args=[title.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse('financial_settle', args=[title.pk])).status_code, 404)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            DuePayment.objects.create(company_id=1, title=title, actor=self.admin)
+
+    def test_company_view_requires_current_finance_grant_and_active_company(self):
+        from django.contrib.auth.models import User
+        from django.db import connection
+        from apps.accounts.models import UserCompanyAccess
+        FinancialTitle.objects.create(company_id=2, purchase_installment=self.term,
+            description=self.private_name, source='purchase', direction='PAY', category='PRINCIPAL',
+            actor=self.admin, amount=self.term.amount, due_date=self.term.due_date, date=self.other.date)
+        user = User.objects.create_user('compradora')
+        grant = UserCompanyAccess.objects.create(user=user, company_id=2, active=True,
+                                                rules={'core.view_finance': True})
+        self.client.force_login(user)
+        with self.settings(COMPANY_CONTEXT_ENABLED=True):
+            context = reverse('company_context')
+            url = reverse('company_payables')
+            self.assertEqual(self.client.post(context, {'company': '2'}).status_code, 403)
+            # Transaction-scoped simulation of a future active buyer.
+            with connection.cursor() as cursor:
+                cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
+                cursor.execute('ALTER TABLE core_company DROP CONSTRAINT company_secondary_inactive')
+            Company.objects.filter(pk=2).update(active=True)
+            self.assertEqual(self.client.post(context, {'company': '2'}).status_code, 302)
+            self.assertContains(self.client.get(url), self.private_name)
+            self.assertEqual(self.client.get(reverse('financial_titles')).status_code, 403)
+            grant.rules = {}
+            grant.save(update_fields=['rules'])
+            self.assertEqual(self.client.get(url).status_code, 403)

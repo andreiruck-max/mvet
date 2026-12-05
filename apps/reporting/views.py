@@ -51,7 +51,7 @@ def dashboard(request):
             projection=cash_summary(today,horizon)
             ctx['cash_projected']=projection['projected']
             ctx['unallocated']=projection['unallocated']
-            ctx['overdue']=FinancialTitle.objects.filter(direction='PAY',status='OPEN',due_date__lt=today).aggregate(value=Sum(F('amount')-F('settled')))['value'] or selectors.ZERO
+            ctx['overdue']=FinancialTitle.objects.filter(company_id=1,direction='PAY',status='OPEN',due_date__lt=today).aggregate(value=Sum(F('amount')-F('settled')))['value'] or selectors.ZERO
             ctx['payables']=selectors.payable_totals(selectors.payables({**d,'status':'pending'}))
     from apps.core.models import DashboardPreference
     ctx['card_order'] = DashboardPreference.objects.filter(user=request.user).values_list('card_order',flat=True).first() or []

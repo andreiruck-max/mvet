@@ -61,6 +61,9 @@ class CompanyContextMiddleware:
         if name == 'group_stock':
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
+        elif name == 'company_payables':
+            if scope.group:
+                raise PermissionDenied('Selecione uma empresa para consultar suas parcelas.')
         else:
             scope.require_operation()
         request.company_scope = scope
@@ -95,7 +98,11 @@ def context_view(request):
     selection = request.session.get('company_selection','1')
     from apps.inventory.group_stock import stock_columns
     show_stock = group_allowed and selection == 'group' and bool(stock_columns(request.user,group_scope))
-    return render(request, 'accounts/company_context.html', {'scope_companies':companies,'show_group_stock':show_stock,
+    from .company_access import has_company_permission
+    show_payables = any(str(company.pk) == selection and
+                        has_company_permission(request.user, company.pk, 'core.view_finance')
+                        for company in companies)
+    return render(request, 'accounts/company_context.html', {'scope_companies':companies,'show_group_stock':show_stock, 'show_payables':show_payables,
         'group_allowed':group_allowed,'selection':selection})
 
 
