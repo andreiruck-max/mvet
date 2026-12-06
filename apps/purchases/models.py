@@ -158,3 +158,16 @@ class PurchaseTaxObligation(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=['purchase','kind'],name='purchase_tax_obligation_unique'),
                        models.CheckConstraint(condition=models.Q(kind__in=['ST','DIFAL']),name='purchase_tax_obligation_kind')]
+
+
+class GroupInvoiceDocument(models.Model):
+    buyer = models.ForeignKey('core.Company', on_delete=models.PROTECT, related_name='incoming_group_documents')
+    supplier = models.ForeignKey('core.Company', on_delete=models.PROTECT, related_name='outgoing_group_documents')
+    access_key = models.CharField(max_length=44, unique=True)
+    evidence = models.JSONField(editable=False)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(buyer_id=2, supplier_id=1),
+                                              name='group_document_mercadovet_to_agro')]

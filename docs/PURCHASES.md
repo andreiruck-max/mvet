@@ -145,3 +145,9 @@ aquisição da linha, inclusive na conferência parcial. A nota permanece
 em rascunho durante a prévia. Consulte [o fluxo de vendas](SALES.md).
 
 Na entrada de emissão própria, uma reconsulta sem XML conserva a identificação anterior. Se o XML relido trouxer uma contraparte sem CNPJ, a conferência de fornecimento fica indisponível até a divergência ser esclarecida.
+
+### Entrada documental da Mercadovet na Agro (laboratório 3.0)
+
+Selecione a Agro ativa no contexto empresarial e abra **Importar NF-e da Mercadovet**. O usuário precisa de permissão para operar compras na Agro. Envie um XML processado de NF-e modelo 55, de saída normal, com a Mercadovet identificada como emitente e a Agro como destinatária. A página exibe a chave, o ambiente informado, o protocolo, os produtos, os preços e as duplicatas.
+
+A conferência utiliza o conteúdo do arquivo enviado. Não consulta a situação atual da nota na SEFAZ nem verifica assinatura digital. Um registro por chave conserva a projeção fiscal original, com auditoria. Um reenvio com alteração nos dados conferidos é rejeitado. O recebimento documental não confirma uma compra, não transfere propriedade e não gera obrigação financeira.

@@ -1,3 +1,5 @@
+MVet 3.0 — Recepção de XML da Mercadovet no contexto da Agro, com conferência dos CNPJs e registro único por chave.
+
 05/12/2026 — MVet 3.0: ativação auditada da MVet Agro pelo master no laboratório após cadastro do CNPJ. ADR 0104.
 
 05/12/2026 — MVet 3.0: consulta de contas a pagar por CNPJ, com isolamento dos títulos da compradora no financeiro e nas exportações. ADR 0103.

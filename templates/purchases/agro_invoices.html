@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% block content %}
+<h1>NF-e da Mercadovet recebidas pela Agro</h1>
+<p>Importe o XML para conferir os produtos e as duplicatas informadas. Esta etapa não movimenta estoque nem gera títulos.</p>
+<form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}{{ form.as_p }}<button>Importar NF-e</button></form>
+{% for doc in page %}<details class="panel"><summary>NF {{ doc.evidence.number }} · Série {{ doc.evidence.series }} · {{ doc.evidence.date }} · R$ {{ doc.evidence.total }}</summary>
+<p>Chave {{ doc.access_key }} · Protocolo informado {{ doc.evidence.protocol }} · {% if doc.evidence.environment == '2' %}Homologação{% else %}Produção{% endif %}</p>
+<table><thead><tr><th>Linha</th><th>SKU</th><th>Produto</th><th>Quantidade</th><th>Unidade</th><th>Preço unitário (R$)</th></tr></thead><tbody>
+{% for item in doc.evidence.items %}<tr><td>{{ item.position }}</td><td>{{ item.code }}</td><td>{{ item.name }}</td><td>{{ item.quantity }}</td><td>{{ item.unit }}</td><td>{{ item.price }}</td></tr>{% endfor %}</tbody></table>
+<h2>Duplicatas do XML</h2>{% for term in doc.evidence.installments %}<p>{{ term.number }} · {{ term.due }} · R$ {{ term.amount }}</p>{% empty %}<p>O XML não informa duplicatas.</p>{% endfor %}</details>{% empty %}<p>Nenhuma NF-e recebida.</p>{% endfor %}
+{% include 'finance/pagination.html' %}{% endblock %}
