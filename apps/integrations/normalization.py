@@ -23,7 +23,7 @@ def text(value, maximum):
     return value
 
 
-def normalize(payload, issuer):
+def normalize(payload, issuer, *, price_places=6):
     if not isinstance(payload, dict):
         raise ValidationError('Resposta de nota inválida.')
     key = text(payload.get('chaveAcesso'), 44)
@@ -50,7 +50,7 @@ def normalize(payload, issuer):
             'code': text(item.get('codigo'), 120), 'name': text(item.get('descricao'), 240),
             'unit': text(item.get('unidade'), 12).upper(),
             'quantity': decimal_text(item.get('quantidade'), 4),
-            'price': decimal_text(item.get('valor')),
+            'price': decimal_text(item.get('valor'), price_places),
             'type': text(item.get('tipo'), 1), 'cfop': text(item.get('cfop'), 4),
         })
     discounts = payload.get('_xml_discounts')

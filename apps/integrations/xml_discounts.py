@@ -11,14 +11,18 @@ LIMIT = 2_000_000
 NS = {'n': 'http://www.portalfiscal.inf.br/nfe'}
 
 
-def invoice_element(raw, payload):
-    """Bind evidence to the very same access key before reading any business field."""
+def bounded_xml_root(raw):
     if len(raw) > LIMIT or b'\x00' in raw or b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
         raise ValidationError('XML da nota excede o limite ou contém declaração não permitida.')
     try:
-        root = ET.fromstring(raw)
-    except ET.ParseError:
+        return ET.fromstring(raw)
+    except (ET.ParseError, LookupError, ValueError):
         raise ValidationError('XML inválido.') from None
+
+
+def invoice_element(raw, payload):
+    """Bind evidence to the very same access key before reading any business field."""
+    root = bounded_xml_root(raw)
     infos = list(root.iter('{'+NS['n']+'}infNFe'))
     key = str(payload.get('chaveAcesso', ''))
     if len(infos) != 1 or len(key) != 44 or not key.isascii() or not key.isdecimal() or infos[0].get('Id') != 'NFe'+key:
@@ -44,7 +48,7 @@ def extract(raw, payload):
     return extract_discounts(invoice_element(raw, payload), payload)
 
 
-def extract_discounts(info, payload):
+def extract_discounts(info, payload, *, price_places=6):
     try:
         total = info.find('n:total/n:ICMSTot', NS)
         if total is None:
@@ -63,7 +67,7 @@ def extract_discounts(info, payload):
                 raise ValueError
             quantity = Decimal(decimal_text(product.findtext('n:qCom', namespaces=NS), 4))
             price = Decimal(decimal_text(product.findtext('n:vUnCom', namespaces=NS), 10))
-            if quantity != Decimal(decimal_text(item.get('quantidade'), 4)) or price != Decimal(decimal_text(item.get('valor'))):
+            if quantity != Decimal(decimal_text(item.get('quantidade'), 4)) or price != Decimal(decimal_text(item.get('valor'), price_places)):
                 raise ValueError
             gross = money(product, 'vProd')
             if gross != (quantity * price).quantize(Decimal('.01'), rounding=ROUND_HALF_UP):

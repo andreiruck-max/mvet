@@ -1,3 +1,5 @@
+MVet 3.0 — XML Mercadovet → Agro disponível para conferência documental no laboratório. Pendentes o vínculo das linhas ao cadastro, a regularização do estoque e o lançamento das parcelas pela Agro.
+
 05/12/2026 — Ativação da Agro no laboratório e consulta de parcelas por usuário autorizado disponíveis. Pendentes a importação fiscal da Agro como compradora, a regularização nesse sentido e a baixa bancária própria.
 
 05/12/2026 — Banco e consulta preparados para parcelas de compra da empresa secundária. Pendentes a ativação da compradora, a importação e regularização de sua NF e a baixa em banco próprio. ADR 0103.
