@@ -9,7 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
 from apps.accounts.company_access import has_company_permission
@@ -18,7 +18,8 @@ from apps.core.services import audit
 from apps.integrations.normalization import decimal_text, normalize
 from apps.integrations.xml_discounts import LIMIT, NS, bounded_xml_root, buyer_evidence, extract_discounts
 from apps.inventory.services import domain_lock
-from .models import GroupInvoiceDocument
+from apps.products.models import Product
+from .models import GroupInvoiceDocument, GroupInvoiceProduct
 
 
 def require_buyer(actor):
@@ -80,6 +81,45 @@ def projection(raw, seller, buyer):
                 items=source['items'], fiscal=fiscal, installments=terms)
 
 
+def match_products(document, actor):
+    """Called inside the same domain lock as intake or explicit reconciliation."""
+    linked = set(document.product_links.values_list('position', flat=True))
+    pending = [item for item in document.evidence['items'] if item['position'] not in linked]
+    codes = {item['code'] for item in pending}
+    products = {p.sku: p for p in Product.objects.select_for_update().filter(
+        sku__in=codes, active=True, kind='SIMPLE').order_by('pk')}
+    links = []
+    for item in pending:
+        product = products.get(item['code'])
+        if product and item['unit'] and item['unit'] == product.unit.strip().upper():
+            links.append(GroupInvoiceProduct(document=document, position=item['position'], product=product,
+                                             name_snapshot=product.name, actor=actor))
+    if links:
+        GroupInvoiceProduct.objects.bulk_create(links)
+        audit(actor, document, 'match_group_invoice_products',
+              after={'lines': [link.position for link in links]})
+    return len(links)
+
+
+@transaction.atomic
+def reconcile_document(actor, document_id):
+    domain_lock()
+    require_buyer(actor)
+    document = get_object_or_404(GroupInvoiceDocument, pk=document_id, buyer_id=2, supplier_id=1)
+    return match_products(document, actor)
+
+
+@login_required
+@require_http_methods(['POST'])
+def reconcile(request, pk):
+    count = reconcile_document(request.user, pk)
+    if count:
+        messages.success(request, f'Linhas vinculadas ao cadastro: {count}.')
+    else:
+        messages.info(request, 'Nenhum vínculo novo. Confira o SKU, a unidade e a situação do produto no cadastro.')
+    return redirect('agro_invoice_intake')
+
+
 @transaction.atomic
 def receive_document(actor, raw):
     domain_lock()
@@ -91,6 +131,7 @@ def receive_document(actor, raw):
     if document.evidence != evidence:
         raise ValidationError('Esta chave já foi importada com dados diferentes. Confira o XML original.')
     if created:
+        match_products(document, actor)
         audit(actor, document, 'receive_group_invoice', after={'buyer': 2, 'supplier': 1, 'key': document.access_key})
     return created
 
@@ -113,4 +154,9 @@ def intake(request):
             messages.success(request, 'NF-e recebida para conferência.' if created else 'Esta NF-e já foi recebida.')
             return redirect('agro_invoice_intake')
     rows = GroupInvoiceDocument.objects.filter(buyer_id=2, supplier_id=1).order_by('-pk')
-    return render(request, 'purchases/agro_invoices.html', {'form': form, 'page': Paginator(rows, 20).get_page(request.GET.get('page'))})
+    page = Paginator(rows.prefetch_related('product_links'), 20).get_page(request.GET.get('page'))
+    for document in page:
+        links = {link.position: link for link in document.product_links.all()}
+        document.product_rows = [(item, links.get(item['position'])) for item in document.evidence['items']]
+        document.pending_products = len(document.product_rows) - len(links)
+    return render(request, 'purchases/agro_invoices.html', {'form': form, 'page': page})

@@ -151,3 +151,7 @@ Na entrada de emissão própria, uma reconsulta sem XML conserva a identificaç�
 Selecione a Agro ativa no contexto empresarial e abra **Importar NF-e da Mercadovet**. O usuário precisa de permissão para operar compras na Agro. Envie um XML processado de NF-e modelo 55, de saída normal, com a Mercadovet identificada como emitente e a Agro como destinatária. A página exibe a chave, o ambiente informado, o protocolo, os produtos, os preços e as duplicatas.
 
 A conferência utiliza o conteúdo do arquivo enviado. Não consulta a situação atual da nota na SEFAZ nem verifica assinatura digital. Um registro por chave conserva a projeção fiscal original, com auditoria. Um reenvio com alteração nos dados conferidos é rejeitado. O recebimento documental não confirma uma compra, não transfere propriedade e não gera obrigação financeira.
+
+A importação da Agro vincula cada posição do XML ao produto simples e ativo de SKU igual e unidade compatível. A comparação de unidade ignora caixa e espaços nas extremidades. Duas linhas com o mesmo SKU mantêm vínculos separados, identificados por seu número no XML. A tela mostra o nome registrado na conferência e o identificador do produto.
+
+Linhas sem correspondência ficam pendentes. Após conferir o cadastro, use **Rever produtos pendentes** na própria nota. A ação atende também notas importadas anteriormente e preserva vínculos já registrados. A criação dos vínculos mantém estoques, custos e títulos intactos.

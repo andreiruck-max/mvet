@@ -171,3 +171,15 @@ class GroupInvoiceDocument(models.Model):
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(buyer_id=2, supplier_id=1),
                                               name='group_document_mercadovet_to_agro')]
+
+
+class GroupInvoiceProduct(models.Model):
+    document = models.ForeignKey(GroupInvoiceDocument, on_delete=models.PROTECT, related_name='product_links')
+    position = models.PositiveIntegerField()
+    product = models.ForeignKey(Product, on_delete=models.PROTECT)
+    name_snapshot = models.CharField(max_length=240)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['document', 'position'], name='group_invoice_product_line')]
