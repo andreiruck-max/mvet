@@ -61,7 +61,7 @@ class CompanyContextMiddleware:
         if name == 'group_stock':
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
-        elif name == 'agro_invoice_intake':
+        elif name in {'agro_invoice_intake', 'agro_invoice_reconcile'}:
             if scope.group or scope.company_ids != (2,):
                 raise PermissionDenied
         elif name == 'company_payables':

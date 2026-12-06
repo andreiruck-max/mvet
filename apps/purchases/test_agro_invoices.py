@@ -8,7 +8,8 @@ from apps.accounts.models import UserCompanyAccess
 from apps.core.models import Company, AuditLog
 from apps.finance.models import FinancialTitle
 from apps.inventory.models import StockMovement
-from .models import GroupInvoiceDocument
+from apps.products.models import Product
+from .models import GroupInvoiceDocument, GroupInvoiceProduct
 
 SELLER = '12345678000199'
 BUYER = '45678901000188'
@@ -66,3 +67,53 @@ class AgroInvoiceTests(TestCase):
         self.assertEqual(self.send(XML).status_code, 403)
         self.client.post(reverse('company_context'), {'company': 'group'})
         self.assertEqual(self.send(XML).status_code, 403)
+
+    def test_exact_sku_unit_and_each_xml_position_are_preserved(self):
+        product = Product.objects.create(sku='SKU42', name='Produto interno', unit='un')
+        start = XML.index('<det ')
+        end = XML.index('</det>') + len('</det>')
+        xml = XML[:end] + XML[start:end].replace('nItem="1"', 'nItem="7"') + XML[end:]
+        xml = xml.replace('<total><ICMSTot><vProd>25.00', '<total><ICMSTot><vProd>50.00').replace('<vNF>25', '<vNF>50')
+        self.assertEqual(self.send(xml).status_code, 302)
+        doc = GroupInvoiceDocument.objects.get()
+        url = reverse('agro_invoice_reconcile', args=[doc.pk])
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.assertEqual(self.send(xml).status_code, 302)
+        self.assertEqual(list(doc.product_links.order_by('position').values_list('position','product_id')),
+                         [(1, product.pk), (7, product.pk)])
+        self.assertContains(self.client.get(self.url), 'Produto interno', count=2)
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.assertFalse(StockMovement.objects.exists())
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            doc.product_links.update(position=3)
+
+        from django.core.exceptions import ValidationError
+        from apps.products.services import save_product, remove_product
+        admin = User.objects.create_superuser('catalog-admin')
+        with self.assertRaises(ValidationError):
+            save_product(actor=admin, data={'unit': 'CX'}, pk=product.pk)
+        remove_product(actor=admin, pk=product.pk)
+        product.refresh_from_db()
+        self.assertFalse(product.active)
+        self.assertEqual(doc.product_links.count(), 2)
+
+    def test_pending_line_can_be_matched_after_correcting_catalog(self):
+        self.assertEqual(self.send(XML).status_code, 302)
+        doc = GroupInvoiceDocument.objects.get()
+        url = reverse('agro_invoice_reconcile', args=[doc.pk])
+        product = Product.objects.create(sku='SKU42', name='Produto teste', unit='CX')
+        for changes in ({'unit':'CX'}, {'unit':'UN','active':False}, {'active':True,'kind':'KIT'}):
+            Product.objects.filter(pk=product.pk).update(**changes)
+            self.assertEqual(self.client.post(url).status_code, 302)
+            self.assertFalse(doc.product_links.exists())
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            GroupInvoiceProduct.objects.create(document=doc, position=1, product=product,
+                                               actor=self.user, name_snapshot=product.name)
+        Product.objects.filter(pk=product.pk).update(kind='SIMPLE')
+        self.grant.rules = {}
+        self.grant.save()
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.grant.rules = {'core.operate_purchases':True}
+        self.grant.save()
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.assertEqual(doc.product_links.get().product, product)

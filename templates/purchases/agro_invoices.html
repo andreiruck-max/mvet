@@ -4,7 +4,9 @@
 <form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}{{ form.as_p }}<button>Importar NF-e</button></form>
 {% for doc in page %}<details class="panel"><summary>NF {{ doc.evidence.number }} · Série {{ doc.evidence.series }} · {{ doc.evidence.date }} · R$ {{ doc.evidence.total }}</summary>
 <p>Chave {{ doc.access_key }} · Protocolo informado {{ doc.evidence.protocol }} · {% if doc.evidence.environment == '2' %}Homologação{% else %}Produção{% endif %}</p>
-<table><thead><tr><th>Linha</th><th>SKU</th><th>Produto</th><th>Quantidade</th><th>Unidade</th><th>Preço unitário (R$)</th></tr></thead><tbody>
-{% for item in doc.evidence.items %}<tr><td>{{ item.position }}</td><td>{{ item.code }}</td><td>{{ item.name }}</td><td>{{ item.quantity }}</td><td>{{ item.unit }}</td><td>{{ item.price }}</td></tr>{% endfor %}</tbody></table>
+<table><thead><tr><th>Linha</th><th>SKU</th><th>Produto</th><th>Quantidade</th><th>Unidade</th><th>Preço unitário (R$)</th><th>Produto no cadastro</th></tr></thead><tbody>
+{% for item, link in doc.product_rows %}<tr><td>{{ item.position }}</td><td>{{ item.code }}</td><td>{{ item.name }}</td><td>{{ item.quantity }}</td><td>{{ item.unit }}</td><td>{{ item.price }}</td><td>{% if link %}{{ link.name_snapshot }} · #{{ link.product_id }}{% else %}Pendente{% endif %}</td></tr>{% endfor %}</tbody></table>
+{% if doc.pending_products %}<p>Linhas pendentes: {{ doc.pending_products }}. Confira se o SKU e a unidade correspondem a um produto simples e ativo.</p>
+<form method="post" action="{% url 'agro_invoice_reconcile' doc.pk %}">{% csrf_token %}<button>Rever produtos pendentes</button></form>{% endif %}
 <h2>Duplicatas do XML</h2>{% for term in doc.evidence.installments %}<p>{{ term.number }} · {{ term.due }} · R$ {{ term.amount }}</p>{% empty %}<p>O XML não informa duplicatas.</p>{% endfor %}</details>{% empty %}<p>Nenhuma NF-e recebida.</p>{% endfor %}
 {% include 'finance/pagination.html' %}{% endblock %}

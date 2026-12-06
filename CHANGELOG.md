@@ -1,3 +1,5 @@
+MVet 3.0 — As linhas do XML recebido pela Agro são vinculadas por SKU e unidade, com revisão de pendências e histórico por posição fiscal.
+
 MVet 3.0 — Recepção de XML da Mercadovet no contexto da Agro, com conferência dos CNPJs e registro único por chave.
 
 05/12/2026 — MVet 3.0: ativação auditada da MVet Agro pelo master no laboratório após cadastro do CNPJ. ADR 0104.
