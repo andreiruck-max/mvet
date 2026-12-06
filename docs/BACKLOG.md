@@ -1,3 +1,5 @@
+MVet 3.0 — Transferência pela NF da Agro disponível para saldo comprador não negativo. Pendentes a apropriação de faltas históricas e a geração das parcelas dessa nota.
+
 MVet 3.0 — Conferência do cronograma do XML disponível antes do lançamento financeiro da Agro.
 
 MVet 3.0 — Vínculo de produtos na NF da Agro disponível. Permanecem pendentes a regularização de propriedade e o lançamento das parcelas a partir dessa nota.

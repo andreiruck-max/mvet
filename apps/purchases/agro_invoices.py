@@ -17,6 +17,7 @@ from apps.core.models import Company
 from apps.core.services import audit
 from apps.integrations.normalization import decimal_text, normalize
 from apps.integrations.xml_discounts import LIMIT, NS, bounded_xml_root, buyer_evidence, extract_discounts
+from apps.inventory.models import StockLocation
 from apps.inventory.services import domain_lock
 from apps.products.models import Product
 from .models import GroupInvoiceDocument, GroupInvoiceProduct
@@ -176,10 +177,10 @@ def intake(request):
             messages.success(request, 'NF-e recebida para conferência.' if created else 'Esta NF-e já foi recebida.')
             return redirect('agro_invoice_intake')
     rows = GroupInvoiceDocument.objects.filter(buyer_id=2, supplier_id=1).order_by('-pk')
-    page = Paginator(rows.prefetch_related('product_links'), 20).get_page(request.GET.get('page'))
+    page = Paginator(rows.select_related('transfer__location','transfer__incoming__reversal').prefetch_related('product_links'), 20).get_page(request.GET.get('page'))
     for document in page:
         document.installment_issues = installment_review(document.evidence)
         links = {link.position: link for link in document.product_links.all()}
         document.product_rows = [(item, links.get(item['position'])) for item in document.evidence['items']]
         document.pending_products = len(document.product_rows) - len(links)
-    return render(request, 'purchases/agro_invoices.html', {'form': form, 'page': page})
+    return render(request, 'purchases/agro_invoices.html', {'form': form, 'page': page, 'locations': StockLocation.objects.filter(active=True) if request.user.is_superuser else ()})

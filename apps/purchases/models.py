@@ -183,3 +183,10 @@ class GroupInvoiceProduct(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['document', 'position'], name='group_invoice_product_line')]
+
+
+class GroupInvoiceTransfer(models.Model):
+    document = models.OneToOneField(GroupInvoiceDocument, on_delete=models.PROTECT, related_name='transfer')
+    outgoing = models.OneToOneField(StockOperation, on_delete=models.PROTECT, related_name='agro_issue')
+    incoming = models.OneToOneField(StockOperation, on_delete=models.PROTECT, related_name='agro_receipt')
+    location = models.ForeignKey(StockLocation, on_delete=models.PROTECT)

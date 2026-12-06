@@ -157,3 +157,5 @@ A importação da Agro vincula cada posição do XML ao produto simples e ativo 
 Linhas sem correspondência ficam pendentes. Após conferir o cadastro, use **Rever produtos pendentes** na própria nota. A ação atende também notas importadas anteriormente e preserva vínculos já registrados. A criação dos vínculos mantém estoques, custos e títulos intactos.
 
 A conferência das duplicatas da Agro compara a soma ao total da NF e mostra diferenças em reais, números repetidos e vencimentos anteriores à emissão. A tela também identifica XML sem duplicatas.
+
+No laboratório, o master pode selecionar um depósito físico e transferir à Agro os produtos de uma NF integralmente vinculada. A saída usa o custo médio local da Mercadovet. A Agro recebe o custo documentado nas linhas, inclusive os acréscimos e descontos da própria NF. A data do movimento é o dia da confirmação. As duas operações são atômicas e o reenvio não as duplica. O estorno exige motivo, reverte os dois livros e encerra a transferência da chave. Saldo negativo da Agro exige tratamento da venda de origem. O lançamento das duplicatas permanece separado.

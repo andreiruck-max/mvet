@@ -93,7 +93,11 @@ def _apply(operation, product, location, quantity, value, *, average_override=No
     # Secondary public commands remain blocked by _require_owner.
     company_id = operation.company_id
     scope = getattr(operation.actor, '_mvet_company_scope', None)
-    if scope is not None and scope.require_operation() != company_id and not (
+    source_kind = operation.reversal_of.kind if operation.kind == 'REVERSAL' and operation.reversal_of_id else operation.kind
+    agro_transfer = (scope is not None and scope.company_ids == (2,) and not scope.group
+                     and operation.actor.is_superuser and
+                     (company_id, source_kind) in {(1, 'SUPPLY_ISSUE'), (2, 'SUPPLY_RECEIPT')})
+    if scope is not None and not agro_transfer and scope.require_operation() != company_id and not (
             operation.kind == 'SUPPLY_ISSUE' and operation.actor.is_superuser or
             operation.kind == 'REVERSAL' and operation.actor.is_superuser and operation.reversal_of_id
             and operation.reversal_of.kind == 'SUPPLY_ISSUE'):

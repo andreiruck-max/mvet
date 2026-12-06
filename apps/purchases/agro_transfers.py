@@ -1,0 +1,97 @@
+from collections import defaultdict
+from datetime import date
+from decimal import Decimal
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from apps.accounts.access import master
+from apps.inventory.models import StockLocation, StockOperation
+from apps.inventory.services import _apply, _value_out, domain_lock
+from apps.products.models import Product
+from .agro_invoices import require_buyer
+from .models import GroupInvoiceDocument, GroupInvoiceTransfer
+
+
+@transaction.atomic
+def transfer(actor, document_id, location_id=None, *, reverse=False, reason=''):
+    master(actor)
+    domain_lock()
+    require_buyer(actor)
+    doc = get_object_or_404(GroupInvoiceDocument.objects.select_related('buyer','supplier'),
+                            pk=document_id, buyer_id=2, supplier_id=1)
+    prior = GroupInvoiceTransfer.objects.filter(document=doc).select_related('incoming','outgoing','location').first()
+    today = timezone.localdate()
+    if reverse:
+        if not prior or not reason.strip() or len(reason) > 180:
+            raise ValidationError('Informe uma transferência e o motivo do estorno.')
+        if hasattr(prior.incoming, 'reversal'):
+            return prior
+        for op in (prior.incoming, prior.outgoing):
+            reversal = StockOperation.objects.create(company_id=op.company_id, kind='REVERSAL', actor=actor,
+                date=today, reason=reason.strip(), fingerprint=doc.access_key, reversal_of=op)
+            for move in op.movements.order_by('product_id'):
+                product = Product.objects.select_for_update().get(pk=move.product_id)
+                if product.movements.filter(pk__gt=move.pk, operation__reversal__isnull=True,
+                        operation__reversal_of__isnull=True).exclude(operation__in=[prior.incoming, prior.outgoing]).exists():
+                    raise ValidationError(f'{product.sku}: há movimento posterior à transferência.')
+                _apply(reversal, product, prior.location, -move.quantity, -move.value, variance_override=0,
+                       local_average_override=move.before_local_average, average_override=move.before_average,
+                       unit_cost=move.unit_cost)
+        return prior
+    if prior:
+        if str(prior.location_id) != str(location_id) or hasattr(prior.incoming, 'reversal'):
+            raise ValidationError('Esta NF já possui uma transferência registrada. Confira o histórico.')
+        return prior
+    if not str(location_id).isascii() or not str(location_id).isdigit() or len(str(location_id)) > 18:
+        raise ValidationError('Selecione o depósito físico.')
+    location = get_object_or_404(StockLocation, pk=location_id, active=True)
+    if today < max(date.fromisoformat(doc.evidence['date']), doc.buyer.cutover_date, doc.supplier.cutover_date):
+        raise ValidationError('A nota ou o corte da empresa está no futuro.')
+    links = dict(doc.product_links.values_list('position','product_id'))
+    amounts = defaultdict(lambda: [Decimal(0), Decimal(0)])
+    for row in doc.evidence['items']:
+        if row['position'] not in links:
+            raise ValidationError('Vincule todos os produtos antes da transferência.')
+        taxes = row['taxes']
+        value = sum(Decimal(taxes[k]) for k in ('gross','freight','insurance','other','ipi','invoice_st','invoice_other_tax')) - Decimal(row['discount'])
+        if value < 0:
+            raise ValidationError('Valor fiscal da linha negativo.')
+        amount = amounts[links[row['position']]]
+        amount[0] += Decimal(row['quantity'])
+        amount[1] += value
+    if sum(v for q,v in amounts.values()) != Decimal(doc.evidence['total']):
+        raise ValidationError('Os valores das linhas divergem do total da NF.')
+    operations = [StockOperation.objects.create(company_id=company, kind=kind, actor=actor,
+        date=today, reason=f'NF de fornecimento {doc.access_key}', fingerprint=doc.access_key)
+        for company, kind in [(1,'SUPPLY_ISSUE'), (2,'SUPPLY_RECEIPT')]]
+    for product in Product.objects.select_for_update().filter(pk__in=amounts).order_by('pk'):
+        if not product.active or product.movements.filter(operation__date__gt=today).exists():
+            raise ValidationError(f'{product.sku}: produto inativo ou com movimento futuro.')
+        if product.balances.filter(company_id=2, location=location, quantity__lt=0).exists():
+            raise ValidationError(f'{product.sku}: saldo negativo exige conciliar a venda de origem.')
+        quantity, value = amounts[product.pk]
+        cost = _value_out(product, quantity, location, company_id=1)
+        _apply(operations[0], product, location, -quantity, -cost)
+        _apply(operations[1], product, location, quantity, value)
+    return GroupInvoiceTransfer.objects.create(document=doc, location=location, outgoing=operations[0], incoming=operations[1])
+
+
+@login_required
+@require_POST
+def post_transfer(request, pk):
+    try:
+        action = request.POST.get('action')
+        if action not in ('transfer','reverse'):
+            raise ValidationError('Ação inválida.')
+        transfer(request.user, pk, request.POST.get('location'), reverse=action=='reverse', reason=request.POST.get('reason',''))
+    except ValidationError as exc:
+        messages.error(request, ' '.join(exc.messages))
+    else:
+        messages.success(request, 'Transferência registrada.' if action=='transfer' else 'Transferência estornada.')
+    return redirect('agro_invoice_intake')
