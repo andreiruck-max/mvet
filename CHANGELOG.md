@@ -1,3 +1,5 @@
+MVet 3.0 — Transferência e estorno da propriedade da NF Mercadovet → Agro no depósito compartilhado.
+
 MVet 3.0 — A conferência das duplicatas do XML da Agro exibe diferenças de valor e inconsistências de vencimento e numeração.
 
 MVet 3.0 — As linhas do XML recebido pela Agro são vinculadas por SKU e unidade, com revisão de pendências e histórico por posição fiscal.

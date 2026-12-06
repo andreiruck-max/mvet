@@ -125,3 +125,36 @@ class AgroInvoiceTests(TestCase):
         for message in ('5,01 a mais', 'número 001 repetido', 'vencimento anterior à emissão'):
             self.assertContains(page, message)
         self.assertFalse(FinancialTitle.objects.exists())
+
+    def test_transfer_preserves_physical_quantity_and_reverses_both_owners(self):
+        from decimal import Decimal as D
+        from datetime import date
+        from unittest.mock import patch
+        from apps.inventory.models import StockLocation, StockOperation
+        from apps.inventory.services import _apply
+        actor = User.objects.create_superuser('transfer-master')
+        product = Product.objects.create(sku='SKU42', name='Produto')
+        location = StockLocation.objects.create(name='Compartilhado')
+        day = date(2026, 12, 3)
+        op = StockOperation.objects.create(company_id=1, kind='RECEIPT', actor=actor, date=day, reason='Teste')
+        _apply(op, product, location, D(3), D(30))
+        self.send(XML)
+        doc = GroupInvoiceDocument.objects.get()
+        url = reverse('agro_transfer', args=[doc.pk])
+        payload = {'action':'transfer','location':location.pk}
+        self.assertEqual(self.client.post(url,payload).status_code,403)
+        self.client.force_login(actor)
+        self.client.post(reverse('company_context'), {'company':'2'})
+        def balances():
+            return list(product.balances.order_by('company_id').values_list('quantity','value'))
+        with patch('django.utils.timezone.localdate', return_value=day):
+            for _ in range(2):
+                self.assertEqual(self.client.post(url,payload).status_code,302)
+            self.assertEqual(balances(), [(1,10),(2,25)])
+            product.refresh_from_db()
+            self.assertEqual(product.quantity,3)
+            for _ in range(2):
+                self.client.post(url, {'action':'reverse','reason':'Depósito incorreto'})
+            self.assertEqual(balances(), [(3,30),(0,0)])
+            self.assertEqual(StockMovement.objects.count(),5)
+            self.assertFalse(FinancialTitle.objects.exists())
