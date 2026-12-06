@@ -14,7 +14,7 @@ from apps.accounts.access import master
 from apps.inventory.models import StockLocation, StockOperation
 from apps.inventory.services import _apply, _value_out, domain_lock
 from apps.products.models import Product
-from .agro_invoices import require_buyer
+from .agro_invoices import installment_review, require_buyer
 from .models import GroupInvoiceDocument, GroupInvoiceTransfer
 
 
@@ -94,4 +94,53 @@ def post_transfer(request, pk):
         messages.error(request, ' '.join(exc.messages))
     else:
         messages.success(request, 'Transferência registrada.' if action=='transfer' else 'Transferência estornada.')
+    return redirect('agro_invoice_intake')
+
+@transaction.atomic
+def invoice_payables(actor, document_id, action, reason):
+    from apps.finance.models import FinancialTitle
+    from apps.finance.services import _cancel_titles
+    from apps.core.services import audit
+
+    master(actor)
+    domain_lock()
+    require_buyer(actor)
+    posting = get_object_or_404(GroupInvoiceTransfer.objects.select_related('document__supplier','incoming'),
+                                document_id=document_id, document__buyer_id=2)
+    document = posting.document
+    titles = posting.payables.filter(company_id=2)
+    if action == 'cancel':
+        if not titles.exists():
+            raise ValidationError('Esta NF ainda não possui títulos.')
+        _cancel_titles(actor, titles, reason)
+        return
+    if action != 'book' or hasattr(posting.incoming, 'reversal'):
+        raise ValidationError('O lançamento exige transferência ativa.')
+    if titles.filter(status='CANCELLED').exists():
+        raise ValidationError('Os títulos desta NF já foram cancelados.')
+    issues = installment_review(document.evidence)
+    if issues:
+        raise ValidationError(issues)
+    created = []
+    for position, term in enumerate(document.evidence['installments'], 1):
+        title, new = FinancialTitle.objects.get_or_create(group_transfer=posting, external_id=str(position),
+            defaults=dict(company_id=2, source='group_invoice', category='PRINCIPAL', direction='PAY',
+                actor=actor, counterparty=document.supplier.name, date=date.fromisoformat(document.evidence['date']),
+                amount=Decimal(term['amount']), due_date=date.fromisoformat(term['due']),
+                description=f"NF {document.evidence['number']} / {document.evidence['series']} · parcela {position}"))
+        if new:
+            created.append(title.pk)
+    if created:
+        audit(actor, document, 'book_agro_invoice', after={'titles': created})
+
+
+@login_required
+@require_POST
+def post_payables(request, pk):
+    try:
+        invoice_payables(request.user, pk, request.POST.get('action'), request.POST.get('reason',''))
+    except ValidationError as exc:
+        messages.error(request, ' '.join(exc.messages))
+    else:
+        messages.success(request, 'Parcelas canceladas.' if request.POST.get('action') == 'cancel' else 'Parcelas registradas na Agro.')
     return redirect('agro_invoice_intake')

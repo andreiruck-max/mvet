@@ -1,6 +1,6 @@
 {% extends 'base.html' %}{% block content %}
 <h1>NF-e da Mercadovet recebidas pela Agro</h1>
-<p>Importe o XML para conferir os produtos e as duplicatas informadas. Esta etapa não movimenta estoque nem gera títulos.</p>
+<p>Importe o XML para conferir os produtos e as duplicatas informadas. A importação apenas registra o documento. O master pode confirmar a transferência e lançar as parcelas separadamente.</p>
 <form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}{{ form.as_p }}<button>Importar NF-e</button></form>
 {% for doc in page %}<details class="panel"><summary>NF {{ doc.evidence.number }} · Série {{ doc.evidence.series }} · {{ doc.evidence.date }} · R$ {{ doc.evidence.total }}</summary>
 <p>Chave {{ doc.access_key }} · Protocolo informado {{ doc.evidence.protocol }} · {% if doc.evidence.environment == '2' %}Homologação{% else %}Produção{% endif %}</p>
@@ -16,5 +16,11 @@
 {% elif not doc.transfer.incoming.reversal %}<form method="post" action="{% url 'agro_transfer' doc.pk %}">{% csrf_token %}<label>Motivo do estorno <input required maxlength="180" name="reason"></label><button name="action" value="reverse">Estornar transferência</button></form>{% endif %}{% endif %}
 <h2>Duplicatas do XML</h2>{% for term in doc.evidence.installments %}<p>{{ term.number }} · {{ term.due }} · R$ {{ term.amount }}</p>{% endfor %}
 {% if doc.installment_issues %}<ul>{% for issue in doc.installment_issues %}<li>{{ issue }}</li>{% endfor %}</ul>
-{% else %}<p>As duplicatas somam o valor da NF e os vencimentos respeitam a data de emissão.</p>{% endif %}</details>{% empty %}<p>Nenhuma NF-e recebida.</p>{% endfor %}
+{% else %}<p>As duplicatas somam o valor da NF e os vencimentos respeitam a data de emissão.</p>{% endif %}
+{% if doc.transfer and request.user.is_superuser %}
+{% with titles=doc.transfer.payables.all %}{% if titles %}
+<p>Parcelas no financeiro da Agro: {{ titles|length }} · {{ titles.0.get_status_display }}</p>
+{% if titles.0.status == 'OPEN' %}<form method="post" action="{% url 'agro_payables' doc.pk %}">{% csrf_token %}<label>Motivo do cancelamento <input name="reason" maxlength="500" required></label><button name="action" value="cancel">Cancelar parcelas da NF</button></form>{% endif %}
+{% elif not doc.transfer.incoming.reversal and not doc.installment_issues %}<form method="post" action="{% url 'agro_payables' doc.pk %}">{% csrf_token %}<button name="action" value="book">Lançar parcelas a pagar na Agro</button></form>{% endif %}{% endwith %}{% endif %}
+</details>{% empty %}<p>Nenhuma NF-e recebida.</p>{% endfor %}
 {% include 'finance/pagination.html' %}{% endblock %}

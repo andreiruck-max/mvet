@@ -177,7 +177,7 @@ def intake(request):
             messages.success(request, 'NF-e recebida para conferência.' if created else 'Esta NF-e já foi recebida.')
             return redirect('agro_invoice_intake')
     rows = GroupInvoiceDocument.objects.filter(buyer_id=2, supplier_id=1).order_by('-pk')
-    page = Paginator(rows.select_related('transfer__location','transfer__incoming__reversal').prefetch_related('product_links'), 20).get_page(request.GET.get('page'))
+    page = Paginator(rows.select_related('transfer__location','transfer__incoming__reversal').prefetch_related('product_links', 'transfer__payables'), 20).get_page(request.GET.get('page'))
     for document in page:
         document.installment_issues = installment_review(document.evidence)
         links = {link.position: link for link in document.product_links.all()}

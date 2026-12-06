@@ -55,6 +55,8 @@ class FinancialTitle(models.Model):
     opening = models.BooleanField('Pendência anterior ao corte', default=False)
     notes = models.CharField('Observação', max_length=500, blank=True)
     status = models.CharField(max_length=12, choices=[('OPEN','Aberto'),('CANCELLED','Cancelado')], default='OPEN')
+    group_transfer = models.ForeignKey('purchases.GroupInvoiceTransfer', null=True, blank=True,
+                                      on_delete=models.PROTECT, related_name='payables')
     purchase_installment = models.OneToOneField('purchases.PurchaseInstallment', null=True, blank=True, on_delete=models.PROTECT, related_name='financial_title')
     sale = models.OneToOneField('sales.Sale', null=True, blank=True, on_delete=models.PROTECT, related_name='financial_title')
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -66,10 +68,13 @@ class FinancialTitle(models.Model):
     class Meta:
         ordering = ['due_date','pk']
         constraints = [models.CheckConstraint(
-            condition=models.Q(company_id=1) | models.Q(source='purchase', direction='PAY',
+            condition=models.Q(company_id=1, group_transfer__isnull=True) | models.Q(source='purchase', direction='PAY', group_transfer__isnull=True,
                 category='PRINCIPAL', purchase_installment__isnull=False, account__isnull=True,
-                sale__isnull=True, opening=False, settled=0),
-            name='finance_secondary_purchase_payable'), models.CheckConstraint(condition=models.Q(amount__gt=0, settled__gte=0, settled__lte=models.F('amount')), name='finance_title_amounts'), models.CheckConstraint(condition=models.Q(purchase_installment__isnull=True)|models.Q(sale__isnull=True), name='finance_single_origin')]
+                sale__isnull=True, opening=False, settled=0) | models.Q(company_id=2, group_transfer__isnull=False,
+                source='group_invoice', direction='PAY', category='PRINCIPAL', purchase_installment__isnull=True,
+                account__isnull=True, sale__isnull=True, opening=False, settled=0),
+            name='finance_secondary_purchase_payable'), models.UniqueConstraint(fields=['group_transfer','external_id'],
+            name='finance_group_transfer_term'), models.CheckConstraint(condition=models.Q(amount__gt=0, settled__gte=0, settled__lte=models.F('amount')), name='finance_title_amounts'), models.CheckConstraint(condition=models.Q(purchase_installment__isnull=True)|models.Q(sale__isnull=True), name='finance_single_origin')]
         indexes = [models.Index(fields=['status','due_date'])]
 
     @property
