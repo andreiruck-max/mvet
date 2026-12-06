@@ -136,6 +136,28 @@ def receive_document(actor, raw):
     return created
 
 
+def installment_review(evidence):
+    from .services import reconciliation_message
+
+    terms = evidence['installments']
+    if not terms:
+        return ['O XML não informa duplicatas.']
+    issues = []
+    total = sum(Decimal(term['amount']) for term in terms)
+    invoice_total = Decimal(evidence['total'])
+    if total != invoice_total:
+        issues.append(reconciliation_message(invoice_total, total, 'Total das duplicatas'))
+    seen = set()
+    for index, term in enumerate(terms, 1):
+        number = term['number'].strip()
+        if number and number in seen:
+            issues.append(f'Duplicata {index}: número {number} repetido no XML.')
+        seen.add(number)
+        if term['due'] < evidence['date']:
+            issues.append(f'Duplicata {index}: vencimento anterior à emissão da NF.')
+    return issues
+
+
 class UploadForm(forms.Form):
     xml = forms.FileField(label='XML processado da NF-e')
 
@@ -156,6 +178,7 @@ def intake(request):
     rows = GroupInvoiceDocument.objects.filter(buyer_id=2, supplier_id=1).order_by('-pk')
     page = Paginator(rows.prefetch_related('product_links'), 20).get_page(request.GET.get('page'))
     for document in page:
+        document.installment_issues = installment_review(document.evidence)
         links = {link.position: link for link in document.product_links.all()}
         document.product_rows = [(item, links.get(item['position'])) for item in document.evidence['items']]
         document.pending_products = len(document.product_rows) - len(links)

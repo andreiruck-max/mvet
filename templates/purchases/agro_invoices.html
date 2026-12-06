@@ -8,5 +8,7 @@
 {% for item, link in doc.product_rows %}<tr><td>{{ item.position }}</td><td>{{ item.code }}</td><td>{{ item.name }}</td><td>{{ item.quantity }}</td><td>{{ item.unit }}</td><td>{{ item.price }}</td><td>{% if link %}{{ link.name_snapshot }} · #{{ link.product_id }}{% else %}Pendente{% endif %}</td></tr>{% endfor %}</tbody></table>
 {% if doc.pending_products %}<p>Linhas pendentes: {{ doc.pending_products }}. Confira se o SKU e a unidade correspondem a um produto simples e ativo.</p>
 <form method="post" action="{% url 'agro_invoice_reconcile' doc.pk %}">{% csrf_token %}<button>Rever produtos pendentes</button></form>{% endif %}
-<h2>Duplicatas do XML</h2>{% for term in doc.evidence.installments %}<p>{{ term.number }} · {{ term.due }} · R$ {{ term.amount }}</p>{% empty %}<p>O XML não informa duplicatas.</p>{% endfor %}</details>{% empty %}<p>Nenhuma NF-e recebida.</p>{% endfor %}
+<h2>Duplicatas do XML</h2>{% for term in doc.evidence.installments %}<p>{{ term.number }} · {{ term.due }} · R$ {{ term.amount }}</p>{% endfor %}
+{% if doc.installment_issues %}<ul>{% for issue in doc.installment_issues %}<li>{{ issue }}</li>{% endfor %}</ul>
+{% else %}<p>As duplicatas somam o valor da NF e os vencimentos respeitam a data de emissão.</p>{% endif %}</details>{% empty %}<p>Nenhuma NF-e recebida.</p>{% endfor %}
 {% include 'finance/pagination.html' %}{% endblock %}

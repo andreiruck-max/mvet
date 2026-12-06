@@ -117,3 +117,11 @@ class AgroInvoiceTests(TestCase):
         self.grant.save()
         self.assertEqual(self.client.post(url).status_code, 302)
         self.assertEqual(doc.product_links.get().product, product)
+
+    def test_installment_review_displays_all_discrepancies_without_posting(self):
+        term = '<dup><nDup>001</nDup><dVenc>2026-12-01</dVenc><vDup>5.01</vDup></dup>'
+        self.assertEqual(self.send(XML.replace('</cobr>', term + '</cobr>')).status_code, 302)
+        page = self.client.get(self.url)
+        for message in ('5,01 a mais', 'número 001 repetido', 'vencimento anterior à emissão'):
+            self.assertContains(page, message)
+        self.assertFalse(FinancialTitle.objects.exists())
