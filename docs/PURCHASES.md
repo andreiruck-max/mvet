@@ -155,3 +155,5 @@ A conferência utiliza o conteúdo do arquivo enviado. Não consulta a situaçã
 A importação da Agro vincula cada posição do XML ao produto simples e ativo de SKU igual e unidade compatível. A comparação de unidade ignora caixa e espaços nas extremidades. Duas linhas com o mesmo SKU mantêm vínculos separados, identificados por seu número no XML. A tela mostra o nome registrado na conferência e o identificador do produto.
 
 Linhas sem correspondência ficam pendentes. Após conferir o cadastro, use **Rever produtos pendentes** na própria nota. A ação atende também notas importadas anteriormente e preserva vínculos já registrados. A criação dos vínculos mantém estoques, custos e títulos intactos.
+
+A conferência das duplicatas da Agro compara a soma ao total da NF e mostra diferenças em reais, números repetidos e vencimentos anteriores à emissão. A tela também identifica XML sem duplicatas.
