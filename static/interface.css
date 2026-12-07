@@ -204,3 +204,5 @@ body.action-modal-open { overflow: hidden; }
  .purchase-review-page .purchase-import-items td:nth-child(5),
  .purchase-review-page .purchase-import-items td:nth-child(6) { grid-column:1; }
 }
+
+.modal-mode .compact-page > nav.account-actions { display:flex; }
