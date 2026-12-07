@@ -491,3 +491,5 @@ variância do recebimento e reconhecer a diferença uma única vez na DRE.
 05/12/2026 — Regularização de vínculo fiscal com duas pernas de propriedade, revisão histórica do CMV, estorno vinculado e conciliação da variância na DRE. A ativação operacional da Agro, o título da compradora e a conciliação de reposições intermediárias seguem pendentes.
 
 O isolamento das operações bancárias por empresa já cobre os vínculos do livro, as ações financeiras da Mercadovet e os juros e descontos na DRE.
+
+Baixa bancária e estorno de duplicatas da NF interempresa disponíveis na Agro do laboratório, com permissões de pagamento e estorno por empresa.

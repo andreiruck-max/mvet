@@ -18,8 +18,8 @@ def validate_date(date, *, future=False, company_id=1):
         raise ValidationError('Data deve respeitar o corte; valores realizados não podem ter data futura.')
 
 
-def account_for(pk, date, *, active=True):
-    account = Account.objects.select_for_update().get(company_id=1,pk=pk)
+def account_for(pk, date, *, active=True, company_id=1):
+    account = Account.objects.select_for_update().get(company_id=company_id,pk=pk)
     if active and not account.active:
         raise ValidationError('Conta inativa.')
     if date < account.opening_date:
@@ -145,18 +145,33 @@ def schedule_title(*, actor, pk, due_date, account, notes, revision):
     return title
 
 
+def require_payment_context(actor, company_id):
+    from django.core.exceptions import PermissionDenied
+    from apps.accounts.company_access import has_company_permission
+    scope = getattr(actor, '_mvet_company_scope', None)
+    if scope and (scope.group or scope.company_ids != (company_id,)):
+        raise PermissionDenied
+    if company_id != 1 and (company_id != 2 or not scope or
+            not has_company_permission(actor, company_id, 'core.view_finance')):
+        raise PermissionDenied
+
+
 @transaction.atomic
-def settle(*, actor, key, title_id, account_id, date, principal, interest, discount, actual, notes='', revision):
+def settle(*, actor, key, title_id, account_id, date, principal, interest, discount, actual, notes='', revision, company_id=1):
+    require_payment_context(actor, company_id)
     require(actor,'core.operate_finance'); domain_lock()
-    title = Title.objects.select_for_update().get(company_id=1,pk=title_id)
+    title = Title.objects.select_for_update().get(company_id=company_id,pk=title_id)
     require(actor, 'core.pay_titles' if title.direction=='PAY' else 'core.receive_titles')
+    if company_id == 2 and (title.source != 'group_invoice' or not title.group_transfer_id or
+            hasattr(title.group_transfer.incoming, 'reversal')):
+        raise ValidationError('O pagamento exige uma NF interempresa com transferência ativa.')
     principal=number(principal,CENT)
     interest,discount,actual=[number(v,CENT,zero=True) for v in [interest,discount,actual]]
     key, fingerprint, existing = repeat(Operation,key,[actor.pk,title_id,account_id,date,principal,interest,discount,actual,notes,revision])
     if existing: return existing
     if title.revision != revision: raise ValidationError('Título já foi atualizado. Reabra antes de liquidar.')
     if title.status!='OPEN' or not title.remaining: raise ValidationError('Título encerrado.')
-    validate_date(date, future=True)
+    validate_date(date, future=True, company_id=company_id)
     if not title.opening and date < title.date: raise ValidationError('Liquidação anterior à origem.')
     number(principal,CENT)
     for value in [interest,discount,actual]: number(value,CENT,zero=True)
@@ -164,10 +179,10 @@ def settle(*, actor, key, title_id, account_id, date, principal, interest, disco
     if discount > principal+interest or actual != principal+interest-discount:
         raise ValidationError('Valor efetivo deve ser principal + juros − desconto. Informe diferenças explicitamente.')
     if (interest or discount) and not notes.strip(): raise ValidationError('Explique juros, descontos ou retenções na observação.')
-    account=account_for(account_id,date)
-    op=Operation(key=key,fingerprint=fingerprint,kind='SETTLEMENT',date=date,description=notes or title.description,title=title,principal=principal,interest=interest,discount=discount,actual=actual,actor=actor)
+    account=account_for(account_id,date,company_id=company_id)
+    op=Operation(company_id=company_id,key=key,fingerprint=fingerprint,kind='SETTLEMENT',date=date,description=notes or title.description,title=title,principal=principal,interest=interest,discount=discount,actual=actual,actor=actor)
     op.full_clean(); op.save()
-    if actual: Entry.objects.create(operation=op,account=account,amount=actual if title.direction=='RECEIVE' else -actual)
+    if actual: Entry.objects.create(company_id=company_id,operation=op,account=account,amount=actual if title.direction=='RECEIVE' else -actual)
     before=title.settled; title.settled+=principal; title.revision+=1
     title.save(update_fields=['settled','revision'])
     audit(actor,op,'settle_title',{'settled':str(before)}, {'title':title.pk,'principal':str(principal),'interest':str(interest),'discount':str(discount),'actual':str(actual),'account':account.pk,'date':str(date)})
@@ -208,11 +223,12 @@ def post_transfer(*, actor, pk, date):
 
 
 @transaction.atomic
-def reverse(*, actor, pk, date, reason):
+def reverse(*, actor, pk, date, reason, company_id=1):
+    require_payment_context(actor, company_id)
     require(actor,'core.reverse_finance')
     require(actor,'core.operate_finance'); domain_lock()
     if not reason.strip() or len(reason)>500: raise ValidationError('Informe motivo de até 500 caracteres.')
-    op=Operation.objects.select_for_update().get(company_id=1,pk=pk)
+    op=Operation.objects.select_for_update().get(company_id=company_id,pk=pk)
     if op.kind=='REVERSAL': raise ValidationError('Não estorne um estorno; registre nova operação.')
     if hasattr(op,'reversal'): return op.reversal
     if op.status=='CANCELLED': return op
@@ -222,14 +238,14 @@ def reverse(*, actor, pk, date, reason):
     # A future settlement is cancelled on its original date: no cash today.
     if op.kind == 'SETTLEMENT' and op.date > timezone.localdate():
         date = op.date
-    validate_date(date, future=op.kind == 'SETTLEMENT' and date == op.date)
+    validate_date(date, future=op.kind == 'SETTLEMENT' and date == op.date, company_id=company_id)
     if date < op.date: raise ValidationError('Estorno não pode preceder a operação original.')
-    reversal=Operation.objects.create(kind='REVERSAL',date=date,description=reason,actor=actor,reversal_of=op,fingerprint=_fingerprint(['reverse',op.pk]),actual=op.actual)
+    reversal=Operation.objects.create(company_id=company_id,kind='REVERSAL',date=date,description=reason,actor=actor,reversal_of=op,fingerprint=_fingerprint(['reverse',op.pk]),actual=op.actual)
     for entry in op.entries.order_by('account_id'):
-        account_for(entry.account_id,date,active=False)
-        Entry.objects.create(operation=reversal,account_id=entry.account_id,amount=-entry.amount)
+        account_for(entry.account_id,date,active=False,company_id=company_id)
+        Entry.objects.create(company_id=company_id,operation=reversal,account_id=entry.account_id,amount=-entry.amount)
     if op.title_id:
-        title=Title.objects.select_for_update().get(company_id=1,pk=op.title_id)
+        title=Title.objects.select_for_update().get(company_id=company_id,pk=op.title_id)
         title.settled-=op.principal; title.revision+=1; title.save(update_fields=['settled','revision'])
         # A direct account entry has no independent obligation to reopen.
         # The UUID identifies the shortcut without guessing from descriptions.

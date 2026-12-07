@@ -1,0 +1,15 @@
+{% extends 'base.html' %}{% block content %}
+<a href="{% url 'company_payables' %}">Contas a pagar da Agro</a>
+<h1>{{ title.description }}</h1>
+<p>{{ title.counterparty }} · Vencimento {{ title.due_date|date:'d/m/Y' }} · {{ title.display_status }}</p>
+<p>Valor R$ {{ title.amount }} · Liquidado R$ {{ title.settled }} · Saldo R$ {{ title.remaining }}</p>
+{% if can_pay and title.remaining and title.status == 'OPEN' %}
+<h2>Registrar pagamento</h2>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>Registrar pagamento</button></form>
+{% endif %}
+<h2>Histórico de pagamentos</h2>
+{% for op in operations %}<article><p>{{ op.date|date:'d/m/Y' }} · R$ {{ op.actual }} · {{ op.actor }}{% for entry in op.entries.all %} · {{ entry.account }}{% endfor %}</p>
+{% if op.reversal %}<p>Estornado em {{ op.reversal.date|date:'d/m/Y' }} · {{ op.reversal.description }}</p>
+{% elif can_reverse %}<form method="post" action="{% url 'agro_payment_reverse' title.pk op.pk %}">{% csrf_token %}{{ reverse_form.as_p }}<button>Estornar pagamento</button></form>{% endif %}
+</article>{% empty %}<p>Nenhum pagamento registrado.</p>{% endfor %}
+{% endblock %}

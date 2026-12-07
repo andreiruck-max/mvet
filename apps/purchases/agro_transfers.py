@@ -32,6 +32,8 @@ def transfer(actor, document_id, location_id=None, *, reverse=False, reason=''):
             raise ValidationError('Informe uma transferência e o motivo do estorno.')
         if hasattr(prior.incoming, 'reversal'):
             return prior
+        if prior.payables.filter(settled__gt=0).exists():
+            raise ValidationError('Estorne os pagamentos vinculados antes de estornar a transferência.')
         for op in (prior.incoming, prior.outgoing):
             reversal = StockOperation.objects.create(company_id=op.company_id, kind='REVERSAL', actor=actor,
                 date=today, reason=reason.strip(), fingerprint=doc.access_key, reversal_of=op)

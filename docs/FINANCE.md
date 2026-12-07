@@ -109,3 +109,5 @@ Compras a pagar usa **Todas não canceladas** por padrão. Compromissos incluem 
 O cartão **Saldo realizado das contas ativas hoje** usa a data local de hoje, mesmo quando ela está fora do período filtrado. O cartão **Projeção das contas ativas até** usa o último dia do filtro. Ambos respeitam a conta selecionada e excluem contas inativas. A matriz continua seguindo as datas e a visão selecionadas.
 
 O PostgreSQL exige o mesmo CNPJ para a operação original, seu estorno, seus movimentos de conta e o agendamento que aponta para ela.
+
+No laboratório, em Agro → Contas a pagar, abra a parcela de NF interempresa para registrar uma baixa total ou parcial na conta efetiva. Informe principal, juros e desconto. O filtro Pagas mantém o histórico e o estorno com motivo. Pagamentos ativos bloqueiam o cancelamento das parcelas e o estorno da transferência de propriedade. O registro movimenta apenas o livro interno.

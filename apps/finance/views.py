@@ -36,9 +36,10 @@ def company_payables(request):
     company_id, = scope.company_ids
     if not has_company_permission(request.user, company_id, 'core.view_finance'):
         raise PermissionDenied
-    rows = selectors.titles({'direction': 'PAY', 'status': 'pending'}, company_id=company_id)
+    paid = company_id == 2 and request.GET.get('status') == 'paid'
+    rows = selectors.titles({'direction': 'PAY', 'status': 'paid' if paid else 'pending'}, company_id=company_id)
     return render(request, 'finance/company_payables.html', {
-        'company': Company.objects.get(pk=company_id),
+        'company': Company.objects.get(pk=company_id), 'paid': paid,
         'page': Paginator(rows, 30).get_page(request.GET.get('page')),
     })
 
@@ -352,3 +353,55 @@ def agro_accounts(request, pk=None):
             messages.success(request, 'Conta da Agro salva.')
             return redirect('agro_accounts')
     return render(request, 'finance/agro_accounts.html', {'accounts':accounts, 'form':form, 'can_edit':can_edit})
+
+
+def agro_payment_title(request, pk):
+    services.require_payment_context(request.user, 2)
+    return get_object_or_404(Title, company_id=2, pk=pk, source='group_invoice')
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def agro_payment(request, pk):
+    title = agro_payment_title(request, pk)
+    form = forms.SettlementForm(request.POST if request.method == 'POST' else None,
+        initial={'principal':title.remaining, 'actual':title.remaining, 'revision':title.revision})
+    form.fields['account'].queryset = Account.objects.filter(company_id=2, active=True)
+    can_pay = request.user.has_perms(['core.operate_finance', 'core.pay_titles'])
+    if request.method == 'POST':
+        if not can_pay:
+            raise PermissionDenied
+        if form.is_valid():
+            data = form.cleaned_data.copy()
+            account = data.pop('account')
+            try:
+                services.settle(actor=request.user, company_id=2, title_id=pk, account_id=account.pk, **data)
+            except ValidationError as exc:
+                error(form, exc)
+            else:
+                messages.success(request, 'Pagamento registrado na Agro.')
+                return redirect('agro_payment', pk=pk)
+    operations = title.operations.select_related('reversal').prefetch_related('entries__account')
+    return render(request, 'finance/agro_payment.html', {'title': title, 'form': form,
+        'operations': operations, 'reverse_form': forms.ReverseForm(), 'can_pay': can_pay,
+        'can_reverse': request.user.has_perms(['core.operate_finance', 'core.reverse_finance'])})
+
+
+@login_required
+@require_POST
+def agro_payment_reverse(request, pk, operation_id):
+    title = agro_payment_title(request, pk)
+    if not request.user.has_perms(['core.operate_finance', 'core.reverse_finance']):
+        raise PermissionDenied
+    op = get_object_or_404(title.operations, company_id=2, pk=operation_id, kind='SETTLEMENT')
+    form = forms.ReverseForm(request.POST)
+    if form.is_valid():
+        try:
+            services.reverse(actor=request.user, company_id=2, pk=op.pk, **form.cleaned_data)
+        except ValidationError as exc:
+            messages.error(request, ' '.join(exc.messages))
+        else:
+            messages.success(request, 'Pagamento estornado na Agro.')
+    else:
+        messages.error(request, 'Informe a data e o motivo do estorno.')
+    return redirect('agro_payment', pk=pk)

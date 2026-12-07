@@ -1,3 +1,5 @@
+MVet 3.0 — Pagamento e estorno de parcelas de NF interempresa na conta bancária da Agro.
+
 MVet 3.0 — Isolamento do livro bancário por empresa nos vínculos de operações, estornos e DRE.
 
 MVet 3.0 — Contas bancárias por CNPJ, com cadastro e saldo inicial próprios da Agro no laboratório.
