@@ -1,0 +1,69 @@
+name: Historical migration
+on:
+  pull_request:
+    branches: [develop/mvet-3.0]
+permissions:
+  contents: read
+jobs:
+  history:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: test_mvet_history
+          POSTGRES_USER: mvet_lab
+          POSTGRES_PASSWORD: synthetic-ci
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U mvet_lab -d test_mvet_history" --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      DJANGO_SECRET_KEY: isolated-cross-version-synthetic-regression-only
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: test_mvet_history
+      POSTGRES_USER: mvet_lab
+      POSTGRES_PASSWORD: synthetic-ci
+      BLING_NETWORK_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: target
+      - uses: actions/checkout@v4
+        with:
+          ref: bb44562132a6edc14c7413b903ee62cee76a27f7
+          path: source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r target/requirements.txt
+      - name: Seed synthetic history using the audited MVet 2.0
+        working-directory: source
+        run: |
+          python manage.py migrate --noinput
+          mkdir "$RUNNER_TEMP/history"
+          python ../target/scripts/parity/rehearse.py source "$RUNNER_TEMP/history"
+      - name: Upgrade the copy and compare original rows and reports
+        working-directory: target
+        run: |
+          python manage.py migrate --noinput
+          python manage.py migrate --check
+          python manage.py migrate --noinput
+          python scripts/parity/rehearse.py target "$RUNNER_TEMP/history"
+      - uses: actions/checkout@v4
+        with:
+          ref: 1a2b00274717dd466bef55fae545c752e59161a4
+          path: prior_lab
+      - name: Upgrade an existing multi-company laboratory
+        env:
+          POSTGRES_DB: test_mvet_prior_lab
+          PGPASSWORD: synthetic-ci
+        run: |
+          createdb -h localhost -U mvet_lab "$POSTGRES_DB"
+          cd prior_lab
+          python manage.py migrate --noinput
+          python manage.py shell -c "from apps.finance.models import FinancialAccount as A; from datetime import date; A.objects.create(company_id=2, name='Conta sintética Agro', kind='BANK', opening_date=date(2026,12,2), opening_balance=135)"
+          python manage.py check_company_history --baseline "$RUNNER_TEMP/history/prior.json"
+          cd ../target
+          python manage.py migrate --noinput
+          python manage.py migrate --check
+          python manage.py check_company_history --compare "$RUNNER_TEMP/history/prior.json"

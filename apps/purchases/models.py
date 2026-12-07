@@ -28,6 +28,7 @@ class Supplier(models.Model):
     def __str__(self):return self.trade_name or self.legal_name
 
 class Purchase(models.Model):
+    taxes_reviewed = models.BooleanField('Conferência tributária histórica', default=False, editable=False)
     company=models.ForeignKey('core.Company',on_delete=models.PROTECT,default=1,editable=False)
     key=models.UUIDField(default=uuid.uuid4,editable=False)
     fingerprint=models.CharField(max_length=64,editable=False)
