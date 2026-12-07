@@ -13,13 +13,13 @@ CENT = Decimal('0.01')
 ZERO = Decimal('0')
 
 
-def validate_date(date, *, future=False):
-    if date < Company.objects.get(pk=1).cutover_date or (not future and date > timezone.localdate()):
+def validate_date(date, *, future=False, company_id=1):
+    if date < Company.objects.get(pk=company_id).cutover_date or (not future and date > timezone.localdate()):
         raise ValidationError('Data deve respeitar o corte; valores realizados não podem ter data futura.')
 
 
 def account_for(pk, date, *, active=True):
-    account = Account.objects.select_for_update().get(pk=pk)
+    account = Account.objects.select_for_update().get(company_id=1,pk=pk)
     if active and not account.active:
         raise ValidationError('Conta inativa.')
     if date < account.opening_date:
@@ -40,11 +40,16 @@ def repeat(model, key, payload):
 
 
 @transaction.atomic
-def save_account(*, actor, data, pk=None):
+def save_account(*, actor, data, pk=None, company_id=1):
+    from django.core.exceptions import PermissionDenied
+    scope = getattr(actor, '_mvet_company_scope', None)
+    if company_id not in (1, 2) or (company_id == 2 and scope is None) or (
+            scope and (scope.group or scope.company_ids != (company_id,))):
+        raise PermissionDenied
     require(actor,'core.manage_financial_accounts')
     require(actor, 'core.view_finance')
     require(actor, 'core.operate_finance'); domain_lock()
-    account = Account.objects.select_for_update().get(pk=pk) if pk else Account()
+    account = Account.objects.select_for_update().get(company_id=company_id,pk=pk) if pk else Account(company_id=company_id)
     allowed = {'name','institution','kind','opening_balance','opening_date','active'}
     if set(data)-allowed: raise ValidationError('Campo de conta inválido.')
     before = {k:str(getattr(account,k)) for k in allowed}
@@ -53,7 +58,7 @@ def save_account(*, actor, data, pk=None):
             raise ValidationError('Conta utilizada: saldo inicial é histórico. Registre um ajuste patrimonial identificado.')
     for field,value in data.items(): setattr(account,field,value)
     number(abs(account.opening_balance),CENT,zero=True)
-    validate_date(account.opening_date)
+    validate_date(account.opening_date, company_id=company_id)
     account.full_clean(); account.save()
     audit(actor,account,'save_financial_account',before,{k:str(getattr(account,k)) for k in allowed})
     return account
@@ -64,7 +69,7 @@ def delete_account(*, actor, pk):
     require(actor,'core.manage_financial_accounts')
     require(actor, 'core.view_finance')
     require(actor,'core.operate_finance'); domain_lock()
-    account = Account.objects.select_for_update().get(pk=pk)
+    account = Account.objects.select_for_update().get(company_id=1,pk=pk)
     if account.entries.exists() or account.financialtitle_set.exists():
         raise ValidationError('Conta possui histórico: somente inativação é permitida.')
     audit(actor,account,'delete_unused_account',{'name':account.name,'opening_balance':str(account.opening_balance)})

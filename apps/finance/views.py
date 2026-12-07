@@ -11,7 +11,7 @@ from django.db.models import F
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.utils import timezone
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from .models import FinancialAccount as Account, FinancialTitle as Title, FinancialOperation as Operation, FinancialEntry as Entry
 from . import forms, services, selectors
 
@@ -56,7 +56,7 @@ def title_list(request):
 def title_new(request):
     initial={}
     if request.GET.get('account'):
-        initial['account']=get_object_or_404(Account,pk=request.GET['account'],active=True)
+        initial['account']=get_object_or_404(Account,company_id=1,pk=request.GET['account'],active=True)
     form=forms.TitleForm(request.POST or None,initial=initial)
     if request.method=='POST' and form.is_valid():
         data=dict(form.cleaned_data);key=data.pop('key')
@@ -104,13 +104,13 @@ def title_action(request,pk,action):
 @login_required
 @permission_required('core.view_finance',raise_exception=True)
 def account_list(request):
-    return render(request,'finance/accounts.html',{'page':Paginator(Account.objects.all(),30).get_page(request.GET.get('page'))})
+    return render(request,'finance/accounts.html',{'page':Paginator(Account.objects.filter(company_id=1),30).get_page(request.GET.get('page'))})
 
 
 @login_required
 @permission_required(['core.operate_finance','core.view_finance'],raise_exception=True)
 def account_edit(request,pk=None):
-    account=get_object_or_404(Account,pk=pk) if pk else None
+    account=get_object_or_404(Account,company_id=1,pk=pk) if pk else None
     form=forms.AccountForm(request.POST or None,instance=account,initial={} if pk else {'opening_date':timezone.localdate()})
     if request.method=='POST' and form.is_valid():
         try:
@@ -124,7 +124,7 @@ def account_edit(request,pk=None):
 @permission_required(['core.operate_finance','core.view_finance'],raise_exception=True)
 @require_POST
 def account_delete(request,pk):
-    get_object_or_404(Account,pk=pk)
+    get_object_or_404(Account,company_id=1,pk=pk)
     try:
         services.delete_account(actor=request.user,pk=pk);messages.success(request,'Conta sem histórico excluída; operação registrada na auditoria.')
     except ValidationError as exc: messages.error(request,'; '.join(exc.messages))
@@ -136,7 +136,7 @@ def account_delete(request,pk):
 def transfer_new(request):
     initial={}
     if request.GET.get('source'):
-        initial['source']=get_object_or_404(Account,pk=request.GET['source'],active=True)
+        initial['source']=get_object_or_404(Account,company_id=1,pk=request.GET['source'],active=True)
     form=forms.TransferForm(request.POST or None,initial=initial)
     if request.method=='POST' and form.is_valid():
         data=dict(form.cleaned_data);data['source_id']=data.pop('source').pk;data['destination_id']=data.pop('destination').pk
@@ -216,7 +216,7 @@ def cash_api(request):
 @permission_required('core.view_finance',raise_exception=True)
 def day_detail(request,pk,date):
     from datetime import date as Date
-    account=get_object_or_404(Account,pk=pk)
+    account=get_object_or_404(Account,company_id=1,pk=pk)
     try: day=Date.fromisoformat(date)
     except ValueError:
         from django.http import Http404
@@ -229,7 +229,7 @@ def day_detail(request,pk,date):
 @permission_required('core.view_finance',raise_exception=True)
 def account_detail(request,pk):
     from apps.reporting.forms import PeriodForm
-    account=get_object_or_404(Account,pk=pk)
+    account=get_object_or_404(Account,company_id=1,pk=pk)
     data=request.GET.copy()
     if not any(data.get(key) for key in ('period','start','end')):
         data['period']='month'
@@ -256,7 +256,7 @@ def account_detail(request,pk):
 @login_required
 @permission_required(['core.view_finance','core.operate_finance','core.create_financial_titles'],raise_exception=True)
 def account_entry(request,pk):
-    account=get_object_or_404(Account,pk=pk,active=True)
+    account=get_object_or_404(Account,company_id=1,pk=pk,active=True)
     direction=request.GET.get('direction')
     form=forms.AccountEntryForm(request.POST or None,initial={'direction':direction} if direction in ('PAY','RECEIVE') else {})
     if request.method=='POST' and form.is_valid():
@@ -328,3 +328,27 @@ def due_payment(request,pk):
         except (ValidationError,IntegrityError) as exc:error(form,exc)
     return render(request,'finance/form.html',{'form':form,'title':'Pagar no vencimento',
         'button':'Salvar programação','help':f'{title.description} · Vencimento {title.due_date:%d/%m/%Y}. A programação acompanha alterações de vencimento e baixa somente o saldo restante. Conta escolhida é preservada; alterações de conta prevista não mudam esta autorização.'})
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def agro_accounts(request, pk=None):
+    from apps.accounts.company_access import has_company_permission
+    scope = getattr(request, 'company_scope', None)
+    if not scope or scope.group or scope.company_ids != (2,) or not has_company_permission(request.user, 2, 'core.view_finance'):
+        raise PermissionDenied
+    accounts = Account.objects.filter(company_id=2)
+    can_edit = all(has_company_permission(request.user, 2, perm) for perm in
+                   ('core.manage_financial_accounts', 'core.operate_finance'))
+    if (request.method == 'POST' or pk is not None) and not can_edit:
+        raise PermissionDenied
+    account = get_object_or_404(accounts, pk=pk) if pk else Account(company_id=2)
+    form = forms.AccountForm(request.POST if request.method == 'POST' else None, instance=account)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.save_account(actor=request.user, pk=pk, data=form.cleaned_data, company_id=2)
+        except (ValidationError, IntegrityError) as exc:
+            error(form, exc)
+        else:
+            messages.success(request, 'Conta da Agro salva.')
+            return redirect('agro_accounts')
+    return render(request, 'finance/agro_accounts.html', {'accounts':accounts, 'form':form, 'can_edit':can_edit})

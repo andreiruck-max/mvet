@@ -61,7 +61,7 @@ def fetch_accounts(*, actor, page):
 @transaction.atomic
 def configure(*, actor, account_id, external, start_date, opening_balance, automatic):
     master(actor)
-    account = FinancialAccount.objects.select_for_update().get(pk=account_id)
+    account = FinancialAccount.objects.select_for_update().get(company_id=1,pk=account_id)
     if start_date < account.opening_date or start_date > timezone.localdate():
         raise ValidationError('A data inicial deve estar entre a abertura da conta MVet e hoje.')
     obj = BlingBankLink.objects.select_for_update().filter(account=account).first()

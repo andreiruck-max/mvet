@@ -1,3 +1,5 @@
+MVet 3.0 — Conta da Agro disponível para cadastro e consulta. Pendentes liquidação das parcelas, estorno bancário e regularização de faltas de estoque.
+
 MVet 3.0 — Fluxo do XML até as parcelas da compradora disponível no laboratório. Pendentes baixa pelo banco próprio e conciliação das vendas com saldo negativo.
 
 MVet 3.0 — Transferência pela NF da Agro disponível para saldo comprador não negativo. Pendentes a apropriação de faltas históricas e a geração das parcelas dessa nota.

@@ -1,3 +1,5 @@
+MVet 3.0 — Contas bancárias por CNPJ, com cadastro e saldo inicial próprios da Agro no laboratório.
+
 MVet 3.0 — Lançamento e cancelamento auditados de duplicatas da NF Mercadovet → Agro na compradora.
 
 MVet 3.0 — Transferência e estorno da propriedade da NF Mercadovet → Agro no depósito compartilhado.

@@ -28,7 +28,7 @@ def titles(data, *, company_id=1):
 def daily_cash(start,end,account_id=None, *, active_only=False):
     """Bounded report. Actual ledger is immutable; balances are derived, never cached."""
     today=timezone.localdate()
-    accounts=Account.objects.filter(opening_date__lte=end)
+    accounts=Account.objects.filter(company_id=1,opening_date__lte=end)
     if active_only: accounts=accounts.filter(active=True)
     if account_id: accounts=accounts.filter(pk=account_id)
     accounts=list(accounts)

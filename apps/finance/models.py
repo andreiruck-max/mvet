@@ -12,7 +12,7 @@ def money(label, default=0):
 class FinancialAccount(models.Model):
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT,
         default=1, editable=False, related_name='financial_accounts')
-    name = models.CharField('Nome', max_length=120, unique=True)
+    name = models.CharField('Nome', max_length=120)
     institution = models.CharField('Instituição', max_length=120, blank=True)
     kind = models.CharField('Tipo', max_length=20, choices=[('BANK','Banco'),('WALLET','Carteira digital'),('CASH','Caixa'),('INVESTMENT','Investimento')])
     opening_balance = money('Saldo inicial (R$)')
@@ -22,8 +22,8 @@ class FinancialAccount(models.Model):
 
     class Meta:
         ordering = ['name','pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1),
-            name='finance_account_primary_during_transition')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1,2)),
+            name='finance_account_supported_owner'), models.UniqueConstraint(fields=['company','name'], name='finance_account_company_name')]
 
     def __str__(self):
         return self.name
