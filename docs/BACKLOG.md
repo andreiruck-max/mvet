@@ -495,3 +495,6 @@ O isolamento das operações bancárias por empresa já cobre os vínculos do li
 Baixa bancária e estorno de duplicatas da NF interempresa disponíveis na Agro do laboratório, com permissões de pagamento e estorno por empresa.
 
 O extrato da conta Agro permite conferir pagamentos e estornos por data e abrir a parcela de origem.
+
+
+A inicialização do laboratório e a criação do primeiro login possuem comandos próprios para testes locais.

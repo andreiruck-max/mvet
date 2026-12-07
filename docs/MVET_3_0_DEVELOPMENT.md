@@ -26,35 +26,26 @@ O bloqueio não cria escopo empresarial: isso pertence às próximas PRs.
 
 ## Inicialização com dados sintéticos
 
-Na pasta do clone 3.0, usando a branch desta PR ou develop após integração:
+No Windows com Docker Desktop iniciado, abra o PowerShell em uma pasta de desenvolvimento. Para criar um clone exclusivo na primeira instalação:
 
 ```powershell
-python scripts/mvet3_lab.py init
-python scripts/mvet3_lab.py build
-python scripts/mvet3_lab.py start-db
-python scripts/mvet3_lab.py audit
-python scripts/mvet3_lab.py migrate
-python scripts/mvet3_lab.py setup
-python scripts/mvet3_lab.py check
-python scripts/mvet3_lab.py restore-test
-python scripts/mvet3_lab.py up
+git clone --branch develop/mvet-3.0 https://github.com/andreiruck-max/mvet.git C:\Mercadovet\mvet3
+cd C:\Mercadovet\mvet3
 ```
 
-`init` gera segredos locais próprios em `.env.mvet3` e recusa sobrescrever o arquivo.
-Nunca publicar esse arquivo; ele também fica fora do build Docker. `migrate` é
-explícito e só usa o banco identificado como `mvet3_lab/mvet3_lab`. Não há migration
-no start do web. `setup` cria apenas os cadastros legados no laboratório, não a MVet Agro.
-
-Para criar login local:
+Se esse clone já existir, entre nele e atualize a branch `develop/mvet-3.0` com `git pull --ff-only`. Para preparar e iniciar o laboratório:
 
 ```powershell
-docker compose --project-name mvet3 --env-file .env.mvet3 --file compose.mvet3.yml run --rm lab-web python manage.py createsuperuser
+python scripts/mvet3_lab.py start
 ```
 
-Abrir http://127.0.0.1:8001. O Bling deve informar que está bloqueado.
-`audit` mostra projeto, volume, containers e identidade SQL, sem senhas/tokens.
-O script ignora variáveis `COMPOSE_*` e `MVET3_*` herdadas do terminal: utiliza o
-arquivo de laboratório explicitamente.
+O comando cria a configuração local na primeira execução, verifica a identidade do banco, aplica migrations e prepara os cadastros. As execuções seguintes reutilizam as credenciais e o volume do laboratório. Quando o terminal indicar que falta o primeiro usuário, execute:
+
+```powershell
+python scripts/mvet3_lab.py create-login
+```
+
+Escolha seu nome de usuário e senha no terminal. Abra http://127.0.0.1:8001/entrar/ no mesmo computador. A conexão com o Bling fica bloqueada no laboratório. Para conferir o banco, use `python scripts/mvet3_lab.py audit`. O comando `restore-test` valida a restauração de um dump sintético.
 
 ## Restauração e retorno
 
@@ -90,8 +81,8 @@ antes de atualizar laboratório com dados próprios, guardar checkpoint. ADR 006
 
 No contexto Mercadovet, entre como master em **Configurações → Empresas · preparação 3.0**. Edite a MVet Agro, informe o CNPJ, salve e clique em **Ativar contexto da MVet Agro**. No seletor de empresa, escolha a Agro e abra **Consultar contas a pagar da empresa**. Para funcionários, habilite o vínculo com a Agro e a permissão de visualizar contas e saldos financeiros.
 
-A migração preserva a situação atual de cada cadastro. Desativar o contexto no mesmo formulário conserva os títulos e os movimentos registrados. O acesso dos funcionários é reavaliado a cada requisição. A Agro ativa também pode fornecer estoque à Mercadovet no fluxo de regularização documentada. Importar NF como compradora e baixar pelo banco próprio ainda dependem de etapas posteriores.
+A migração preserva a situação atual de cada cadastro. Desativar o contexto no mesmo formulário conserva os títulos e os movimentos registrados. O acesso dos funcionários é reavaliado a cada requisição. A Agro ativa também pode fornecer estoque à Mercadovet no fluxo de regularização documentada. No contexto Agro já é possível conferir o XML interempresa, vincular produtos, registrar a transferência de propriedade e lançar as duplicatas no contas a pagar.
 
 ## Contas bancárias da Agro
 
-Com a Agro ativa, selecione seu contexto e abra **Contas bancárias da Agro**. A consulta requer acesso financeiro à empresa. O cadastro e a edição exigem também as permissões de operação financeira e gestão de contas na Agro. Informe a data e o saldo de abertura da conta. O mesmo nome pode existir em cada CNPJ. Telas, projeções, formulários e vínculos Bling da Mercadovet usam suas próprias contas. O cadastro ainda não habilita baixa de parcelas pela Agro.
+Com a Agro ativa, selecione seu contexto e abra **Contas bancárias da Agro**. A consulta requer acesso financeiro à empresa. O cadastro e a edição exigem também as permissões de operação financeira e gestão de contas na Agro. Informe a data e o saldo de abertura da conta. O mesmo nome pode existir em cada CNPJ. Telas, projeções, formulários e vínculos Bling da Mercadovet usam suas próprias contas. Para registrar uma baixa, abra a parcela de NF interempresa em Contas a pagar e selecione a conta efetiva. O filtro Pagas permite consultar e estornar o pagamento.
