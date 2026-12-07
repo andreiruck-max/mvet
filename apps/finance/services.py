@@ -196,7 +196,7 @@ def transfer(*, actor, key, source_id, destination_id, date, amount, notes='', p
 def post_transfer(*, actor, pk, date):
     require(actor,'core.transfer_finance')
     require(actor,'core.operate_finance'); domain_lock()
-    op=Operation.objects.select_for_update().get(pk=pk)
+    op=Operation.objects.select_for_update().get(company_id=1,pk=pk)
     if op.status=='POSTED': return op
     if op.kind!='TRANSFER' or op.status!='PLANNED': raise ValidationError('Transferência não está prevista.')
     validate_date(date)
@@ -212,7 +212,7 @@ def reverse(*, actor, pk, date, reason):
     require(actor,'core.reverse_finance')
     require(actor,'core.operate_finance'); domain_lock()
     if not reason.strip() or len(reason)>500: raise ValidationError('Informe motivo de até 500 caracteres.')
-    op=Operation.objects.select_for_update().get(pk=pk)
+    op=Operation.objects.select_for_update().get(company_id=1,pk=pk)
     if op.kind=='REVERSAL': raise ValidationError('Não estorne um estorno; registre nova operação.')
     if hasattr(op,'reversal'): return op.reversal
     if op.status=='CANCELLED': return op

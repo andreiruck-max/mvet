@@ -67,7 +67,7 @@ def sources(token,data):
         direction=spec['direction']
         titles=FinancialTitle.objects.filter(company_id=1,status='OPEN',opening=False,source='manual',sale__isnull=True,purchase_installment__isnull=True,expense__isnull=True,date__range=dates,category='FINANCIAL',direction=direction)
         for row in titles:add(row.date,'Título #'+str(row.pk),row.description,row.amount,'financial_title',row.pk)
-        ops=FinancialOperation.objects.filter(status='POSTED',date__range=dates).select_related('title','reversal_of__title')
+        ops=FinancialOperation.objects.filter(company_id=1,status='POSTED',date__range=dates).select_related('title','reversal_of__title')
         for row in ops:
             original=row if row.kind=='SETTLEMENT' else row.reversal_of if row.kind=='REVERSAL' else None
             if original and original.kind=='SETTLEMENT' and original.title and original.title.direction==direction:

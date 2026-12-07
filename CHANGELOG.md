@@ -1,3 +1,5 @@
+MVet 3.0 — Isolamento do livro bancário por empresa nos vínculos de operações, estornos e DRE.
+
 MVet 3.0 — Contas bancárias por CNPJ, com cadastro e saldo inicial próprios da Agro no laboratório.
 
 MVet 3.0 — Lançamento e cancelamento auditados de duplicatas da NF Mercadovet → Agro na compradora.

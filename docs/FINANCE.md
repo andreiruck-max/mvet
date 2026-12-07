@@ -107,3 +107,5 @@ Compras a pagar usa **Todas não canceladas** por padrão. Compromissos incluem 
 ## Datas dos cartões de caixa — 16/11/2026
 
 O cartão **Saldo realizado das contas ativas hoje** usa a data local de hoje, mesmo quando ela está fora do período filtrado. O cartão **Projeção das contas ativas até** usa o último dia do filtro. Ambos respeitam a conta selecionada e excluem contas inativas. A matriz continua seguindo as datas e a visão selecionadas.
+
+O PostgreSQL exige o mesmo CNPJ para a operação original, seu estorno, seus movimentos de conta e o agendamento que aponta para ela.

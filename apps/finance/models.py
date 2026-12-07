@@ -110,7 +110,7 @@ class FinancialOperation(models.Model):
 
     class Meta:
         ordering = ['-date','-pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='finance_operation_primary_transition'), models.CheckConstraint(condition=models.Q(principal__gte=0,interest__gte=0,discount__gte=0,actual__gte=0), name='finance_operation_nonnegative')]
+        constraints = [models.UniqueConstraint(fields=['company','id'], name='finance_operation_owner_key'), models.CheckConstraint(condition=models.Q(company_id=1), name='finance_operation_primary_transition'), models.CheckConstraint(condition=models.Q(principal__gte=0,interest__gte=0,discount__gte=0,actual__gte=0), name='finance_operation_nonnegative')]
 
 
     @property

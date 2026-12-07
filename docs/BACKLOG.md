@@ -489,3 +489,5 @@ variância do recebimento e reconhecer a diferença uma única vez na DRE.
 05/12/2026 — A conferência da NF permite vincular uma quantidade à origem e à linha fiscal. O histórico conserva o custo conferido e permite estorno com motivo. O vínculo consome o saldo documental de ambos. A transferência de propriedade e a apropriação na DRE permanecem pendentes.
 
 05/12/2026 — Regularização de vínculo fiscal com duas pernas de propriedade, revisão histórica do CMV, estorno vinculado e conciliação da variância na DRE. A ativação operacional da Agro, o título da compradora e a conciliação de reposições intermediárias seguem pendentes.
+
+O isolamento das operações bancárias por empresa já cobre os vínculos do livro, as ações financeiras da Mercadovet e os juros e descontos na DRE.
