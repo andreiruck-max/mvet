@@ -72,7 +72,7 @@ class FinancialTitle(models.Model):
                 category='PRINCIPAL', purchase_installment__isnull=False, account__isnull=True,
                 sale__isnull=True, opening=False, settled=0) | models.Q(company_id=2, group_transfer__isnull=False,
                 source='group_invoice', direction='PAY', category='PRINCIPAL', purchase_installment__isnull=True,
-                account__isnull=True, sale__isnull=True, opening=False, settled=0),
+                account__isnull=True, sale__isnull=True, opening=False),
             name='finance_secondary_purchase_payable'), models.UniqueConstraint(fields=['group_transfer','external_id'],
             name='finance_group_transfer_term'), models.CheckConstraint(condition=models.Q(amount__gt=0, settled__gte=0, settled__lte=models.F('amount')), name='finance_title_amounts'), models.CheckConstraint(condition=models.Q(purchase_installment__isnull=True)|models.Q(sale__isnull=True), name='finance_single_origin')]
         indexes = [models.Index(fields=['status','due_date'])]
@@ -110,7 +110,7 @@ class FinancialOperation(models.Model):
 
     class Meta:
         ordering = ['-date','-pk']
-        constraints = [models.UniqueConstraint(fields=['company','id'], name='finance_operation_owner_key'), models.CheckConstraint(condition=models.Q(company_id=1), name='finance_operation_primary_transition'), models.CheckConstraint(condition=models.Q(principal__gte=0,interest__gte=0,discount__gte=0,actual__gte=0), name='finance_operation_nonnegative')]
+        constraints = [models.UniqueConstraint(fields=['company','id'], name='finance_operation_owner_key'), models.CheckConstraint(condition=models.Q(company_id=1) | (models.Q(company_id=2, status='POSTED') & (models.Q(kind='SETTLEMENT', title__isnull=False, reversal_of__isnull=True) | models.Q(kind='REVERSAL', title__isnull=True, reversal_of__isnull=False))), name='finance_supported_operation'), models.CheckConstraint(condition=models.Q(principal__gte=0,interest__gte=0,discount__gte=0,actual__gte=0), name='finance_operation_nonnegative')]
 
 
     @property
@@ -127,7 +127,7 @@ class FinancialEntry(models.Model):
     amount = money('Valor com sinal')
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='finance_entry_primary_transition'), models.UniqueConstraint(fields=['operation','account'], name='finance_one_leg_per_account'),models.CheckConstraint(condition=~models.Q(amount=0), name='finance_entry_nonzero')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1,2)), name='finance_supported_entry'), models.UniqueConstraint(fields=['operation','account'], name='finance_one_leg_per_account'),models.CheckConstraint(condition=~models.Q(amount=0), name='finance_entry_nonzero')]
 
 
 class FinancialTitleRevision(models.Model):

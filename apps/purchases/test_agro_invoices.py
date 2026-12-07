@@ -162,6 +162,38 @@ class AgroInvoiceTests(TestCase):
             self.assertEqual(list(titles.values_list('company_id','direction','amount','due_date')), [
                 (2,'PAY',10,date(2027,1,2)), (2,'PAY',15,date(2027,2,2))])
             self.assertContains(self.client.get(reverse('company_payables')), 'parcela 2')
+            from apps.finance.models import FinancialAccount, FinancialEntry
+            from uuid import uuid4
+            bank = FinancialAccount.objects.create(company_id=2, name='Banco Agro', kind='BANK', opening_date=day)
+            other = FinancialAccount.objects.create(company_id=1, name='Banco principal', kind='BANK', opening_date=day)
+            title = titles.first()
+            payment = reverse('agro_payment', args=[title.pk])
+            payload_payment = dict(date=day, principal='10', interest='1', discount='0',
+                actual='11', notes='Juros de teste', account=other.pk, revision=0, key=uuid4())
+            self.assertContains(self.client.get(payment), 'Banco Agro')
+            self.assertNotContains(self.client.get(payment), 'Banco principal')
+            self.assertEqual(self.client.post(payment, payload_payment).status_code, 200)
+            self.assertFalse(FinancialEntry.objects.exists())
+            payload_payment['account'] = bank.pk
+            for _ in range(2):
+                self.assertEqual(self.client.post(payment, payload_payment).status_code, 302)
+            op = title.operations.get()
+            self.assertEqual((op.company_id, op.entries.get().amount), (2, -11))
+            self.assertContains(self.client.get(reverse('company_payables'), {'status':'paid'}), title.description)
+            self.client.post(payable_url, {'action':'cancel', 'reason':'Pagamento ativo'})
+            self.client.post(url, {'action':'reverse', 'reason':'Pagamento ativo'})
+            self.assertEqual(balances(), [(1,10),(2,25)])
+            self.client.post(reverse('company_context'), {'company':'1'})
+            self.assertEqual(self.client.get(reverse('financial_operation', args=[op.pk])).status_code,404)
+            self.assertEqual(self.client.get(payment).status_code,403)
+            self.client.post(reverse('company_context'), {'company':'2'})
+            undo = reverse('agro_payment_reverse', args=[title.pk, op.pk])
+            for _ in range(2):
+                self.assertEqual(self.client.post(undo, {'reason':'Conta incorreta', 'date':day}).status_code,302)
+            title.refresh_from_db()
+            self.assertEqual(title.remaining, 10)
+            self.assertEqual(list(bank.entries.order_by('pk').values_list('amount',flat=True)), [-11,11])
+            self.assertFalse(other.entries.exists())
             for _ in range(2):
                 self.client.post(url, {'action':'reverse','reason':'Depósito incorreto'})
             self.assertEqual(balances(), [(3,30),(0,0)])
