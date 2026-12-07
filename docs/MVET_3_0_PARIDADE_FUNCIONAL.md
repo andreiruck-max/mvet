@@ -1,0 +1,38 @@
+# Paridade funcional do MVet 3.0
+
+Main auditada: `bb44562132a6edc14c7413b903ee62cee76a27f7`
+
+Referência inicial do 3.0 em 07/12/2026: `135b67f889a49335e0305d5eb4d434ead49da0ec`. Ancestral comum: `dc18da94a32a77642174ed15a11b1939cc00894d`. O inventário inclui merges: 35 commits exclusivos da main e 180 do 3.0. Comparando os três snapshots por caminho e conteúdo, 65 caminhos mudaram somente na main, 261 somente no 3.0, 53 em ambos e dois chegaram ao mesmo conteúdo. Igualdade de arquivo não certifica o comportamento integrado.
+
+## Matriz inicial
+
+A coluna de evidência aponta o teste existente ou a verificação de aceite ainda necessária. A situação se refere ao conjunto de comportamentos da linha. A equivalência da Mercadovet não libera o fluxo para a Agro. Atribuir uma PR de destino e atualizar o estado na integração de cada lote.
+
+| Funcionalidade | PR 2.0 | Situação no 3.0 | Adaptação por empresa | Dependência | PR 3.0 | Teste ou evidência | Integração |
+|---|---|---|---|---|---|---|---|
+| Saldo de hoje e detalhes em modal | #91 | Parcialmente incorporada | Caixa restrito às contas próprias | Livro bancário | Ancestral comum; #167–170 | finance.test_cash_cards; conferir navegação nos três contextos | Mercadovet presente; Agro dispõe de extrato próprio |
+| Extrato Bling com situação vazia | #92 | Implementada de maneira equivalente na Mercadovet | Fase da consulta identifica exclusões | Conexão da empresa | dc18da94 | integrations.test_bank cobre fase vazia, excluída e conflito | Transporte simulado; segunda conexão pendente |
+| Ações em modal, saldo Bling, retiradas e valor da venda na comissão | #93 | Parcialmente incorporada | Filtrar conta, operação, retirada e parceiro | Categorias e modal | #167–170 (contas/parcelas) | Conferir relatório WITHDRAWAL, autorização e demonstrativo | Pendente de completar |
+| Tributos por item/NCM e cancelamento individual | #97 | Parcialmente incorporada | Titularidade da compra e da obrigação fiscal | Compras 0011/0012 no 3.0 | Consultar histórico de purchases/0011_item_acquisition_components | purchases.test_item_acquisition; comparar cancelamento individual e vínculos | Portagem fiscal parcial |
+| DRE mensal, conferência e recebimento direto | #98 | Parcialmente incorporada | Preservar origem, revisão e CMV | DRE e compras | Histórico de confirm_and_receive | purchases.test_confirm_receive; comparar colunas mensais e popup | Recebimento presente |
+| Classificações gerenciais e demonstrativo do parceiro | #143 | Pendente | Revisão e consultas restritas ao proprietário | Proteção SQL de títulos | — | Comparar finance.test_classifications e commissions.test_profit da main | A integrar |
+| Apuração e fechamento do parceiro | #144 | Pendente | Apuração e obrigação por CNPJ | #143 | — | Fechamento por período e reenvio sem duplicação | A integrar |
+| Blocos de recebidas e pendentes | #145 | Pendente | Restringir vendas e recebimentos | #144 | — | Venda antiga, recebimento parcial e ordenação por data | A integrar |
+| Ordenação, filtros e exportação | #146 | Pendente | Exportação usa a seleção empresarial da tela | #145 | — | Comparar linhas e totais do XLSX/PDF por filtro | A integrar |
+| Baixa no vencimento, previsão diária e comissões | #147 | Parcialmente incorporada | Segregar conta e título, inclusive no agendador | Livro financeiro | #169 (baixa interempresa) | finance.test_due_payments; comparar dia do vencimento e reexecução | Automação a conferir |
+| Seleção pelo mês de recebimento | #148 | Pendente | Selecionar recebimentos da empresa no período | #144–147 | — | Venda anterior, parcela no mês e exclusão de pagamentos anteriores | A integrar |
+| Venda e comissão em cada mês com recebimento | #149 | Pendente | Preservar parcela e histórico do parceiro | #148 | — | Mesma venda em dois meses, saldo futuro e estorno | A integrar |
+| Consumo na página Despesas, categoria e competência | #150 | Pendente | Categoria, item, revisão e título da compradora | Compra 0010 da main e plano por empresa | — | expenses.test_purchase_expenses da main; comparar DRE, baixa conjunta e compra mista | A integrar |
+| Saldo Bling e carteiras de alto volume | #151 | Pendente | Cursor, conta e execução por conexão | Merge e validação na main | — | PR aberta em 07/12; validar histórico de alto volume com transporte simulado | Aguardar origem |
+
+## Migrations e histórico
+
+Cinco arquivos da main estão ausentes pelo nome completo. Os dois de Financeiro alteram escolhas e a função PostgreSQL que protege o título. Em Compras, a 0008 adiciona componentes fiscais por item e cria o vínculo da obrigação fiscal; a 0009 introduz a conferência tributária e uma constraint; a 0010 acrescenta competência por item e classificação revisada. No 3.0 a 0011 de Compras já cria componentes e a constraint, e a 0012 fiscal cria o vínculo com titularidade e chaves compostas. Aplicar as duas sequências de DDL em série duplicaria colunas e tabelas. A numeração sozinha não identifica equivalência.
+
+O aceite exige três origens testadas em PostgreSQL: instalação vazia, cópia sintética do laboratório 3.0 existente e cópia sintética da main com registros históricos. Para a atualização unidirecional posterior, comparar também duas importações do mesmo lote e uma atualização incremental enquanto existem registros Agro. Preservar IDs, referências, auditorias e DRE por período. A confirmação de compra/venda e a baixa de títulos são efeitos de negócio e não devem ser repetidos pela migração. Nenhum desses quatro caminhos de migração histórica está homologado por esta auditoria.
+
+## Acompanhamento
+
+Atualize as referências locais com `git fetch origin main:refs/remotes/origin/main develop/mvet-3.0:refs/remotes/origin/develop/mvet-3.0`. Execute `python scripts/audit_parity.py --develop origin/develop/mvet-3.0 --check`. O JSON contém cada commit exclusivo, os caminhos alterados, o estado relativo ao ancestral e todas as migrations exclusivas da main. A checagem retorna erro quando o SHA da main muda. Revisar os deltas, identificar as PRs correspondentes e registrar evidência funcional antes de atualizar o SHA.
+
+Divergências previstas: propriedade e custo por CNPJ, filial Agro isolada, transferência de propriedade sem aumentar o físico e ajuste de CMV no mês da venda. A equivalência do grupo depende da eliminação explícita das operações internas. Homologação operacional e integração externa seguem separadas dos testes sintéticos.
