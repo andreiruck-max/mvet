@@ -145,11 +145,18 @@ def build(kind, user, query):
         from apps.finance.selectors import titles
         result = Dataset('Contas a pagar e receber',['Tipo','Descrição','Favorecido','Vencimento','Valor','Baixado','Pendente','Situação','Conta prevista','Classificação'],[[t.get_direction_display(),t.description,t.counterparty,t.due_date,t.amount,t.settled,t.remaining,t.display_status,str(t.account or ''),t.get_category_display()] for t in bound(titles(d))])
     elif kind == 'expenses':
-        from apps.expenses.selectors import expenses
+        from apps.expenses.selectors import ledger
         def historical_category(e):
             path=e.category_snapshot.get('path',[])
             return f"{path[-1]['code']} · {path[-1]['name']}" if path else 'A classificar'
-        result = Dataset('Despesas',['Competência','Descrição','Favorecido','Categoria','Valor','Vencimento','Situação'],[[e.competence,e.description,e.counterparty,historical_category(e),e.amount,e.title.due_date if e.title_id else None,(e.title.display_status if e.title_id else 'Sem movimento financeiro') if e.status=='ACTIVE' else 'Cancelada'] for e in bound(expenses(d))])
+        records = ledger(d)
+        if len(records) > 10000:
+            raise ValidationError('O relatório ultrapassa 10.000 registros. Reduza o período ou os filtros.')
+        result = Dataset('Despesas',['Competência','Descrição','Favorecido','Categoria','Valor','Vencimento','Situação','Origem','NF / série','Pago','Pendente','Parcelas (rateio da compra)'],
+            [[e.competence,e.description,e.counterparty or str(getattr(e,'supplier','') or ''),historical_category(e),e.amount,
+              e.due,e.situation,e.origin, f'{e.purchase.document} / {e.purchase.series}' if e.origin=='Compra' else '',
+              e.paid,e.pending,'\n'.join(f'{p.number} · {p.due:%d/%m/%Y} · pago {p.paid:.2f} · saldo {p.remaining:.2f}'
+                                       for p in getattr(e,'parts',[]))] for e in records])
     elif kind in ('purchases','payables'):
         from apps.purchases.selectors import purchases, current_installments
         if kind == 'purchases':

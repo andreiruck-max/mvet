@@ -500,3 +500,5 @@ O extrato da conta Agro permite conferir pagamentos e estornos por data e abrir 
 A inicialização do laboratório e a criação do primeiro login possuem comandos próprios para testes locais.
 
 Paridade 2.0: ver docs/MVET_3_0_PARIDADE_FUNCIONAL.md. Classificações financeiras, retiradas e registro no vencimento portados para o contexto Mercadovet do laboratório.
+
+Compras de consumo da Mercadovet integradas ao módulo Despesas, com classificação por CNPJ e estorno financeiro no livro original.

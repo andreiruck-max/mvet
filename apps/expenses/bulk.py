@@ -1,12 +1,16 @@
-"""One idempotent settlement per expense, inside one atomic batch."""
+"""One idempotent settlement per original financial title, inside one atomic batch."""
 from decimal import Decimal
 from uuid import UUID, uuid5
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from apps.core.services import require
 from apps.inventory.services import domain_lock
 from apps.finance.services import settle
 from apps.finance.models import FinancialAccount
+from types import SimpleNamespace
+from apps.finance.models import FinancialTitle
+from .purchase_rows import items
 from .models import Expense
 
 
@@ -14,10 +18,30 @@ def check_access(actor):
     for permission in ['core.operate_expenses','core.operate_finance','core.pay_titles']:require(actor,permission)
 
 
-def selection(ids):
-    if not ids or len(ids)>100 or len(set(ids))!=len(ids):raise ValidationError('Selecione de 1 a 100 despesas distintas.')
-    rows=list(Expense.objects.filter(pk__in=ids).select_related('title').order_by('pk'))
-    if len(rows)!=len(ids):raise ValidationError('Uma das despesas selecionadas não existe.')
+def purchase_obligations(title_ids):
+    eligible = items().values('purchase_id')
+    titles = FinancialTitle.objects.filter(
+        Q(purchase_installment__purchase_id__in=eligible) | Q(purchase_tax_obligation__purchase_id__in=eligible),
+        company_id=1,pk__in=title_ids).select_related('purchase_installment__purchase','purchase_tax_obligation__purchase')
+    for title in titles:
+        part = title.purchase_installment or title.purchase_tax_obligation
+        purchase = part.purchase
+        label = f'parcela {part.number}' if title.purchase_installment_id else part.kind
+        yield SimpleNamespace(pk=-title.pk, purchase_title_id=title.pk, title=title, title_id=title.pk,
+            revision=0, status='ACTIVE', document_date=purchase.date, category_snapshot={},
+            description=f'NF {purchase.document} / {purchase.series} · {label} integral')
+
+
+def selected_objects(ids):
+    manual = Expense.objects.filter(company_id=1,pk__in=[pk for pk in ids if pk>0]).select_related('title').order_by('pk')
+    return [*manual, *purchase_obligations([-pk for pk in ids if pk<0])]
+
+
+def selection(ids, purchase_titles=()):
+    ids = [*ids, *(-pk for pk in sorted(set(purchase_titles)))]
+    if not ids or len(ids)>100 or len(set(ids))!=len(ids):raise ValidationError('Selecione de 1 a 100 obrigações distintas.')
+    rows=selected_objects(ids)
+    if len(rows)!=len(ids):raise ValidationError('Uma das obrigações selecionadas não existe.')
     for obj in rows:
         if obj.status!='ACTIVE' or not obj.title_id or obj.title.status!='OPEN' or obj.title.remaining<=0:
             raise ValidationError(f'Despesa {obj.pk}: selecione somente despesas com saldo pendente.')
@@ -37,7 +61,7 @@ def settle_batch(*,actor,key,rows,account_id,date):
     if not FinancialAccount.objects.filter(company_id=1,pk=account_id).exists():raise ValidationError('Conta não encontrada. Confira o lote novamente.')
     ids=[r['id'] for r in rows]
     if not ids or len(ids)>100 or len(set(ids))!=len(ids):raise ValidationError('Lote inválido.')
-    objects={obj.pk:obj for obj in Expense.objects.select_for_update().filter(pk__in=ids).order_by('pk')}
+    objects={obj.pk:obj for obj in selected_objects(ids)}
     if len(objects)!=len(ids):raise ValidationError('Uma das despesas não existe mais. Confira novamente.')
     operations=[]
     for row in sorted(rows,key=lambda r:r['id']):

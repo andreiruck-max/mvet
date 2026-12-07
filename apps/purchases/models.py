@@ -94,6 +94,7 @@ class PurchaseItem(models.Model):
     moves_stock=models.BooleanField('Movimentar estoque',default=True)
     category=models.ForeignKey('expenses.ChartOfAccount',on_delete=models.PROTECT,null=True,blank=True,related_name='purchase_items',verbose_name='Categoria sem estoque')
     category_snapshot=models.JSONField(default=dict,blank=True,editable=False)
+    expense_date = models.DateField('Competência da despesa', null=True, blank=True)
     nonstock_total=money('Valor sem estoque')
     quantity=models.DecimalField('Quantidade',max_digits=18,decimal_places=4,validators=[MinValueValidator(Decimal('0.0001'))])
     unit_cost=models.DecimalField('Preço unitário (R$)',max_digits=24,decimal_places=6,validators=[MinValueValidator(0)])
@@ -190,3 +191,13 @@ class GroupInvoiceTransfer(models.Model):
     outgoing = models.OneToOneField(StockOperation, on_delete=models.PROTECT, related_name='agro_issue')
     incoming = models.OneToOneField(StockOperation, on_delete=models.PROTECT, related_name='agro_receipt')
     location = models.ForeignKey(StockLocation, on_delete=models.PROTECT)
+
+
+class PurchaseExpenseClassification(models.Model):
+    """Managerial override. The confirmed invoice item is immutable."""
+    company = models.ForeignKey('core.Company', default=1, editable=False, on_delete=models.PROTECT)
+    item = models.OneToOneField(PurchaseItem, on_delete=models.CASCADE, related_name='expense_override')
+    category = models.ForeignKey('expenses.ChartOfAccount', null=True, on_delete=models.PROTECT)
+    snapshot = models.JSONField(default=dict, blank=True)
+    competence = models.DateField()
+    revision = models.PositiveIntegerField(default=1)

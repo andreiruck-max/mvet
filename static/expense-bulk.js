@@ -2,7 +2,7 @@
   const form=document.getElementById('expense-bulk-form');
   if (!form) return;
   const all=document.getElementById('expense-select-all');
-  const boxes=[...form.querySelectorAll('[name="expense_ids"]')];
+  const boxes=[...form.querySelectorAll('[name="expense_ids"],[name="purchase_titles"]')];
   const count=document.getElementById('expense-selection-count');
   const update=() => {
     const selected=boxes.filter(box=>box.checked).length;

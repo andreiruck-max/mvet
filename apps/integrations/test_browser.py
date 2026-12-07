@@ -274,6 +274,11 @@ class BlingBrowser(Fixture, StaticLiveServerTestCase):
             page.locator('#id_products-0-new_name').fill('Produto com nome local')
             page.locator('#id_products-1-mode').select_option('NONSTOCK')
             from playwright.sync_api import expect
+            from datetime import timedelta
+            competence = (invoice.issued_on.replace(day=28) + timedelta(days=4)).replace(day=1)
+            date_field = page.locator('#id_products-1-expense_date')
+            expect(date_field).to_have_value(invoice.issued_on.isoformat())
+            date_field.fill(competence.isoformat())
             search=page.locator('#id_products-1-category-search')
             select=page.locator('#id_products-1-category')
             expect(select.locator('optgroup')).to_have_attribute('label','04 · Estrutura e manutenção')
@@ -303,6 +308,8 @@ class BlingBrowser(Fixture, StaticLiveServerTestCase):
             self.assertEqual(errors,[]);browser.close()
         p=Purchase.objects.get();self.assertEqual(p.total,110)
         self.assertEqual(p.items.get(moves_stock=False).nonstock_total,10)
+        self.assertEqual(p.items.get(moves_stock=False).expense_date,competence)
+        self.assertIsNone(p.items.get(moves_stock=True).expense_date)
         self.assertTrue(Product.objects.filter(sku='NEW-BROWSER',name='Produto com nome local').exists())
 
     def test_purchase_inline_supplier_and_targeted_item_discount(self):

@@ -16,8 +16,7 @@ def list_filters(data):
     return values
 
 
-def expenses(data):
-    rows=Expense.objects.select_related('category','title','supplier')
+def period_dates(data):
     start,end=data.get('start'),data.get('end');today=timezone.localdate()
     period=data.get('period')
     if period=='today':start=end=today
@@ -26,6 +25,17 @@ def expenses(data):
     elif period=='month':start=today.replace(day=1);end=today.replace(day=calendar.monthrange(today.year,today.month)[1])
     elif period=='previous_month':end=today.replace(day=1)-timedelta(days=1);start=end.replace(day=1)
     elif period=='year':start=today.replace(month=1,day=1);end=today.replace(month=12,day=31)
+    return start,end
+
+
+def expenses(data):
+    rows=Expense.objects.filter(company_id=1).select_related('category','title','supplier')
+    if data.get('origin') == 'Compra':
+        return rows.none()
+    if data.get('origin') in ('Manual','Recorrente'):
+        rows=rows.filter(recurrence_of__isnull=data['origin']=='Manual')
+    today=timezone.localdate()
+    start,end=period_dates(data)
     if start:rows=rows.filter(competence__gte=start)
     if end:rows=rows.filter(competence__lte=end)
     if data.get('q'):rows=rows.filter(Q(description__icontains=data['q'])|Q(counterparty__icontains=data['q'])|Q(supplier__legal_name__icontains=data['q']))
@@ -49,14 +59,32 @@ def expenses(data):
 
 def expense_report(data):
     rows=expenses(data).filter(status='ACTIVE').order_by()
-    groups=[];totals={'OPERATING':Decimal('0'),'FINANCIAL':Decimal('0'),'NONE':Decimal('0'),'DEPRECIATION':Decimal('0')}
-    for row in rows.values('category_snapshot').annotate(total=Sum('amount'),count=Count('pk')).order_by('category_snapshot'):
-        snapshot=row['category_snapshot'];path=snapshot.get('path',[])
-        nature=snapshot.get('nature','NONE')
-        label=f"{path[-1]['code']} · {path[-1]['name']}" if path else 'A classificar'
-        groups.append({'label':label,'nature':nature,'amount':row['total'],'count':row['count'],'source_kind':'expense','snapshot':snapshot})
-        totals[nature]+=row['total']
-    return groups,totals
+    from itertools import chain
+    import json
+    from .purchase_rows import NATURES, filtered_items, purchase_rows
+    totals = dict.fromkeys(NATURES, Decimal(0))
+    groups = {}
+    manual = rows.values(snapshot=F('category_snapshot')).annotate(value=Sum('amount'), count=Count('pk'))
+    period = period_dates(data)
+    if data.get('status') in ('paid','pending','overdue'):
+        purchases = (dict(snapshot=r.category_snapshot,value=r.amount,count=1) for r in purchase_rows(data,*period))
+    else:
+        purchases = filtered_items(data,*period).order_by().values('snapshot').annotate(value=Sum('nonstock_total'),count=Count('pk'))
+    for row in chain(manual, purchases):
+        snapshot = row['snapshot']
+        path = snapshot.get('path', [])
+        nature = snapshot.get('nature','NONE')
+        if nature == 'UNCLASSIFIED':
+            nature = 'NONE'
+        key = json.dumps(snapshot,sort_keys=True)
+        if key not in groups:
+            label = f"{path[-1]['code']} · {path[-1]['name']}" if path else 'A classificar'
+            groups[key] = dict(label=label, nature=nature, amount=Decimal(0), count=0,
+                               source_kind='expense', snapshot=snapshot)
+        groups[key]['amount'] += row['value']
+        groups[key]['count'] += row['count']
+        totals[nature] += row['value']
+    return sorted(groups.values(),key=lambda g:g['label']),totals
 
 
 def expense_summary(rows):
@@ -72,3 +100,38 @@ def expense_summary(rows):
         noncash=Sum('amount',filter=active & Q(title__isnull=True),default=Decimal('0')),
         cancelled=Sum('amount',filter=Q(status='CANCELLED'),default=Decimal('0')),
     )
+
+
+
+def ledger(data):
+    from datetime import date
+    from .purchase_rows import purchase_rows
+    rows = list(expenses(data))
+    for row in rows:
+        row.origin = 'Recorrente' if row.recurrence_of_id else 'Manual'
+        row.due = row.title.due_date if row.title_id else None
+        row.paid = row.title.settled if row.title_id else 0
+        row.pending = row.title.remaining if row.title_id else 0
+        row.situation = ('Cancelada' if row.status == 'CANCELLED' else
+                         row.title.display_status if row.title_id else 'Sem movimento financeiro')
+    rows.extend(purchase_rows(data, *period_dates(data)))
+    rows.sort(key=lambda r:(r.competence,r.pk), reverse=True)
+    if data.get('status') in ('pending','overdue'):
+        rows.sort(key=lambda r:r.due or date.max)
+    return rows
+
+
+def ledger_summary(rows):
+    today = timezone.localdate()
+    totals = dict.fromkeys(('total','settled','pending','overdue','noncash','cancelled'), Decimal(0))
+    for row in rows:
+        if row.status == 'CANCELLED':
+            totals['cancelled'] += row.amount
+            continue
+        totals['total'] += row.amount
+        totals['settled'] += row.paid
+        totals['pending'] += row.pending
+        totals['overdue'] += row.overdue if row.origin == 'Compra' else row.pending if row.due and row.due < today else 0
+        if not row.title_id and not getattr(row,'parts',None):
+            totals['noncash'] += row.amount
+    return totals
