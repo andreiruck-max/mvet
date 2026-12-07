@@ -47,6 +47,8 @@ def seed():
 
 
 def metrics():
+    from apps.products.models import Product
+    from apps.inventory.models import StockBalance
     from apps.finance.selectors import cash_summary
     from apps.reporting.selectors import dre
     from apps.commissions.services import balance
@@ -59,9 +61,18 @@ def metrics():
     actor = User.objects.get(username='owner')
     query = QueryDict('', mutable=True)
     query.update(dict(start=DAY.isoformat(),end=DAY.isoformat(),status='all'))
-    return dict(dre={key:report[key] for key in ('sales','expenses','ebitda','result','financial')},
-                cash=cash_summary(DAY, DAY), partner=balance(Payee.objects.get()),
-                exports={kind:build(kind,actor,query).rows for kind in ('cash','titles','expenses')})
+    stock = StockBalance.objects.order_by('product__sku', 'location_id').values_list(
+        'product__sku', 'location_id', 'quantity', 'value', 'average_cost')
+    exports = {}
+    for kind in ('cash', 'titles', 'expenses', 'sales', 'purchases', 'stock', 'dre', 'dashboard'):
+        filters = query.copy()
+        if kind not in ('titles', 'expenses', 'cash'):
+            filters.pop('status')
+        dataset = build(kind, actor, filters)
+        exports[kind] = dict(headers=dataset.headers, rows=dataset.rows, totals=dataset.totals)
+    return dict(products=Product.objects.count(), stock=list(stock),
+                dre={key: report[key] for key in ('sales','expenses','ebitda','result','financial')},
+                cash=cash_summary(DAY, DAY), partner=balance(Payee.objects.get()), exports=exports)
 
 
 def run():
