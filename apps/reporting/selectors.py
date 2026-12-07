@@ -68,7 +68,7 @@ def financial_result(d):
     titles=Title.objects.filter(company_id=1,status='OPEN',opening=False,source='manual',sale__isnull=True,purchase_installment__isnull=True,expense__isnull=True,date__range=(d['start'],d['end']))
     financial=titles.filter(category='FINANCIAL').aggregate(income=Sum('amount',filter=Q(direction='RECEIVE')),expense=Sum('amount',filter=Q(direction='PAY')))
     income=financial['income'] or ZERO;expense=financial['expense'] or ZERO
-    ops=Operation.objects.filter(status='POSTED',date__range=(d['start'],d['end']))
+    ops=Operation.objects.filter(company_id=1,status='POSTED',date__range=(d['start'],d['end']))
     direct=ops.filter(kind='SETTLEMENT').aggregate(income=Sum('interest',filter=Q(title__direction='RECEIVE')),expense=Sum('interest',filter=Q(title__direction='PAY')),discount=Sum('discount'))
     reversals=ops.filter(kind='REVERSAL',reversal_of__kind='SETTLEMENT').aggregate(income=Sum('reversal_of__interest',filter=Q(reversal_of__title__direction='RECEIVE')),expense=Sum('reversal_of__interest',filter=Q(reversal_of__title__direction='PAY')),discount=Sum('reversal_of__discount'))
     income+=(direct['income'] or ZERO)-(reversals['income'] or ZERO)

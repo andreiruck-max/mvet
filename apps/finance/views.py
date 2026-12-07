@@ -149,7 +149,7 @@ def transfer_new(request):
 @login_required
 def operation_detail(request,pk):
     check_read(request.user)
-    op=get_object_or_404(Operation.objects.select_related('title','reversal','reversal_of'),pk=pk)
+    op=get_object_or_404(Operation.objects.select_related('title','reversal','reversal_of'),company_id=1,pk=pk)
     return render(request,'finance/operation.html',{'operation':op,'entries':op.entries.select_related('account'),'form':forms.ReverseForm()})
 
 
@@ -157,7 +157,7 @@ def operation_detail(request,pk):
 @permission_required('core.operate_finance',raise_exception=True)
 @require_POST
 def operation_action(request,pk,action):
-    get_object_or_404(Operation,pk=pk)
+    get_object_or_404(Operation,company_id=1,pk=pk)
     form=forms.ReverseForm(request.POST)
     if form.is_valid():
         try:
