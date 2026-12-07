@@ -138,7 +138,9 @@ class AgroInvoiceTests(TestCase):
         day = date(2026, 12, 3)
         op = StockOperation.objects.create(company_id=1, kind='RECEIPT', actor=actor, date=day, reason='Teste')
         _apply(op, product, location, D(3), D(30))
-        self.send(XML)
+        xml = XML.replace('<vDup>25.00</vDup>', '<vDup>10.00</vDup>').replace('</cobr>',
+            '<dup><nDup>002</nDup><dVenc>2027-02-02</dVenc><vDup>15.00</vDup></dup></cobr>')
+        self.send(xml)
         doc = GroupInvoiceDocument.objects.get()
         url = reverse('agro_transfer', args=[doc.pk])
         payload = {'action':'transfer','location':location.pk}
@@ -153,8 +155,18 @@ class AgroInvoiceTests(TestCase):
             self.assertEqual(balances(), [(1,10),(2,25)])
             product.refresh_from_db()
             self.assertEqual(product.quantity,3)
+            payable_url = reverse('agro_payables', args=[doc.pk])
+            for _ in range(2):
+                self.assertEqual(self.client.post(payable_url, {'action':'book'}).status_code,302)
+            titles = FinancialTitle.objects.order_by('due_date')
+            self.assertEqual(list(titles.values_list('company_id','direction','amount','due_date')), [
+                (2,'PAY',10,date(2027,1,2)), (2,'PAY',15,date(2027,2,2))])
+            self.assertContains(self.client.get(reverse('company_payables')), 'parcela 2')
             for _ in range(2):
                 self.client.post(url, {'action':'reverse','reason':'Depósito incorreto'})
             self.assertEqual(balances(), [(3,30),(0,0)])
             self.assertEqual(StockMovement.objects.count(),5)
-            self.assertFalse(FinancialTitle.objects.exists())
+            self.assertEqual(titles.filter(status='OPEN').count(),2)
+            self.client.post(payable_url, {'action':'cancel','reason':'Documento cancelado'})
+            self.assertEqual(titles.filter(status='CANCELLED').count(),2)
+            self.assertFalse(FinancialTitle.objects.filter(company_id=1).exists())

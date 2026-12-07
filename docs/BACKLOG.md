@@ -1,3 +1,5 @@
+MVet 3.0 — Fluxo do XML até as parcelas da compradora disponível no laboratório. Pendentes baixa pelo banco próprio e conciliação das vendas com saldo negativo.
+
 MVet 3.0 — Transferência pela NF da Agro disponível para saldo comprador não negativo. Pendentes a apropriação de faltas históricas e a geração das parcelas dessa nota.
 
 MVet 3.0 — Conferência do cronograma do XML disponível antes do lançamento financeiro da Agro.
