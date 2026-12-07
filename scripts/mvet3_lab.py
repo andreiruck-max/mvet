@@ -52,17 +52,39 @@ def audit():
     print("Banco/usuário: " + identity)
 
 
+def initialize():
+    with ENV.open("x", encoding="utf-8") as f:
+        f.write("MVET3_SECRET_KEY=" + secrets.token_urlsafe(48) + "\n")
+        f.write("MVET3_DB_PASSWORD=" + secrets.token_urlsafe(32) + "\n")
+    ENV.chmod(0o600)
+    print("Configuração de laboratório criada.")
+
+
+def start_lab():
+    if not ENV.exists():
+        initialize()
+    validate_config()
+    run("build", "lab-web", "lab-gateway")
+    run("up", "-d", "--wait", "lab-db")
+    audit()
+    for command in (("migrate", "--noinput"), ("setup_mvet",), ("check",)):
+        run("run", "--rm", "--no-deps", "lab-web", "python", "manage.py", *command)
+    run("up", "-d", "lab-web", "lab-gateway")
+    if sql("SELECT EXISTS(SELECT 1 FROM auth_user WHERE is_active AND is_superuser)") == "f":
+        print("Crie seu primeiro usuário com: python scripts/mvet3_lab.py create-login")
+    print("Acesso local do MVet 3.0: http://127.0.0.1:8001/entrar/")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["init", "build", "start-db", "audit", "migrate",
-                                           "setup", "up", "stop", "check", "restore-test"])
+                                           "setup", "up", "stop", "check", "restore-test", "start", "create-login"])
     action = parser.parse_args().action
     if action == "init":
-        with ENV.open("x", encoding="utf-8") as f:
-            f.write("MVET3_SECRET_KEY=" + secrets.token_urlsafe(48) + "\n")
-            f.write("MVET3_DB_PASSWORD=" + secrets.token_urlsafe(32) + "\n")
-        ENV.chmod(0o600)
-        print("Configuração de laboratório criada; nenhuma credencial de produção usada.")
+        initialize()
+        return
+    if action == "start":
+        start_lab()
         return
     validate_config()
     if action == "build":
@@ -77,6 +99,8 @@ def main():
             command = {"migrate": ["migrate", "--noinput"], "setup": ["setup_mvet"],
                        "check": ["check"]}[action]
             run("run", "--rm", "--no-deps", "lab-web", "python", "manage.py", *command)
+        elif action == "create-login":
+            run("run", "--rm", "--no-deps", "lab-web", "python", "manage.py", "createsuperuser")
         elif action == "up":
             run("up", "-d", "lab-web", "lab-gateway")
         elif action == "restore-test":

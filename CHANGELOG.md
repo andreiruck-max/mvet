@@ -1,5 +1,8 @@
 MVet 3.0 — Extrato bancário da Agro com saldo por movimento e acesso à parcela de origem.
 
+
+MVet 3.0 — Inicialização do laboratório e criação de login pelo PowerShell.
+
 MVet 3.0 — Pagamento e estorno de parcelas de NF interempresa na conta bancária da Agro.
 
 MVet 3.0 — Isolamento do livro bancário por empresa nos vínculos de operações, estornos e DRE.
