@@ -58,3 +58,7 @@ O workflow Historical migration executa a main auditada, cria venda, compra de c
 ### Identidade do contexto
 
 O seletor determina o nome e a cor em cabeçalhos, navegação, formulários e modais. Mercadovet usa #1B1C4A, MVet Agro usa #14532D e Grupo MVet usa #334155. A consulta empresarial de contas a pagar usa a mesma base visual.
+
+### Conferência fiscal de compras
+
+O cenário Chromium dos PRs #97 e #98 importa uma nota sintética de R$ 110 com IPI de R$ 10 e ST externa de R$ 20 por NCM, verifica o custo de R$ 130, confirma o compromisso e cancela uma parcela. A conferência mantém a identificação da compradora e o comprovante do crédito por item. A tela da compra mostra a categoria corrigida da despesa de consumo. O cenário passou em PostgreSQL 16 e Chromium.
