@@ -25,6 +25,12 @@ def titles(data, *, company_id=1):
     return rows.order_by(data.get('sort') or 'due_date','pk')
 
 
+def pending_cash_titles(end):
+    return Title.objects.filter(company_id=1,status='OPEN', settled__lt=F('amount'), due_date__lte=end).annotate(
+        forecast_account_id=Case(When(due_payment__enabled=True, then=F('due_payment__account_id')),
+                                 default=F('account_id')))
+
+
 def daily_cash(start,end,account_id=None, *, active_only=False):
     """Bounded report. Actual ledger is immutable; balances are derived, never cached."""
     today=timezone.localdate()
@@ -49,14 +55,22 @@ def daily_cash(start,end,account_id=None, *, active_only=False):
             forecast[(row['account_id'],date)]+=row['total']
             forecast_credits[(row['account_id'],date)]+=row['credit'] or ZERO
             forecast_debits[(row['account_id'],date)]-=row['debit'] or ZERO
-    pending=Title.objects.filter(company_id=1,status='OPEN',settled__lt=F('amount'),due_date__lte=end).annotate(forecast_account_id=Case(When(due_payment__enabled=True,then=F('due_payment__account_id')),default=F('account_id')))
-    for row in pending.filter(forecast_account_id__in=ids).values('forecast_account_id','due_date').annotate(total=Sum(F('amount')-F('settled'),filter=Q(direction='RECEIVE')),pay=Sum(F('amount')-F('settled'),filter=Q(direction='PAY'))):
-        date=max(row['due_date'],today,opening_dates[row['forecast_account_id']])
-        if date<=end:
-            forecast[(row['forecast_account_id'],date)]+=(row['total'] or ZERO)-(row['pay'] or ZERO)
-            forecast_credits[(row['forecast_account_id'],date)]+=row['total'] or ZERO
-            forecast_debits[(row['forecast_account_id'],date)]+=row['pay'] or ZERO
-    unallocated=pending.filter(forecast_account_id__isnull=True).aggregate(pay=Sum(F('amount')-F('settled'),filter=Q(direction='PAY')),receive=Sum(F('amount')-F('settled'),filter=Q(direction='RECEIVE')))
+    pending = pending_cash_titles(end)
+    unallocated = {'pay': ZERO, 'receive': ZERO}
+    forecast_titles = pending.filter(Q(forecast_account_id__in=ids) | Q(forecast_account_id__isnull=True))
+    for row in forecast_titles.order_by().values('forecast_account_id', 'due_date').annotate(
+            receive=Sum(F('amount')-F('settled'), filter=Q(direction='RECEIVE')),
+            pay=Sum(F('amount')-F('settled'), filter=Q(direction='PAY'))):
+        bank = row['forecast_account_id']
+        received, paid = row['receive'] or ZERO, row['pay'] or ZERO
+        if bank is None:
+            unallocated['receive'] += received
+            unallocated['pay'] += paid
+        date = max(row['due_date'], today, opening_dates.get(bank, today))
+        if date <= end:
+            forecast[(bank,date)] += received - paid
+            forecast_credits[(bank,date)] += received
+            forecast_debits[(bank,date)] += paid
     result=[]
     for account in accounts:
         balance=account.opening_balance+prior.get(account.pk,ZERO) if account.opening_date<=start else ZERO
@@ -71,7 +85,17 @@ def daily_cash(start,end,account_id=None, *, active_only=False):
             projected+=credit-debit+forecast[(account.pk,date)]
             result.append(dict(account=account,date=date,initial=begin,credits=credit,debits=debit,final=balance,projected=projected,projected_credits=credit+forecast_credits[(account.pk,date)],projected_debits=debit+forecast_debits[(account.pk,date)],forecast=forecast[(account.pk,date)]))
             date+=timedelta(days=1)
-    return result, {k:v or ZERO for k,v in unallocated.items()}
+    if account_id is None and end >= today and any(unallocated.values()):
+        balance = sum((value for (bank, day), value in forecast.items() if bank is None and day < start), ZERO)
+        day = max(start, today)
+        while day <= end:
+            key = (None, day)
+            balance += forecast[key]
+            result.append(dict(account=None, date=day, initial=ZERO, credits=ZERO, debits=ZERO, final=ZERO,
+                               projected=balance, projected_credits=forecast_credits[key],
+                               projected_debits=forecast_debits[key], forecast=forecast[key]))
+            day += timedelta(days=1)
+    return result, unallocated
 
 
 def cash_summary(start, end, account_id=None, *, active_only=False):
@@ -85,8 +109,6 @@ def summarize_cash(rows, unallocated, end, account_id=None):
     final_rows = [row for row in rows if row['date'] == end]
     actual = sum((row['final'] for row in final_rows), ZERO)
     projected = sum((row['projected'] for row in final_rows), ZERO)
-    if not account_id and end >= timezone.localdate():
-        projected += unallocated['receive'] - unallocated['pay']
     return {'actual': actual, 'projected': projected, 'unallocated': unallocated, 'end': end}
 
 
@@ -96,7 +118,9 @@ def cash_matrix(rows, dates, mode='projected'):
     totals = {day: {'credits': ZERO, 'debits': ZERO, 'balance': ZERO} for day in dates}
     for row in rows:
         account = row['account']
-        group = accounts.setdefault(account.pk, {'account': account, 'by_date': {}})
+        if account is None and mode == 'actual':
+            continue
+        group = accounts.setdefault(account, {'account': account, 'by_date': {}})
         cell = {'date': row['date'],
                 'credits': row['credits'] if mode == 'actual' else row['projected_credits'],
                 'debits': row['debits'] if mode == 'actual' else row['projected_debits'],
@@ -108,7 +132,7 @@ def cash_matrix(rows, dates, mode='projected'):
              for group in accounts.values()], [dict(totals[day], date=day) for day in dates])
 
 
-def account_statement(account, start, end):
+def account_statement(account, start, end, *, category=None):
     from django.db.models import Case, When, Value, Window, DecimalField
     money=DecimalField(max_digits=24,decimal_places=2)
     prior=Entry.objects.filter(account=account,operation__status='POSTED',operation__date__lt=start).aggregate(total=Sum('amount'))['total'] or ZERO
@@ -116,7 +140,98 @@ def account_statement(account, start, end):
     rows=Entry.objects.filter(account=account,operation__date__range=(start,end)).select_related('operation','operation__title').order_by('operation__date','pk')
     # Opening can occur inside the selected range; every entry is on/after it.
     running_base=account.opening_balance+prior
+    if category:
+        # SQL filters run before window functions. For filtered rows, compute the
+        # balance against the whole ledger through that entry (ties use the PK).
+        from django.db.models import OuterRef, Subquery
+        from django.db.models.functions import Coalesce
+        posted_through_row = Entry.objects.filter(account=account, operation__status='POSTED').filter(
+            Q(operation__date__lt=OuterRef('operation__date')) |
+            Q(operation__date=OuterRef('operation__date'), pk__lte=OuterRef('pk')))
+        subtotal = posted_through_row.order_by().values('account_id').annotate(value=Sum('amount')).values('value')
+        rows = category_entries(rows, category).annotate(running_balance=Value(account.opening_balance,
+            output_field=money) + Coalesce(Subquery(subtotal, output_field=money), Value(ZERO, output_field=money)))
+        return rows, initial
     rows=rows.annotate(running_balance=Value(running_base,output_field=money)+Window(
         expression=Sum(Case(When(operation__status='POSTED',then=F('amount')),default=Value(ZERO),output_field=money)),
         order_by=[F('operation__date').asc(),F('pk').asc()]))
     return rows, initial
+
+
+def withdrawals(start, end, account_id=None):
+    from django.db.models import Q
+    from .models import FinancialEntry
+    rows=FinancialEntry.objects.filter(company_id=1,operation__status='POSTED',operation__date__range=(start,end)).filter(
+        Q(operation__title__category='WITHDRAWAL') | Q(operation__reversal_of__title__category='WITHDRAWAL'))
+    if account_id: rows=rows.filter(account_id=account_id)
+    rows=rows.select_related('account','operation__title','operation__reversal_of__title').order_by('-operation__date','-pk')
+    outgoing=ZERO; incoming=ZERO
+    months={}; people={}
+    for row in rows:
+        if row.amount < 0: outgoing-=row.amount
+        else: incoming+=row.amount
+        title=row.operation.title or row.operation.reversal_of.title
+        row.person=title.counterparty or 'Sócio não informado'
+        month=row.operation.date.replace(day=1)
+        months[month]=months.get(month,ZERO)-row.amount
+        people[row.person]=people.get(row.person,ZERO)-row.amount
+    return dict(rows=rows,outgoing=outgoing,incoming=incoming,net=outgoing-incoming,
+        months=sorted(months.items()),people=sorted(people.items()))
+
+
+def category_entries(entries, category):
+    return entries.filter(Q(operation__title__category=category) |
+                          Q(operation__reversal_of__title__category=category))
+
+
+def classification_flow(start, end, *, category=None, account=None, projected=False):
+    """Net actual cash by posting date. Open principal uses its forecast account.
+    A future settlement is already reserved and only appears on its posting date.
+    """
+    from django.db.models.functions import Coalesce
+    booked = Entry.objects.filter(company_id=1,operation__status='POSTED', operation__date__range=(start, end))
+    booked = booked.annotate(
+        classification=Coalesce('operation__title__category', 'operation__reversal_of__title__category'),
+        direction=Coalesce('operation__title__direction', 'operation__reversal_of__title__direction'))
+    booked = booked.exclude(classification__isnull=True)
+    pending = Title.objects.filter(company_id=1,status='OPEN', settled__lt=F('amount'), due_date__lte=end).annotate(
+        forecast_account=Case(When(due_payment__enabled=True, then='due_payment__account'), default='account'))
+    if category and category != 'all_classified':
+        booked = booked.filter(classification=category)
+        pending = pending.filter(category=category)
+    if account:
+        booked = booked.filter(account=account)
+        pending = pending.filter(forecast_account=account.pk)
+    today = timezone.localdate()
+    if not projected or start > today:
+        pending = pending.filter(due_date__gte=start)
+    if projected and end < today:
+        pending = pending.none()
+    flows = defaultdict(lambda: dict(paid=ZERO, received=ZERO, payable=ZERO, receivable=ZERO))
+    for day, code, direction, amount in booked.order_by().values_list(
+            'operation__date', 'classification', 'direction').annotate(total=Sum('amount')):
+        if direction == 'PAY':
+            flows[day, code]['paid'] -= amount
+        else:
+            flows[day, code]['received'] += amount
+    for due, code, direction, amount in pending.order_by().values_list(
+            'due_date', 'category', 'direction').annotate(total=Sum(F('amount') - F('settled'))):
+        day = max(today, due) if projected else due
+        flows[day, code]['payable' if direction == 'PAY' else 'receivable'] += amount
+    labels = dict(Title.CATEGORIES)
+    return [dict(date=day, category=code, label=labels[code], **values)
+            for (day, code), values in sorted(flows.items())]
+
+
+def classified_cash_report(data):
+    rows = classification_flow(data['start'], data['end'], category=data['category'],
+        account=data.get('account'), projected=data['mode'] == 'projected')
+    keys = ('paid', 'received', 'payable', 'receivable')
+    totals = {key: ZERO for key in keys}
+    by_category = {}
+    for row in rows:
+        group = by_category.setdefault(row['label'], {key: ZERO for key in keys})
+        for key in keys:
+            group[key] += row[key]
+            totals[key] += row[key]
+    return dict(rows=rows, totals=totals, by_category=sorted(by_category.items()))

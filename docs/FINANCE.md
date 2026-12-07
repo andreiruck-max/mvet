@@ -113,3 +113,5 @@ O PostgreSQL exige o mesmo CNPJ para a operação original, seu estorno, seus mo
 No laboratório, em Agro → Contas a pagar, abra a parcela de NF interempresa para registrar uma baixa total ou parcial na conta efetiva. Informe principal, juros e desconto. O filtro Pagas mantém o histórico e o estorno com motivo. Pagamentos ativos bloqueiam o cancelamento das parcelas e o estorno da transferência de propriedade. O registro movimenta apenas o livro interno.
 
 Em Agro → Contas bancárias → Ver extrato, o período exibe saldo de abertura, movimentos, saldo acumulado e saldo final. O vínculo da parcela também está disponível no estorno.
+
+Na Mercadovet, a classificação do lançamento manual é obrigatória. O formulário indica o efeito na DRE; o relatório de retiradas usa a data efetiva e desconta estornos. O pagamento no vencimento registra o saldo restante na data de vencimento. As duplicatas da Agro mantêm o livro bancário da própria compradora.

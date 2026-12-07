@@ -5,15 +5,14 @@ from django.test import TestCase, Client
 from django.urls import reverse
 from django.core.exceptions import PermissionDenied, ValidationError
 from .tests import Fixture
-from .models import DuePayment, FinancialOperation, FinancialTitle
-from .due_payments import configure, tick
+from .models import DuePayment, FinancialOperation
+from .due_payments import confirm, tick
 from . import selectors
 
 
 class DuePaymentTests(Fixture,TestCase):
-    def schedule(self,title,**kwargs):
-        title.refresh_from_db()
-        return configure(actor=self.admin,title_id=title.pk,account_id=self.a.pk,enabled=True,revision=title.revision,**kwargs)
+    def schedule(self,title):
+        return DuePayment.objects.create(title=title, account=self.a, actor=self.admin, enabled=True)
 
     def test_runs_at_due_date_once_after_partial_payment(self):
         due=self.today+timedelta(days=2);t=self.title(due_date=due)
@@ -27,18 +26,18 @@ class DuePaymentTests(Fixture,TestCase):
 
     def test_cancel_schedule_and_permission_revocation(self):
         t=self.title();obj=self.schedule(t);t.refresh_from_db()
-        configure(actor=self.admin,title_id=t.pk,account_id=None,enabled=False,revision=t.revision)
+        confirm(actor=self.admin,title_id=t.pk,account_id=None,cancel_schedule=True,revision=t.revision)
         tick();self.assertFalse(t.operations.exists())
-        self.schedule(t);self.admin.is_active=False;self.admin.save()
+        obj.enabled=True;obj.save();self.admin.is_active=False;self.admin.save()
         tick();obj.refresh_from_db();self.assertFalse(obj.enabled);self.assertIn('Permissão',obj.message)
         self.assertFalse(t.operations.exists())
 
     def test_late_worker_preserves_due_date_and_stale_submission_rejected(self):
         t=self.title();self.schedule(t)
-        with self.assertRaises(ValidationError):configure(actor=self.admin,title_id=t.pk,account_id=self.a.pk,enabled=True,revision=0)
+        with self.assertRaises(ValidationError):confirm(actor=self.admin,title_id=t.pk,account_id=self.a.pk,revision=9)
         with patch('django.utils.timezone.localdate',return_value=self.today+timedelta(days=3)):tick()
         self.assertEqual(t.operations.get().date,self.today)
-        with self.assertRaises(PermissionDenied):configure(actor=self.seller,title_id=t.pk,account_id=self.a.pk,enabled=True,revision=0)
+        with self.assertRaises(PermissionDenied):confirm(actor=self.seller,title_id=t.pk,account_id=self.a.pk,revision=0)
 
     def test_get_never_pays_and_post_requires_csrf(self):
         t=self.title();self.client.force_login(self.admin)
@@ -53,3 +52,64 @@ class DuePaymentTests(Fixture,TestCase):
         t=self.title();obj=self.schedule(t)
         services.cancel_title(actor=self.admin,pk=t.pk,reason='Cancelado')
         tick();obj.refresh_from_db();self.assertFalse(obj.enabled);self.assertFalse(t.operations.exists())
+
+    def test_confirm_future_in_realized_only_on_due_date_without_duplicate(self):
+        due = self.today + timedelta(days=5)
+        title = self.title(due_date=due)
+        self.settle(title, principal=D(40), actual=D(40))
+        title.refresh_from_db()
+        self.client.force_login(self.admin)
+        endpoint = reverse('financial_due_payment', args=[title.pk])
+        data = dict(action='pay', account=self.b.pk, revision=title.revision)
+        response = self.client.post(endpoint, data)
+        self.assertEqual(response.status_code, 302, response.context and response.context['form'].errors)
+        self.client.post(endpoint, data)
+        with patch('django.utils.timezone.localdate', return_value=due):
+            tick()
+        title.refresh_from_db()
+        self.assertEqual(title.remaining, 0)
+        self.assertEqual(title.operations.count(), 2)
+        op = title.due_payment.operation
+        self.assertEqual((op.date, op.status, op.entries.get().amount), (due, 'POSTED', -60))
+        rows, _ = selectors.daily_cash(self.today, due, self.b.pk)
+        self.assertEqual(rows[0]['final'], 0)
+        self.assertEqual((rows[-1]['debits'], rows[-1]['projected_debits']), (60, 60))
+        from .services import reverse as reverse_payment
+        reverse_payment(actor=self.admin, pk=op.pk, date=self.today, reason='Banco cancelou')
+        title.refresh_from_db()
+        self.assertEqual(title.remaining, 60)
+        self.assertEqual(selectors.cash_summary(self.today, due)['actual'], 960)
+        self.assertEqual(selectors.cash_summary(self.today, due)['projected'], 900)
+
+    def test_unassigned_forecast_enters_company_on_each_due_date(self):
+        first = self.today + timedelta(days=2)
+        second = first + timedelta(days=1)
+        self.title(due_date=first, account=None, amount=D(75))
+        self.title(direction='RECEIVE', due_date=second, account=None, amount=D(25))
+        self.client.force_login(self.admin)
+        params = dict(start=self.today, end=second, mode='projected', period='')
+        response = self.client.get(reverse('finance'), params)
+        totals = response.context['day_totals']
+        self.assertEqual([row['balance'] for row in totals], [1000, 1000, 925, 950])
+        self.assertEqual((totals[-2]['debits'], totals[-1]['credits']), (75, 25))
+        self.assertEqual(response.context['summary']['projected'], 950)
+        self.assertContains(response, 'Sem conta definida')
+        for mode, bank in [('actual', ''), ('projected', self.a.pk)]:
+            response = self.client.get(reverse('finance'), dict(params, mode=mode, account=bank))
+            self.assertEqual(response.context['day_totals'][-1]['balance'], 1000)
+
+    def test_payment_forecast_detail_and_exports(self):
+        from apps.reporting.datasets import build
+        from apps.reporting.files import xlsx, pdf
+        due = self.today + timedelta(days=3)
+        title = self.title(due_date=due)
+        self.title(due_date=due, account=None, amount=D(20))
+        self.client.force_login(self.admin)
+        endpoint = reverse('financial_day', args=[self.a.pk, due.isoformat()])
+        self.assertContains(self.client.get(endpoint, {'mode':'projected'}), title.description)
+        self.assertNotContains(self.client.get(endpoint, {'mode':'actual'}), title.description)
+        dataset = build('cash', self.admin, dict(start=due, end=due, mode='projected'))
+        self.assertEqual(sum(r['projected_debits'] for r in dataset.cash), 120)
+        self.assertIn('Sem conta definida', [r[1] for r in dataset.rows])
+        self.assertTrue(xlsx(dataset, 'Teste').startswith(b'PK'))
+        self.assertTrue(pdf(dataset, 'Teste').startswith(b'%PDF'))

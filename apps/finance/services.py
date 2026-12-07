@@ -86,6 +86,7 @@ def _create_title(*, actor, key, data, source, company_id):
     _require_owner(company_id,actor)
     require(actor,'core.create_financial_titles')
     require(actor,'core.operate_finance'); domain_lock()
+    if source not in {'manual','purchase_tax'}:raise ValidationError('Origem de título inválida.')
     allowed = {'direction','description','counterparty','date','due_date','amount','account','category','opening','notes'}
     if set(data)-allowed: raise ValidationError('Campo de título inválido.')
     data={**data,'amount':number(data['amount'],CENT)}
@@ -97,12 +98,15 @@ def _create_title(*, actor, key, data, source, company_id):
         if existing.company_id != company_id or existing.source != source:
             raise ValidationError('Origem ou empresa do título incompatível.')
         return existing
+    if source == 'manual' and (data.get('category') not in dict(Title.CATEGORIES) or data['category']=='OPERATING'):
+        raise ValidationError('Selecione a classificação. Registre despesas operacionais no módulo Despesas.')
+    if source == 'manual' and (data['category']=='OPENING') != bool(data.get('opening')):
+        raise ValidationError('Para uma abertura, selecione Pendência de abertura e marque a opção anterior ao corte.')
     title = Title(company_id=company_id,key=key,fingerprint=fingerprint,actor=actor,source=source,**data)
     number(title.amount,CENT)
     cutoff = Company.objects.get(pk=company_id).cutover_date
     if title.opening:
         if title.date >= cutoff: raise ValidationError('Pendência de abertura exige origem anterior ao corte.')
-        title.category='OPENING'
     else: validate_date(title.date, future=True)
     if title.due_date < title.date: raise ValidationError('Vencimento anterior à origem.')
     if title.account_id:
@@ -114,17 +118,17 @@ def _create_title(*, actor, key, data, source, company_id):
 
 
 @transaction.atomic
-def account_entry(*, actor, account_id, key, direction, date, description, amount, category, notes=''):
+def account_entry(*, actor, account_id, key, direction, date, description, amount, category, notes='', counterparty=''):
     """Manual cash entry via the existing obligation and settlement ledger."""
     require(actor,'core.view_finance'); require(actor,'core.operate_finance')
     require(actor,'core.create_financial_titles')
-    if direction not in ('PAY','RECEIVE') or category not in dict(Title.CATEGORIES) or category=='OPENING':
+    if direction not in ('PAY','RECEIVE') or category not in dict(Title.CATEGORIES) or category in ('OPERATING','OPENING'):
         raise ValidationError('Tipo ou classificação inválidos.')
     require(actor,'core.pay_titles' if direction=='PAY' else 'core.receive_titles')
     domain_lock(); validate_date(date, future=True)
     account=account_for(account_id,date)
     title=create_title(actor=actor,key=key,data=dict(direction=direction,description=description,date=date,
-        due_date=date,amount=amount,account=account,category=category,opening=False,notes=notes))
+        due_date=date,amount=amount,account=account,category=category,opening=False,notes=notes,counterparty=counterparty))
     return settle(actor=actor,key=uuid5(UUID(str(key)),'account-entry-settlement'),title_id=title.pk,
         account_id=account_id,date=date,principal=amount,interest=ZERO,discount=ZERO,actual=amount,notes=notes,revision=0)
 
@@ -264,8 +268,13 @@ def cancel_title(*, actor, pk, reason):
     require(actor,'core.cancel_financial_titles')
     require(actor,'core.operate_finance'); domain_lock()
     title=Title.objects.select_for_update().get(company_id=1,pk=pk)
-    if title.purchase_installment_id or title.sale_id or hasattr(title,'expense'): raise ValidationError('Cancele pela compra, venda ou despesa de origem, após estornar liquidações.')
+    if title.sale_id or hasattr(title,'expense'): raise ValidationError('Cancele pela compra, venda ou despesa de origem, após estornar liquidações.')
     _cancel_titles(actor,Title.objects.filter(pk=pk),reason)
+    if title.purchase_installment_id:
+        installment=title.purchase_installment
+        if installment.status!='CANCELLED':
+            installment.status='CANCELLED';installment.save(update_fields=['status'])
+            audit(actor,installment,'cancel_purchase_installment',{'status':'PENDING'},{'status':'CANCELLED','reason':reason,'title':pk})
 
 
 def _cancel_titles(actor, rows, reason):

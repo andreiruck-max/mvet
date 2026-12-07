@@ -45,6 +45,7 @@ def payables(d):
     if d.get('purchase_start'):rows=rows.filter(purchase_installment__purchase__date__gte=d['purchase_start'])
     if d.get('purchase_end'):rows=rows.filter(purchase_installment__purchase__date__lte=d['purchase_end'])
     status=d.get('status') or 'all'
+    if d.get('category'): rows=rows.filter(category=d['category'])
     if status=='paid':rows=rows.filter(settled=F('amount'))
     elif status in ['pending','overdue']:rows=rows.filter(settled__lt=F('amount'))
     if status=='overdue':rows=rows.filter(due_date__lt=timezone.localdate())

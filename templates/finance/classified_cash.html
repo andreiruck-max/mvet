@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>Fluxo por classificação</h1>
+{% include 'finance/nav.html' %}{% include 'reporting/export_buttons.html' with kind='cash' allowed=perms.core.export_finance %}
+<form method="get" class="panel filter-bar">{{ form.as_p }}<button>Consultar</button></form>
+<p>Valores em R$. Pagamentos e recebimentos usam a data efetiva da baixa, líquidos dos estornos. Pendentes mostram o principal em aberto {% if form.cleaned_data.mode == 'projected' %}na data prevista, com vencidos projetados para hoje{% else %}por vencimento{% endif %}.</p>
+{% if form.cleaned_data.category == 'all_classified' %}
+<div class="panel table-wrap"><table><caption>Total por classificação</caption>
+<thead><tr><th>Classificação</th><th>Pago</th><th>Recebido</th><th>A pagar</th><th>A receber</th></tr></thead><tbody>
+{% for label, amounts in by_category %}<tr><th scope="row">{{ label }}</th><td>{{ amounts.paid|floatformat:'2g' }}</td><td>{{ amounts.received|floatformat:'2g' }}</td><td>{{ amounts.payable|floatformat:'2g' }}</td><td>{{ amounts.receivable|floatformat:'2g' }}</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
+<div class="panel table-wrap"><table><thead><tr><th>Data</th><th>Classificação</th><th>Pago</th><th>Recebido</th><th>A pagar</th><th>A receber</th></tr></thead>
+<tbody>{% for r in page %}<tr><td>{{ r.date|date:'d/m/Y' }}</td><td>{{ r.label }}</td><td>{{ r.paid|floatformat:'2g' }}</td><td>{{ r.received|floatformat:'2g' }}</td><td>{{ r.payable|floatformat:'2g' }}</td><td>{{ r.receivable|floatformat:'2g' }}</td></tr>
+{% empty %}<tr><td colspan="6">Nenhum lançamento no período.</td></tr>{% endfor %}</tbody>
+<tfoot><tr><th colspan="2">Total no período</th><td>{{ totals.paid|floatformat:'2g' }}</td><td>{{ totals.received|floatformat:'2g' }}</td><td>{{ totals.payable|floatformat:'2g' }}</td><td>{{ totals.receivable|floatformat:'2g' }}</td></tr></tfoot></table></div>
+{% include 'finance/pagination.html' %}
+{% endblock %}

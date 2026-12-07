@@ -53,7 +53,7 @@ def sheet_xml(dataset, company, *, horizontal=False):
     if horizontal:count=1+3*len({r['date'] for r in dataset.cash})
     for i in range(1,count+1):
         label=dataset.headers[i-1] if not horizontal and i<=len(dataset.headers) else ''
-        width=40 if any(x in label.upper() for x in ['PRODUTO','DESCRI','FORNECEDOR','CATEGORIA']) else 20
+        width=40 if any(x in label.upper() for x in ['PRODUTO','DESCRI','FORNECEDOR','CATEGORIA','CLASSIFICAÇÃO']) else 20
         if dataset.title=='ESTOQUE MVET':width={'SKU':9.14,'PRODUTO':63,'QTD':11.425,'CUSTO':12.71,'VALOR TOTAL':12.71}.get(label,width)
         elif dataset.title=='Compras':width={'DATA COMPRA':14.855,'NF':8.71,'FORNECEDOR':40.57,'VCTO':11.425,'VALOR':13.855,'PRODUTOS':141.71}.get(label,width)
         elif dataset.title=='Vendas':width={'DATA':12,'NF':7.71,'VALOR':11.14,'DESCONTO':16.855,'FRETE RECEBIDO':16.855,'TOTAL':13.425,'FRETE PAGO':16.71,'DIF FRETE':15.57,'CMV histórico':12.285,'SIMPLES':15.71,'TAXAS':10.285}.get(label,width)
@@ -61,8 +61,8 @@ def sheet_xml(dataset, company, *, horizontal=False):
         SubElement(cols,'col',min=str(i),max=str(i),width=str(width),customWidth='1')
     data=SubElement(root,'sheetData');merges=[]
     if horizontal:
-        days=sorted({r['date'] for r in dataset.cash});accounts={r['account'].pk:str(r['account']) for r in dataset.cash}
-        lookup={(r['account'].pk,r['date']):r for r in dataset.cash}
+        days=sorted({r['date'] for r in dataset.cash});accounts={getattr(r['account'], 'pk', None):str(r['account'] or 'Sem conta definida') for r in dataset.cash}
+        lookup={(getattr(r['account'], 'pk', None),r['date']):r for r in dataset.cash}
         row=SubElement(data,'row',r='1',ht='28',customHeight='1');cell(row,1,'Conta',1)
         for j,day in enumerate(days):
             col=2+j*3;cell(row,col,day,1);merges.append(f'{column(col)}1:{column(col+2)}1')
@@ -172,6 +172,9 @@ def pdf(dataset, company):
         data = [[p('Indicador', HEADER), p('Valor', HEADER)]]
         data += [[p(METRICS.get(key, key)), p(value, NUMBER)] for key, value in dataset.totals.items()]
         story.append(table(data, [report.width*.65, report.width*.35]))
+    if dataset.title == 'Fluxo por classificação':
+        for section in getattr(dataset, 'sections', []):
+            story += [p(section.title, SECTION), dataset_table(section, report.width, list(range(len(section.headers))))]
     if hasattr(dataset, 'locations'):
         story += [p('Estoque por local', SECTION),
                   dataset_table(dataset.locations, report.width, list(range(len(dataset.locations.headers))))]
