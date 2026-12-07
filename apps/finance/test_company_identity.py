@@ -50,3 +50,31 @@ class AccountCompanyMigrationTests(TransactionTestCase):
                 self.assertEqual(cursor.fetchone(), trigger)
         finally:
             MigrationExecutor(connection).migrate(latest)
+
+
+class AgroAccountAccessTests(TestCase):
+    def test_agro_bank_same_name_separate_opening_and_legacy_flow(self):
+        from django.contrib.auth.models import User
+        from django.urls import reverse
+        from .selectors import daily_cash
+        Company.objects.get_or_create(pk=1)
+        Company.objects.update_or_create(pk=2, defaults={'cnpj':'12345678000199','active':True})
+        day = date(2026, 9, 15)
+        primary = FinancialAccount.objects.create(company_id=1, name='Inter', kind='BANK',
+                                                  opening_date=day, opening_balance=100)
+        self.client.force_login(User.objects.create_superuser('bank-master'))
+        with self.settings(COMPANY_CONTEXT_ENABLED=True):
+            url = reverse('agro_accounts')
+            self.assertEqual(self.client.get(url).status_code,403)
+            self.client.post(reverse('company_context'), {'company':'2'})
+            response = self.client.post(url, {'name':'Inter','kind':'BANK','institution':'Agro Banco',
+                                              'opening_date':day.isoformat(),'opening_balance':'200','active':'on'})
+            self.assertEqual(response.status_code,302)
+            self.assertContains(self.client.get(url),'Agro Banco')
+            self.assertEqual(self.client.get(reverse('agro_account_edit',args=[primary.pk])).status_code,404)
+            agro = FinancialAccount.objects.get(company_id=2)
+            self.client.post(reverse('company_context'), {'company':'1'})
+            self.assertNotContains(self.client.get(reverse('financial_accounts')), 'Agro Banco')
+            self.assertEqual(self.client.get(reverse('financial_account',args=[agro.pk])).status_code,404)
+            rows, _ = daily_cash(day,day)
+            self.assertEqual([(row['account'].pk,row['final']) for row in rows], [(primary.pk,100)])

@@ -26,14 +26,14 @@ class TitleForm(forms.ModelForm):
         widgets={'date':DateInput(),'due_date':DateInput()}
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
-        self.fields['account'].queryset=Account.objects.filter(active=True)
+        self.fields['account'].queryset=Account.objects.filter(company_id=1,active=True)
         self.fields['date'].initial=timezone.localdate
         self.fields['due_date'].initial=timezone.localdate
 
 
 class ScheduleForm(forms.Form):
     due_date=forms.DateField(label='Novo vencimento',widget=DateInput())
-    account=forms.ModelChoiceField(label='Conta prevista',queryset=Account.objects.filter(active=True),required=False)
+    account=forms.ModelChoiceField(label='Conta prevista',queryset=Account.objects.filter(company_id=1,active=True),required=False)
     notes=forms.CharField(label='Observação',max_length=500,required=False)
     revision=forms.IntegerField(widget=forms.HiddenInput)
 
@@ -41,7 +41,7 @@ class ScheduleForm(forms.Form):
 class SettlementForm(forms.Form):
     key=forms.UUIDField(initial=uuid4,widget=forms.HiddenInput)
     revision=forms.IntegerField(widget=forms.HiddenInput)
-    account=forms.ModelChoiceField(label='Conta efetiva',queryset=Account.objects.filter(active=True))
+    account=forms.ModelChoiceField(label='Conta efetiva',queryset=Account.objects.filter(company_id=1,active=True))
     date=forms.DateField(label='Data da baixa',widget=DateInput(),initial=timezone.localdate,help_text='Aceita data futura: a baixa aparece no realizado na data informada.')
     principal=forms.DecimalField(label='Principal a baixar (R$)',max_digits=18,decimal_places=2,min_value=Decimal('0.01'))
     interest=forms.DecimalField(label='Juros / acréscimos (R$)',initial=0,max_digits=18,decimal_places=2,min_value=0)
@@ -52,8 +52,8 @@ class SettlementForm(forms.Form):
 
 class TransferForm(forms.Form):
     key=forms.UUIDField(initial=uuid4,widget=forms.HiddenInput)
-    source=forms.ModelChoiceField(label='Conta de origem',queryset=Account.objects.filter(active=True))
-    destination=forms.ModelChoiceField(label='Conta de destino',queryset=Account.objects.filter(active=True))
+    source=forms.ModelChoiceField(label='Conta de origem',queryset=Account.objects.filter(company_id=1,active=True))
+    destination=forms.ModelChoiceField(label='Conta de destino',queryset=Account.objects.filter(company_id=1,active=True))
     date=forms.DateField(label='Data',widget=DateInput(),initial=timezone.localdate)
     amount=forms.DecimalField(label='Valor (R$)',max_digits=18,decimal_places=2,min_value=Decimal('0.01'))
     notes=forms.CharField(label='Descrição (opcional)',max_length=500,required=False,help_text='Em branco, será usada Transferência entre contas.')
@@ -69,7 +69,7 @@ class FilterForm(forms.Form):
     q=forms.CharField(label='Descrição / favorecido',required=False)
     direction=forms.ChoiceField(label='Tipo',choices=[('','Todos'),*Title.DIRECTIONS],required=False)
     status=forms.ChoiceField(label='Situação',choices=[('pending','Pendentes'),('overdue','Vencidos'),('paid','Liquidados'),('cancelled','Cancelados'),('all','Todos')],required=False)
-    account=forms.ModelChoiceField(label='Conta',queryset=Account.objects.all(),required=False)
+    account=forms.ModelChoiceField(label='Conta',queryset=Account.objects.filter(company_id=1),required=False)
     category=forms.ChoiceField(label='Classificação',choices=[('','Todas'),*Title.CATEGORIES],required=False)
     start=forms.DateField(label='Vencimento de',widget=DateInput(),required=False)
     end=forms.DateField(label='Vencimento até',widget=DateInput(),required=False)
@@ -81,7 +81,7 @@ class CashForm(forms.Form):
     period=forms.ChoiceField(label='Período',required=False,choices=[('','Personalizado'),('next15','Hoje até 15 dias à frente'),('today','Hoje'),('yesterday','Ontem'),('last7','Últimos 7 dias'),('week','Semana'),('month','Mês'),('previous_month','Mês anterior'),('year','Ano')])
     start=forms.DateField(label='De',widget=DateInput(),initial=timezone.localdate,required=False)
     end=forms.DateField(label='Até',widget=DateInput(),initial=lambda:timezone.localdate()+timedelta(days=30),required=False)
-    account=forms.ModelChoiceField(label='Conta',queryset=Account.objects.filter(active=True),required=False)
+    account=forms.ModelChoiceField(label='Conta',queryset=Account.objects.filter(company_id=1,active=True),required=False)
     def clean(self):
         data=super().clean()
         data['mode']=data.get('mode') or 'actual'
@@ -116,7 +116,7 @@ class TitleEditForm(forms.ModelForm):
         from django.db.models import Q
         super().__init__(*args,**kwargs)
         self.initial['revision']=self.instance.revision
-        self.fields['account'].queryset=Account.objects.filter(Q(active=True)|Q(pk=self.instance.account_id))
+        self.fields['account'].queryset=Account.objects.filter(Q(active=True)|Q(pk=self.instance.account_id),company_id=1)
         if self.instance.purchase_installment_id or self.instance.sale_id or self.instance.source!='manual' or self.instance.operations.exists():
             self.fields['direction'].disabled=True
             self.fields['opening'].disabled=True
@@ -124,7 +124,7 @@ class TitleEditForm(forms.ModelForm):
 
 
 class DuePaymentForm(forms.Form):
-    account=forms.ModelChoiceField(label='Conta para a baixa automática',queryset=Account.objects.filter(active=True),required=False)
+    account=forms.ModelChoiceField(label='Conta para a baixa automática',queryset=Account.objects.filter(company_id=1,active=True),required=False)
     enabled=forms.BooleanField(label='Pagar no vencimento (baixa automática no MVet)',required=False,
         help_text='Não envia pagamento ao banco. Baixa o saldo restante no vencimento, sem juros/descontos. Se o MVet estiver desligado, processa ao voltar a funcionar, mantendo a data do vencimento.')
     revision=forms.IntegerField(widget=forms.HiddenInput)

@@ -32,7 +32,7 @@ class LinkForm(forms.ModelForm):
 @permission_required('core.view_finance', raise_exception=True)
 def settings(request, pk):
     master(request.user)
-    account = get_object_or_404(FinancialAccount, pk=pk)
+    account = get_object_or_404(FinancialAccount,company_id=1,pk=pk)
     obj = BlingBankLink.objects.filter(account=account).first()
     action = request.POST.get('action')
     form = LinkForm(request.POST if request.method == 'POST' and action == 'save' else None, instance=obj,
@@ -81,14 +81,14 @@ def panel_context(request, account, *, compact=False):
 @login_required
 @permission_required('core.view_finance', raise_exception=True)
 def statement(request, pk):
-    account = get_object_or_404(FinancialAccount,pk=pk)
+    account = get_object_or_404(FinancialAccount,company_id=1,pk=pk)
     return render(request,'integrations/bank_statement.html',panel_context(request,account))
 
 
 @login_required
 @permission_required('core.view_finance', raise_exception=True)
 def status(request, pk):
-    account = get_object_or_404(FinancialAccount,pk=pk)
+    account = get_object_or_404(FinancialAccount,company_id=1,pk=pk)
     context=panel_context(request,account,compact=request.GET.get('compact')=='1')
     run=context['bank_run']
     return JsonResponse({'busy':bool(run and run.status in services.ACTIVE),

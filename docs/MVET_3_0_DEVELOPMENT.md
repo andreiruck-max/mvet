@@ -91,3 +91,7 @@ antes de atualizar laboratório com dados próprios, guardar checkpoint. ADR 006
 No contexto Mercadovet, entre como master em **Configurações → Empresas · preparação 3.0**. Edite a MVet Agro, informe o CNPJ, salve e clique em **Ativar contexto da MVet Agro**. No seletor de empresa, escolha a Agro e abra **Consultar contas a pagar da empresa**. Para funcionários, habilite o vínculo com a Agro e a permissão de visualizar contas e saldos financeiros.
 
 A migração preserva a situação atual de cada cadastro. Desativar o contexto no mesmo formulário conserva os títulos e os movimentos registrados. O acesso dos funcionários é reavaliado a cada requisição. A Agro ativa também pode fornecer estoque à Mercadovet no fluxo de regularização documentada. Importar NF como compradora e baixar pelo banco próprio ainda dependem de etapas posteriores.
+
+## Contas bancárias da Agro
+
+Com a Agro ativa, selecione seu contexto e abra **Contas bancárias da Agro**. A consulta requer acesso financeiro à empresa. O cadastro e a edição exigem também as permissões de operação financeira e gestão de contas na Agro. Informe a data e o saldo de abertura da conta. O mesmo nome pode existir em cada CNPJ. Telas, projeções, formulários e vínculos Bling da Mercadovet usam suas próprias contas. O cadastro ainda não habilita baixa de parcelas pela Agro.

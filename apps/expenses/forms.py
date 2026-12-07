@@ -10,7 +10,7 @@ from .models import ChartOfAccount, ClassificationRule, Expense
 
 def chart_options():
     """One snapshot for paths and suggestions; inactive codes remain reserved."""
-    rows=list(ChartOfAccount.objects.all());by_id={row.pk:row for row in rows};paths={}
+    rows=list(ChartOfAccount.objects.filter(company_id=1));by_id={row.pk:row for row in rows};paths={}
     for row in rows:
         chain=[];seen=set();current=row
         while current:
@@ -54,7 +54,7 @@ class RuleForm(forms.ModelForm):
 class ExpenseForm(forms.ModelForm):
     key=forms.UUIDField(initial=uuid4,widget=forms.HiddenInput)
     due_date=forms.DateField(label='Vencimento',initial=timezone.localdate,widget=DateInput())
-    account=forms.ModelChoiceField(label='Conta prevista',queryset=FinancialAccount.objects.filter(active=True),required=False)
+    account=forms.ModelChoiceField(label='Conta prevista',queryset=FinancialAccount.objects.filter(company_id=1,active=True),required=False)
     class Meta:
         model=Expense
         fields=['description','amount','competence','document_date','supplier','counterparty','category','cost_center','notes','recurrence_enabled']
@@ -63,7 +63,7 @@ class ExpenseForm(forms.ModelForm):
         super().__init__(*args,**kwargs)
         self.fields['competence'].initial=timezone.localdate
         self.fields['document_date'].initial=timezone.localdate
-        self.fields['category'].queryset=ChartOfAccount.objects.filter(active=True,postable=True,nature__in=['OPERATING','FINANCIAL','DEPRECIATION','UNCLASSIFIED'])
+        self.fields['category'].queryset=ChartOfAccount.objects.filter(company_id=1,active=True,postable=True,nature__in=['OPERATING','FINANCIAL','DEPRECIATION','UNCLASSIFIED'])
         self.fields['category'].empty_label='Aplicar regras / deixar a classificar'
         self.fields['supplier'].queryset=Supplier.objects.filter(active=True)
         self.fields['supplier'].label='Fornecedor cadastrado (opcional)'
@@ -79,7 +79,7 @@ class ExpenseForm(forms.ModelForm):
 
 
 class ReclassifyForm(forms.Form):
-    category=forms.ModelChoiceField(label='Nova categoria',queryset=ChartOfAccount.objects.filter(active=True,postable=True,nature__in=['OPERATING','FINANCIAL','DEPRECIATION','UNCLASSIFIED']),required=False)
+    category=forms.ModelChoiceField(label='Nova categoria',queryset=ChartOfAccount.objects.filter(company_id=1,active=True,postable=True,nature__in=['OPERATING','FINANCIAL','DEPRECIATION','UNCLASSIFIED']),required=False)
     automatic=forms.BooleanField(label='Aplicar regras atuais',required=False)
     cost_center=forms.CharField(label='Centro de custo',max_length=120,required=False)
     reason=forms.CharField(label='Motivo da correção',max_length=500)
@@ -100,7 +100,7 @@ class FilterForm(forms.Form):
     period=forms.ChoiceField(label='Período de competência',required=False,choices=[('','Personalizado'),('today','Hoje'),('yesterday','Ontem'),('week','Semana'),('month','Mês'),('previous_month','Mês anterior'),('year','Ano')])
     start=forms.DateField(label='Competência de',widget=DateInput(),required=False)
     end=forms.DateField(label='Competência até',widget=DateInput(),required=False)
-    category=forms.ModelChoiceField(label='Categoria e subcategorias',queryset=ChartOfAccount.objects.all(),required=False)
+    category=forms.ModelChoiceField(label='Categoria e subcategorias',queryset=ChartOfAccount.objects.filter(company_id=1),required=False)
     supplier=forms.ModelChoiceField(label='Fornecedor',queryset=Supplier.objects.all(),required=False)
     cost_center=forms.CharField(label='Centro de custo',required=False)
     status=forms.ChoiceField(label='Situação',required=False,choices=[('active','Registradas'),('pending','Pendentes'),('paid','Pagas'),('overdue','Vencidas'),('future','Competência futura'),('unclassified','A classificar'),('cancelled','Canceladas'),('all','Todas')])
@@ -130,7 +130,7 @@ class ExpenseEditForm(ExpenseForm):
             self.fields['category'].label_from_instance=lambda item:paths.get(item.pk,str(item))
         if obj.supplier_id:self.fields['supplier'].queryset=Supplier.objects.filter(Q(active=True)|Q(pk=obj.supplier_id))
         if obj.title_id and obj.title.account_id:
-            self.fields['account'].queryset=FinancialAccount.objects.filter(Q(active=True)|Q(pk=obj.title.account_id))
+            self.fields['account'].queryset=FinancialAccount.objects.filter(Q(active=True)|Q(pk=obj.title.account_id),company_id=1)
         self.fields['category'].empty_label='Sem categoria / aplicar regras ao remover categoria atual'
         self.fields['category'].help_text='Manter a categoria conserva sua classificação histórica. Alterar registra uma revisão.'
         if not obj.title_id:
@@ -140,5 +140,5 @@ class ExpenseEditForm(ExpenseForm):
 
 
 class BulkPaymentForm(forms.Form):
-    account=forms.ModelChoiceField(label='Pagar pela conta',queryset=FinancialAccount.objects.filter(active=True))
+    account=forms.ModelChoiceField(label='Pagar pela conta',queryset=FinancialAccount.objects.filter(company_id=1,active=True))
     date=forms.DateField(label='Data da baixa',initial=timezone.localdate,widget=DateInput())

@@ -34,7 +34,7 @@ def settle_batch(*,actor,key,rows,account_id,date):
     check_access(actor);domain_lock()
     try:key=UUID(str(key))
     except (TypeError,ValueError):raise ValidationError('Identificador do lote inválido.')
-    if not FinancialAccount.objects.filter(pk=account_id).exists():raise ValidationError('Conta não encontrada. Confira o lote novamente.')
+    if not FinancialAccount.objects.filter(company_id=1,pk=account_id).exists():raise ValidationError('Conta não encontrada. Confira o lote novamente.')
     ids=[r['id'] for r in rows]
     if not ids or len(ids)>100 or len(set(ids))!=len(ids):raise ValidationError('Lote inválido.')
     objects={obj.pk:obj for obj in Expense.objects.select_for_update().filter(pk__in=ids).order_by('pk')}
