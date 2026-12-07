@@ -69,7 +69,11 @@ class CompanyRegistryBrowser(StaticLiveServerTestCase):
             page.locator('#company-scope').select_option('2')
             page.get_by_role('button', name='Selecionar contexto').click()
             page.get_by_role('link', name='Contexto: MVet Agro · Trocar empresa').wait_for()
+            self.assertEqual(page.locator('.sidebar').evaluate('(el) => getComputedStyle(el).backgroundColor'),
+                             'rgb(20, 83, 45)')
             page.get_by_role('link', name='Consultar contas a pagar da empresa').click()
+            self.assertTrue(page.locator('.company-banner').is_visible())
+            self.assertEqual(page.locator('html').get_attribute('data-company'), '2')
             page.get_by_text('Nenhuma parcela pendente.').wait_for()
             browser.close()
 
@@ -99,6 +103,8 @@ class CompanyRegistryBrowser(StaticLiveServerTestCase):
             page.wait_for_load_state()
             page.get_by_role('link',name='Consultar estoque do grupo').click()
             page.get_by_role('heading',name='Estoque físico do grupo').wait_for()
+            self.assertEqual(page.locator('.company-banner').evaluate('(el) => getComputedStyle(el).backgroundColor'),
+                             'rgb(51, 65, 85)')
             page.get_by_label('Depósito').select_option(str(loc.pk))
             page.get_by_label('SKU ou nome').fill('22')
             page.get_by_role('button',name='Consultar',exact=True).click()
@@ -110,6 +116,8 @@ class CompanyRegistryBrowser(StaticLiveServerTestCase):
             page.locator('#company-scope').select_option('1')
             page.get_by_role('button',name='Selecionar contexto',exact=True).click()
             page.get_by_role('link',name='Abrir Mercadovet',exact=True).wait_for()
+            self.assertEqual(page.locator('.company-banner').evaluate('(el) => getComputedStyle(el).backgroundColor'),
+                             'rgb(27, 28, 74)')
             browser.close()
 
     @override_settings(COMPANY_CONTEXT_ENABLED=True)

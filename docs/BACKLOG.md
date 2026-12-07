@@ -506,3 +506,5 @@ Compras de consumo da Mercadovet integradas ao módulo Despesas, com classifica�
 Paridade da Mercadovet: apuração do parceiro por mês de recebimento e colunas mensais na DRE. Falta homologar o consolidado com eliminações interempresa.
 
 Migração histórica: o ensaio sobre a cópia sintética da main compara hashes, indicadores e exportações. A carga incremental, o isolamento completo dos módulos da Agro e a homologação de um backup representativo permanecem pendentes.
+
+Identidade visual empresarial aplicada ao laboratório, incluindo consulta de duplicatas e modais.

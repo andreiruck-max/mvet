@@ -1,11 +1,11 @@
 {% load static %}
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR"{% if company_context_enabled and user.is_authenticated %} data-company="{{ company_context_selection }}"{% endif %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>{% block title %}MVet {{ mvet_version }}{% endblock %} · Mercadovet</title>
+  <title>{% block title %}MVet {{ mvet_version }}{% endblock %} · {{ company_context_name|default:"Mercadovet" }}</title>
   <link rel="stylesheet" href="{% static 'mvet.css' %}">
   <link rel="stylesheet" href="{% static 'interface.css' %}">
   <script src="{% static 'mvet.js' %}" defer></script>
@@ -20,7 +20,7 @@
 {% if user.is_authenticated and not modal_mode %}
 <aside class="sidebar">
   <button type="button" class="menu-toggle" aria-controls="main-navigation" aria-expanded="false">Menu</button>
-  <a class="brand" href="{% url 'home' %}"><span class="brand-mark">M</span><span>Mercadovet<small>MVet {{ mvet_version }}</small></span></a>
+  <a class="brand" href="{% url 'home' %}"><span class="brand-mark">M</span><span>{{ company_context_name|default:"Mercadovet" }}<small>MVet {{ mvet_version }}</small></span></a>
   <label class="nav-search"><span>Encontrar uma tela</span><input id="navigation-search" type="search" placeholder="Ex.: parcelas, estoque…" autocomplete="off" aria-controls="main-navigation"></label>
   <nav id="main-navigation" aria-label="Navegação principal">
 
@@ -60,7 +60,7 @@
   </nav>
   <button type="button" id="edit-navigation" class="nav-edit" hidden>Organizar menu</button>
   <div id="navigation-editor" hidden><p>Arraste para ordenar ou use as setas. Ordem salva neste navegador para seu usuário.</p><ol id="navigation-order"></ol><button type="button" id="reset-navigation">Restaurar ordem</button><span id="navigation-feedback" role="status"></span></div>
-  <div class="sidebar-foot">Gestão interna<br>Mercadovet Produtos Agroveterinários</div>
+  <div class="sidebar-foot">Gestão interna<br>{{ company_context_name|default:"Mercadovet" }}</div>
 </aside>
 {% endif %}
 <div class="shell {% if not user.is_authenticated %}anonymous{% endif %}">
@@ -76,8 +76,11 @@
       {% endif %}
     </div>
   </header>{% endif %}
+  {% if company_context_enabled and user.is_authenticated %}
+  <div class="company-banner"><a href="{% url 'company_context' %}">Contexto: {{ company_context_name }}{% if company_context_selection == 'group' %} · somente leitura{% endif %} · Trocar empresa</a></div>
+  {% endif %}
   <main id="content" class="workspace">
-    {% if company_context_enabled and user.is_authenticated %}<p class="notice"><a href="{% url 'company_context' %}">Contexto: {% if company_context_selection == 'group' %}Grupo · somente leitura{% elif company_context_selection == "2" %}MVet Agro{% else %}Mercadovet{% endif %} · Trocar empresa</a></p>{% endif %}
+
     {% if user.is_authenticated and show_back and not modal_mode %}<a class="button page-back" href="{{ back_url }}">← Voltar</a>{% endif %}
     {% for message in messages %}<div class="notice" role="status">{{ message }}</div>{% endfor %}
     {% block content %}{% endblock %}
