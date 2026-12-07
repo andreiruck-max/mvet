@@ -156,11 +156,20 @@ def monthly(request):
             from .exports import export_monthly
             from django.http import HttpResponseBadRequest
             try:
-                return export_monthly(request,form.cleaned_data['month'],form.cleaned_data.get('payee'))
+                return export_monthly(request, form.cleaned_data['month'], form.cleaned_data.get('payee'),
+                                      report_type=form.cleaned_data['report_type'])
             except ValidationError as exc:
                 return HttpResponseBadRequest('; '.join(exc.messages))
         rows,events,start,end=q.monthly(request.user,form.cleaned_data['month'],form.cleaned_data.get('payee'))
-    return render(request,'commissions/monthly.html',{'form':form,'rows':rows,'events':events,'start':start,'end':end},status=200 if form.is_valid() else 400)
+    from .partner_statement import NOTES, order_screen
+    for row in rows:
+        if 'partner_sales' in row:
+            order_screen(row, request.GET.get('sale_order', 'date'), request.GET.get('part_order', 'number'))
+    standard_rows = [row for row in rows if 'partner_sales' not in row]
+    return render(request, 'commissions/monthly.html', {
+        'form': form, 'rows': rows, 'standard_rows': standard_rows, 'events': events,
+        'start': start, 'end': end, 'partner_notes': NOTES, 'expanded_plan': request.GET.get('plan'),
+    }, status=200 if form.is_valid() else 400)
 
 @login_required
 @require_http_methods(['GET','POST'])

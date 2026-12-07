@@ -32,6 +32,11 @@ class Payee(models.Model):
 
 class CommissionPlan(models.Model):
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
+
+    @property
+    def sale_value(self):
+        return self.sale.products_amount - self.sale.discount + self.sale.shipping_received
+
     sale = models.OneToOneField('sales.Sale', on_delete=models.PROTECT, related_name='commission_plan')
     payee = models.ForeignKey(Payee, on_delete=models.PROTECT, related_name='plans')
     customer = models.CharField('Cliente', max_length=240, blank=True)
@@ -86,7 +91,7 @@ class Entry(Immutable):
     def save(self,*args,**kwargs):
         if self._state.adding:
             plan=self.installment.plan
-            self.terms={'basis':plan.basis,'base':str(plan.base),'rate':str(plan.rate),'source':plan.rate_source,
+            self.terms={'sale_value':str(plan.sale_value),'basis':plan.basis,'base':str(plan.base),'rate':str(plan.rate),'source':plan.rate_source,
                 'total':str(plan.total),'installment_forecast':str(self.installment.forecast),
                 'installment_amount':str(self.installment.amount)}
         return super().save(*args,**kwargs)

@@ -6,10 +6,11 @@ from .services import access, total, ZERO
 
 def payees(actor):
     access(actor)
-    return Payee.objects.all() if actor.has_perm('core.manage_commissions') else Payee.objects.filter(user=actor)
+    people = Payee.objects.filter(company_id=1)
+    return people if actor.has_perm('core.manage_commissions') else people.filter(user=actor)
 
 def plans(actor):
-    return CommissionPlan.objects.filter(payee__in=payees(actor)).select_related('sale','payee').prefetch_related(
+    return CommissionPlan.objects.filter(company_id=1,sale__company_id=1,payee__in=payees(actor)).select_related('sale','payee').prefetch_related(
         'sale__items','installments__entries__allocations__payment','installments__entries__command').order_by('sale__date','sale__invoice_number','pk')
 
 def decorate(plan):
@@ -30,7 +31,7 @@ def decorate(plan):
     plan.receipt_state='FULL' if plan.received==plan.face else 'PARTIAL' if plan.received else 'OPEN'
     plan.state='CANCELLED' if plan.cancelled else 'NEGATIVE' if plan.pending<0 else 'PAID' if plan.paid and plan.paid>=plan.total else 'PART_PAID' if plan.paid else 'RELEASED' if plan.released==plan.total and plan.total else 'PARTIAL' if plan.released else 'FORECAST'
     plan.state_label=dict([('CANCELLED','Cancelada'),('NEGATIVE','A compensar'),('PAID','Totalmente paga'),('PART_PAID','Parcialmente paga'),('RELEASED','Totalmente liberada'),('PARTIAL','Parcialmente liberada'),('FORECAST','Prevista')])[plan.state]
-    plan.face_difference=plan.sale.products_amount-plan.sale.discount+plan.sale.shipping_received-plan.face
+    plan.face_difference=plan.sale_value-plan.face
     return plan
 
 def filtered(actor,d):
@@ -61,19 +62,32 @@ def monthly(actor,month,payee=None):
     start=month.replace(day=1);end=start.replace(day=monthrange(start.year,start.month)[1])
     people=payees(actor)
     if payee:people=people.filter(pk=payee.pk)
-    events=Entry.objects.filter(installment__plan__payee__in=people,date__lte=end).select_related(
+    events=Entry.objects.filter(company_id=1,installment__plan__company_id=1,installment__plan__payee__in=people,date__lte=end).select_related(
         'installment__plan__sale','installment__plan__payee','command').prefetch_related('allocations__payment').order_by('date','pk')
-    payments=Payment.objects.filter(payee__in=people,date__range=(start,end))
+    payments=Payment.objects.filter(company_id=1,payee__in=people,date__range=(start,end))
     payment_sums={p.pk:total(payments.filter(payee=p),'amount') for p in people}
     report={p.pk:{'payee':p,'released':ZERO,'paid':payment_sums[p.pk],'month_allocated':ZERO,'previous':ZERO,'pending':ZERO,'total':ZERO} for p in people}
     detail=[]
     for event in events:
         r=report[event.installment.plan.payee_id]
         event.paid=sum((a.amount for a in event.allocations.all() if a.payment.date<=end),ZERO)
+        # Older immutable events have no snapshot of the sale total.
+        event.sale_value = (Decimal(event.terms['sale_value']) if 'sale_value' in event.terms
+                            else event.installment.plan.sale_value)
         event.pending=event.released-event.paid
         if event.date>=start:
             r['released']+=event.released;r['month_allocated']+=event.paid;r['pending']+=event.pending
         else:r['previous']+=event.pending
         if event.date>=start or event.pending:detail.append(event)
+    partners = [r for r in report.values() if r['payee'].kind == 'PARTNER_PROFIT']
+    if partners:
+        from .partner_statement import closing, receipt_groups, statements
+        show_costs = actor.has_perm('core.view_costs') and actor.has_perm('core.view_margins')
+        sales = statements(people, events, start, end, show_costs=show_costs)
+        for partner in partners:
+            partner['partner_sales'] = sales.get(partner['payee'].pk, [])
+            partner['receipt_groups'] = receipt_groups(partner['partner_sales'])
+            partner['closing'] = closing(partner['partner_sales'])
+            partner['show_partner_costs'] = show_costs
     for r in report.values():r['total']=r['previous']+r['pending']
     return list(report.values()),detail,start,end
