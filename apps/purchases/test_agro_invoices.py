@@ -194,6 +194,15 @@ class AgroInvoiceTests(TestCase):
             self.assertEqual(title.remaining, 10)
             self.assertEqual(list(bank.entries.order_by('pk').values_list('amount',flat=True)), [-11,11])
             self.assertFalse(other.entries.exists())
+            statement = reverse('agro_statement', args=[bank.pk])
+            response = self.client.get(statement, {'period':'today'})
+            self.assertContains(response, 'Estorno')
+            self.assertContains(response, title.description)
+            self.assertEqual(response.context['closing'], 0)
+            self.assertEqual([row.running_balance for row in response.context['page']], [0,-11])
+            self.assertEqual(self.client.get(reverse('agro_statement',args=[other.pk])).status_code, 404)
+            self.assertContains(self.client.get(statement, {'period':'yesterday'}), 'Nenhum movimento')
+
             for _ in range(2):
                 self.client.post(url, {'action':'reverse','reason':'Depósito incorreto'})
             self.assertEqual(balances(), [(3,30),(0,0)])
