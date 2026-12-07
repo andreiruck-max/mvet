@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% block content %}
+<a href="{% url 'agro_accounts' %}">Contas da Agro</a>
+<h1>Extrato · {{ account.name }}</h1>
+<form method="get">{{ form.as_p }}<button>Consultar</button></form>
+{% if page != None %}
+<p>Saldo inicial do período R$ {{ initial|floatformat:2 }} · Saldo final R$ {{ closing|floatformat:2 }}</p>
+{% if opens_in_period %}<p>Abertura da conta em {{ account.opening_date|date:'d/m/Y' }} · R$ {{ account.opening_balance|floatformat:2 }}</p>{% endif %}
+<table><thead><tr><th>Data</th><th>Operação</th><th>Parcela</th><th>Movimento</th><th>Saldo</th></tr></thead>
+<tbody>{% for entry in page %}<tr><td>{{ entry.operation.date|date:'d/m/Y' }}</td><td>{{ entry.operation.get_kind_display }}</td>
+<td>{% if entry.operation.title_id %}<a href="{% url 'agro_payment' entry.operation.title_id %}">{{ entry.operation.title.description }}</a>{% else %}<a href="{% url 'agro_payment' entry.operation.reversal_of.title_id %}">{{ entry.operation.reversal_of.title.description }}</a>{% endif %}</td>
+<td>R$ {{ entry.amount|floatformat:2 }}</td><td>R$ {{ entry.running_balance|floatformat:2 }}</td></tr>
+{% empty %}<tr><td colspan="5">Nenhum movimento no período.</td></tr>{% endfor %}</tbody></table>
+{% include 'finance/pagination.html' %}
+{% endif %}{% endblock %}

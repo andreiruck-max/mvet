@@ -405,3 +405,28 @@ def agro_payment_reverse(request, pk, operation_id):
     else:
         messages.error(request, 'Informe a data e o motivo do estorno.')
     return redirect('agro_payment', pk=pk)
+
+
+@login_required
+@require_GET
+def agro_statement(request, pk):
+    from apps.reporting.forms import PeriodForm
+    services.require_payment_context(request.user, 2)
+    account = get_object_or_404(Account, company_id=2, pk=pk)
+    params = request.GET.copy()
+    if not any(params.get(key) for key in ('period', 'start', 'end')):
+        params['period'] = 'month'
+    form = PeriodForm(params)
+    form.fields.pop('channel')
+    context = {'account': account, 'form': form}
+    if form.is_valid():
+        start, end = form.cleaned_data['start'], form.cleaned_data['end']
+        entries, initial = selectors.account_statement(account, start, end)
+        entries = entries.select_related('operation__reversal_of__title').order_by('-operation__date','-pk')
+        closing = entries.values_list('running_balance', flat=True).first()
+        if closing is None:
+            closing = account.opening_balance if start < account.opening_date <= end else initial
+        context.update(initial=initial, closing=closing,
+            opens_in_period=start < account.opening_date <= end,
+            page=Paginator(entries, 50).get_page(request.GET.get('page')))
+    return render(request, 'finance/agro_statement.html', context)

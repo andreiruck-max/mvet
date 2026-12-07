@@ -493,3 +493,5 @@ variância do recebimento e reconhecer a diferença uma única vez na DRE.
 O isolamento das operações bancárias por empresa já cobre os vínculos do livro, as ações financeiras da Mercadovet e os juros e descontos na DRE.
 
 Baixa bancária e estorno de duplicatas da NF interempresa disponíveis na Agro do laboratório, com permissões de pagamento e estorno por empresa.
+
+O extrato da conta Agro permite conferir pagamentos e estornos por data e abrir a parcela de origem.

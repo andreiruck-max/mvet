@@ -4,6 +4,7 @@ from . import views
 urlpatterns=[
     path('agro/parcelas/<int:pk>/', views.agro_payment, name='agro_payment'),
     path('agro/parcelas/<int:pk>/estornar/<int:operation_id>/', views.agro_payment_reverse, name='agro_payment_reverse'),
+    path('agro/contas/<int:pk>/extrato/', views.agro_statement, name='agro_statement'),
     path('agro/contas/', views.agro_accounts, name='agro_accounts'),
     path('agro/contas/<int:pk>/', views.agro_accounts, name='agro_account_edit'),
     path('empresa/a-pagar/', views.company_payables, name='company_payables'),
