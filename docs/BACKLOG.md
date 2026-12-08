@@ -504,3 +504,5 @@ Paridade 2.0: ver docs/MVET_3_0_PARIDADE_FUNCIONAL.md. Classificações financei
 Compras de consumo da Mercadovet integradas ao módulo Despesas, com classificação por CNPJ e estorno financeiro no livro original.
 
 Paridade da Mercadovet: apuração do parceiro por mês de recebimento e colunas mensais na DRE. Falta homologar o consolidado com eliminações interempresa.
+
+Migração histórica: o ensaio sobre a cópia sintética da main compara hashes, indicadores e exportações. A carga incremental, o isolamento completo dos módulos da Agro e a homologação de um backup representativo permanecem pendentes.

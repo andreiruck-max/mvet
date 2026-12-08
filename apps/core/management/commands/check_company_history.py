@@ -32,10 +32,12 @@ def inventory():
             and not model._meta.proxy}
 
 
-def fingerprint(model, fields):
+def fingerprint(model, fields, rows=None):
     digest = hashlib.sha256()
     count = 0
-    for row in model._base_manager.order_by(model._meta.pk.attname).values_list(*fields).iterator(chunk_size=2000):
+    if rows is None:
+        rows = model._base_manager.all()
+    for row in rows.order_by(model._meta.pk.attname).values_list(*fields).iterator(chunk_size=2000):
         encoded = json.dumps(row, cls=HistoryEncoder, sort_keys=True,
                              ensure_ascii=True, separators=(',', ':')).encode()
         digest.update(len(encoded).to_bytes(8, 'big'))
@@ -51,6 +53,7 @@ class Command(BaseCommand):
         group = parser.add_mutually_exclusive_group(required=True)
         group.add_argument('--baseline', type=Path)
         group.add_argument('--compare', type=Path)
+        group.add_argument('--upgrade-baseline', type=Path, help='Baseline da cópia 2.0 antes de atribuir empresa.')
 
     def handle(self, *args, **options):
         if connection.vendor != 'postgresql':
@@ -60,7 +63,7 @@ class Command(BaseCommand):
         if options['compare']:
             try:
                 baseline = json.loads(options['compare'].read_text())
-                if baseline['version'] != 1 or not baseline['models']:
+                if baseline['version'] not in (1, 2) or not baseline['models']:
                     raise ValueError()
                 for label, record in baseline['models'].items():
                     if label not in models:
@@ -70,7 +73,8 @@ class Command(BaseCommand):
                         raise ValueError()
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 raise CommandError('Baseline inválido ou schema histórico incompatível.')
-        snapshot = {'version': 1, 'models': {}}
+        upgrade = bool(options.get('upgrade_baseline') or (baseline and baseline['version'] == 2))
+        snapshot = {'version': 2 if upgrade else 1, 'models': {}}
         differences = []
         # One consistent database snapshot; no writes, trigger changes or migrations.
         with transaction.atomic():
@@ -81,7 +85,23 @@ class Command(BaseCommand):
                 model = models[label]
                 fields = (baseline['models'][label]['fields'] if baseline else
                           sorted(f.attname for f in model._meta.concrete_fields))
-                record = fingerprint(model, fields)
+                rows = model._base_manager.all()
+                maximum = None
+                if upgrade and label in ('auth.permission', 'core.company'):
+                    # post_migrate seeds permissions; company foundation adds Agro at pk=2.
+                    if baseline:
+                        maximum = baseline['models'][label]['max_pk']
+                        if label == 'core.company':
+                            rows = rows.exclude(pk=2)
+                        else:
+                            rows = rows.filter(pk__lte=maximum)
+                    else:
+                        maximum = rows.order_by('-pk').values_list('pk', flat=True).first() or 0
+                        if label == 'core.company' and rows.exclude(pk=1).exists():
+                            raise CommandError('A cópia de origem deve conter somente a Mercadovet.')
+                record = fingerprint(model, fields, rows)
+                if maximum is not None:
+                    record['max_pk'] = maximum
                 snapshot['models'][label] = record
                 if baseline and record != baseline['models'][label]:
                     differences.append(label)
@@ -91,9 +111,10 @@ class Command(BaseCommand):
                     if baseline and owner_field in available and owner_field not in fields:
                         if model._base_manager.exclude(**{owner_field: 1}).exists():
                             differences.append(label + ': empresa histórica diferente de Mercadovet')
-        if options['baseline']:
+        destination = options.get('upgrade_baseline') or options['baseline']
+        if destination:
             try:
-                with options['baseline'].open('x') as output:
+                with destination.open('x') as output:
                     json.dump(snapshot, output, ensure_ascii=True, sort_keys=True, indent=2)
             except OSError as exc:
                 raise CommandError('Não foi possível criar o baseline; arquivo existente não será substituído.') from exc

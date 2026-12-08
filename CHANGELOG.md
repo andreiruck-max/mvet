@@ -1,3 +1,5 @@
+MVet 3.0 — Compatibilidade do histórico fiscal e de competência de Compras na migração de uma cópia do 2.0.
+
 MVet 3.0 — Apuração do parceiro por recebimento, exportação por parcela e DRE mensal da Mercadovet.
 
 MVet 3.0 — Competência por item de consumo, relatório combinado e revisão da categoria na Mercadovet.
