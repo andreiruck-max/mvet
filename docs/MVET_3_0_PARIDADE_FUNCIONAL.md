@@ -72,3 +72,5 @@ Na referência 3.0 8ad09a9, a main bb44562 tinha 35 commits exclusivos e o 3.0 t
 As filas de revisão em lote do Bling filtram notas pelo proprietário da conexão e conferem a empresa ao aplicar uma seleção assinada. O transporte e os agendamentos da segunda conexão ainda exigem adaptação.
 
 A conferência individual das notas de venda e compra consulta o proprietário da conexão também no acesso direto por URL. As filas filtram o histórico das consultas e as séries pelo mesmo proprietário. A revisão individual de vendas verifica a empresa ao preparar a nota, vincular produtos, aprovar, ignorar ou reabrir. A segunda conexão permanece pendente.
+
+Cada agendamento de busca de notas pertence a uma empresa, com cursor e periodicidade próprios para vendas e compras. A migration atribui os agendamentos históricos à Mercadovet. O processo atual atende somente a conexão Mercadovet e revalida o acesso empresarial do responsável antes de cada página no laboratório multiempresa.

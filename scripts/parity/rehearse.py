@@ -23,6 +23,10 @@ def seed():
     from apps.purchases.expense_classification import correct
     fixture = ReportingFixture()
     fixture.setUp()
+    from apps.integrations.models import BlingSchedule
+    BlingSchedule.objects.create(kind='SALE', actor=fixture.actor, enabled=False,
+                                 interval_hours=6, revision=3,
+                                 cursor={'page': 2, 'status': 0})
     sale = fixture.confirmed()
     partner = Payee.objects.create(kind='PARTNER_PROFIT', name='Parceiro de teste', default_rate=Decimal(10))
     plan = commissions.create_plan(actor=fixture.actor, sale_id=sale.pk, payee_id=partner.pk, customer='Teste',
