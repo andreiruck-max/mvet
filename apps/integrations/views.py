@@ -19,29 +19,30 @@ from apps.core.services import require
 from apps.sales.services import EDIT_FIELDS
 from . import bling, services
 from .forms import QueryForm, ReviewForm, AliasForm, DecisionForm, ReviewDefaultsForm, ReviewExtraCosts, ReviewMasterExtraCosts
+from . import bulk
 from .models import BlingConnection, InvoiceImport, ImportRun, ReviewDefaults
 
 
 @login_required
 @permission_required('core.review_bling', raise_exception=True)
 def queue(request):
-    from . import bulk
-    rows=bulk.filtered_rows('SALE',request.GET,company_id=bulk.review_company(request.user))
+    company_id = bulk.review_company(request.user)
+    rows=bulk.filtered_rows('SALE',request.GET,company_id=company_id)
     state=request.GET.get('status','PENDING')
     page=Paginator(rows,50).get_page(request.GET.get('page'))
     bulk_context=bulk.context(request.user,'SALE',rows,page)
     return render(request, 'integrations/queue.html', {
         'page':page, 'state':state, **bulk_context,
-        'series_choices': sorted(set(InvoiceImport.objects.exclude(series='').values_list('series',flat=True)) | {'1','2'}, key=lambda s: (not s.isdecimal(), int(s) if s.isdecimal() else s)),
+        'series_choices': sorted(set(InvoiceImport.objects.filter(connection__company_id=company_id).exclude(series='').values_list('series',flat=True)) | {'1','2'}, key=lambda s: (not s.isdecimal(), int(s) if s.isdecimal() else s)),
         'states': InvoiceImport._meta.get_field('status').choices, 'query_form': QueryForm(),
-        'runs': ImportRun.objects.filter(kind='SALE')[:10], 'connection': BlingConnection.objects.filter(pk=1).first(),
+        'runs': ImportRun.objects.filter(connection__company_id=company_id, kind='SALE')[:10], 'connection': BlingConnection.objects.filter(company_id=company_id).first(),
     })
 
 
 @login_required
 @permission_required('core.review_bling', raise_exception=True)
 def detail(request, pk):
-    invoice = get_object_or_404(InvoiceImport.objects.select_related('sale', 'connection'), pk=pk)
+    invoice = get_object_or_404(InvoiceImport.objects.select_related('sale', 'connection'), pk=pk, connection__company_id=bulk.review_company(request.user))
     form = ReviewForm(request.POST if request.method == 'POST' else None, invoice=invoice, actor=request.user)
     extra_class = ReviewMasterExtraCosts if request.user.is_superuser else ReviewExtraCosts
     extras = extra_class(request.POST if request.method == 'POST' else None, prefix='extras')
@@ -94,7 +95,7 @@ def query(request):
 @require_POST
 def alias(request, pk):
     require(request.user, 'core.review_bling'); require(request.user, 'core.map_bling_products')
-    invoice = get_object_or_404(InvoiceImport, pk=pk)
+    invoice = get_object_or_404(InvoiceImport, pk=pk, connection__company_id=bulk.review_company(request.user))
     form = AliasForm(request.POST, invoice=invoice, prefix='alias')
     if form.is_valid():
         try:
@@ -108,7 +109,7 @@ def alias(request, pk):
 @login_required
 @require_POST
 def decision(request, pk, action):
-    require(request.user, 'core.review_bling'); get_object_or_404(InvoiceImport, pk=pk)
+    require(request.user, 'core.review_bling'); get_object_or_404(InvoiceImport, pk=pk, connection__company_id=bulk.review_company(request.user))
     try:
         if action == 'refresh': bling.refresh_invoice(actor=request.user, invoice_id=pk)
         elif action in ('ignore', 'reopen'):

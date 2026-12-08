@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 from apps.core.services import audit, require
-from apps.inventory.services import domain_lock, _fingerprint
+from apps.inventory.services import domain_lock, _fingerprint, _require_owner
 from apps.products.models import Product
 from apps.sales import services as sales
 from .models import InvoiceImport, ProductAlias
@@ -14,6 +14,7 @@ from .normalization import normalize, eligibility, text
 
 @transaction.atomic
 def stage(*, actor, connection, payload):
+    _require_owner(connection.company_id, actor)
     require(actor, 'core.fetch_bling')
     domain_lock()
     if not isinstance(payload, dict): raise ValidationError('Detalhe externo inválido.')
@@ -97,7 +98,7 @@ def resolve(connection, row):
 def map_product(*, actor, invoice_id, revision, code, product, unit=None):
     require(actor, 'core.review_bling'); require(actor, 'core.map_bling_products')
     domain_lock()
-    invoice = InvoiceImport.objects.select_for_update().get(pk=invoice_id)
+    invoice = InvoiceImport.objects.select_for_update().get(pk=invoice_id, connection__company_id=_require_owner(1, actor))
     if invoice.revision != revision or invoice.sale_id:
         raise ValidationError('Nota alterada ou já importada. Reabra a conferência.')
     code = code.strip()
@@ -122,7 +123,7 @@ def approve(*, actor, invoice_id, revision, data, extra_costs, reviewed, purpose
     require(actor, 'core.review_bling'); require(actor, 'core.approve_bling')
     require(actor, 'core.operate_sales'); require(actor, 'core.confirm_sales')
     domain_lock()
-    invoice = InvoiceImport.objects.select_for_update().get(pk=invoice_id)
+    invoice = InvoiceImport.objects.select_for_update().get(pk=invoice_id, connection__company_id=_require_owner(1, actor))
     if invoice.sale_id: return invoice.sale
     if invoice.revision != revision or invoice.status != 'PENDING' or reviewed is not True:
         raise ValidationError('Revise a nota atual e confirme os valores, inclusive os zeros.')
@@ -150,7 +151,7 @@ def approve(*, actor, invoice_id, revision, data, extra_costs, reviewed, purpose
 def set_ignored(*, actor, invoice_id, revision, ignored, reason):
     require(actor, 'core.review_bling'); require(actor, 'core.approve_bling')
     domain_lock()
-    obj = InvoiceImport.objects.select_for_update().get(pk=invoice_id)
+    obj = InvoiceImport.objects.select_for_update().get(pk=invoice_id, connection__company_id=_require_owner(1, actor))
     if obj.sale_id or obj.revision != revision or not reason.strip():
         raise ValidationError('Informe motivo e reabra a nota; importadas não podem ser ignoradas/reabertas.')
     old = obj.status

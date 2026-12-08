@@ -70,3 +70,5 @@ A comparação da base sintética inclui contagem de produtos e, por SKU e depó
 Na referência 3.0 8ad09a9, a main bb44562 tinha 35 commits exclusivos e o 3.0 tinha 199. As sete PRs passaram em PostgreSQL, Docker e atualizador Windows. O ensaio histórico passou nas PRs #176–179. A #151 permanece aberta na main. A #96 continua aberta no 3.0; o teste integrations.test_purchase_entry_taxes já confere o total do fornecedor de R$ 3.760,24 e o custo de aquisição de R$ 4.305,78.
 
 As filas de revisão em lote do Bling filtram notas pelo proprietário da conexão e conferem a empresa ao aplicar uma seleção assinada. O transporte e os agendamentos da segunda conexão ainda exigem adaptação.
+
+A conferência individual das notas de venda e compra consulta o proprietário da conexão também no acesso direto por URL. As filas filtram o histórico das consultas e as séries pelo mesmo proprietário. A revisão individual de vendas verifica a empresa ao preparar a nota, vincular produtos, aprovar, ignorar ou reabrir. A segunda conexão permanece pendente.

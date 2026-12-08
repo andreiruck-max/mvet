@@ -80,3 +80,14 @@ class BulkTests(Fixture,TestCase):
                            action='ignore', reason='Mudança de empresa', changes={})
         self.sale.refresh_from_db()
         self.assertEqual(self.sale.status, 'PENDING')
+
+    def test_individual_sale_review_rechecks_company_before_modifying_invoice(self):
+        from apps.accounts.company_context import CompanyScope
+        self.actor._mvet_company_scope = CompanyScope((2,))
+        with self.assertRaises(PermissionDenied):
+            services.set_ignored(actor=self.actor, invoice_id=self.sale.pk,
+                                 revision=self.sale.revision, ignored=True, reason='Conferência')
+        with self.assertRaises(PermissionDenied):
+            services.stage(actor=self.actor, connection=self.connection, payload=payload())
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status, 'PENDING')
