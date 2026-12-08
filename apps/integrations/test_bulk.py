@@ -89,5 +89,10 @@ class BulkTests(Fixture,TestCase):
                                  revision=self.sale.revision, ignored=True, reason='Conferência')
         with self.assertRaises(PermissionDenied):
             services.stage(actor=self.actor, connection=self.connection, payload=payload())
+        from . import bling
+        with self.assertRaises(PermissionDenied):
+            bling.refresh_invoice(actor=self.actor, invoice_id=self.sale.pk)
+        with self.assertRaises(PermissionDenied):
+            bling.disconnect(actor=self.actor)
         self.sale.refresh_from_db()
         self.assertEqual(self.sale.status, 'PENDING')

@@ -15,6 +15,7 @@ from django.db import transaction
 from django.db import DatabaseError
 from django.utils import timezone
 from apps.accounts.access import master
+from apps.inventory.services import _require_owner
 from apps.core.services import audit, require
 from .models import BlingConnection, ImportRun, InvoiceImport
 from .xml_discounts import enrich
@@ -113,9 +114,11 @@ def store_tokens(obj, result):
 
 @transaction.atomic
 def authorize(*, actor, code):
-    master(actor); issuer = configured()
-    obj, _ = BlingConnection.objects.get_or_create(pk=1, defaults={'issuer': issuer})
-    obj = BlingConnection.objects.select_for_update().get(pk=1)
+    master(actor)
+    company_id = _require_owner(1, actor)
+    issuer = configured()
+    obj, _ = BlingConnection.objects.get_or_create(company_id=company_id, defaults={'pk': 1, 'issuer': issuer})
+    obj = BlingConnection.objects.select_for_update().get(pk=obj.pk, company_id=company_id)
     if obj.issuer != issuer: raise BlingError('Não é permitido trocar o emitente desta base.')
     store_tokens(obj, request_json('/oauth/token', form={'grant_type': 'authorization_code', 'code': code}))
     audit(actor, obj, 'bling_authorize', after={'connected': True})
@@ -124,7 +127,7 @@ def authorize(*, actor, code):
 @transaction.atomic
 def disconnect(*, actor):
     master(actor)
-    obj = BlingConnection.objects.select_for_update().filter(pk=1).first()
+    obj = BlingConnection.objects.select_for_update().filter(company_id=_require_owner(1, actor)).first()
     if obj:
         obj.tokens = ''; obj.expires_at = None; obj.save(update_fields=['tokens', 'expires_at'])
         audit(actor, obj, 'bling_disconnect', after={'connected': False})
@@ -174,7 +177,7 @@ def sync_page(*, actor, start, end, page=1, source_status=5, kind="SALE", number
     if series is not None and (not isinstance(series,int) or not 0<=series<=999):raise BlingError('Série inválida.')
     if start > end or (end - start).days > 366 or page < 1 or page > 10000 or source_status not in ((2, 5, 7) if kind == "PURCHASE" else (2, 5, 6, 56)):
         raise BlingError('Período, situação ou página inválidos.')
-    connection = BlingConnection.objects.filter(pk=1).first()
+    connection = BlingConnection.objects.filter(company_id=_require_owner(1, actor)).first()
     if not connection or not connection.tokens: raise BlingError('Conecte o Bling antes de consultar.')
     run = ImportRun.objects.create(connection=connection, actor=actor, start=start, end=end, page=page, source_status=source_status, kind=kind)
     if kind == "PURCHASE":
@@ -232,7 +235,7 @@ def sync_page(*, actor, start, end, page=1, source_status=5, kind="SALE", number
 
 def refresh_invoice(*, actor, invoice_id):
     require(actor, 'core.review_bling'); require(actor, 'core.fetch_bling')
-    obj = InvoiceImport.objects.select_related('connection').get(pk=invoice_id)
+    obj = InvoiceImport.objects.select_related('connection').get(pk=invoice_id, connection__company_id=_require_owner(1, actor))
     payload = read('/nfe/' + obj.external_id).get('data')
     if not isinstance(payload, dict) or str(payload.get('id')) != obj.external_id:
         raise BlingError('Detalhe inválido.')
