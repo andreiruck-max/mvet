@@ -249,6 +249,83 @@ class AdapterTests(Fixture, TestCase):
         self.connection = BlingConnection.objects.create(pk=1, issuer=ISSUER)
         bling.store_tokens(self.connection, {'access_token': 'synthetic-access', 'refresh_token': 'synthetic-refresh', 'expires_in': 3600})
 
+    @override_settings(COMPANY_CONTEXT_ENABLED=True, BLING_AGRO_CLIENT_ID='agro-id',
+                       BLING_AGRO_CLIENT_SECRET='agro-secret')
+    def test_secondary_authorization_state_tokens_and_disconnect(self):
+        from apps.core.models import Company
+        Company.objects.update_or_create(pk=2, defaults={'active': True, 'cnpj': '12345678000299'})
+        self.client.force_login(self.actor)
+        def select(value):
+            session = self.client.session
+            session['company_selection'] = value
+            session.save()
+
+        select('2')
+        self.assertContains(self.client.get(reverse('bling_connection')), 'Autorizar no Bling')
+        response = self.client.post(reverse('bling_connect'))
+        self.assertIn('client_id=agro-id', response['Location'])
+        state = self.client.session['bling_oauth']['state']
+        select('1')
+        with patch.object(bling, 'request_json') as remote:
+            self.client.get(reverse('bling_callback'), {'state': state, 'code': 'synthetic'})
+            remote.assert_not_called()
+
+        select('2')
+        self.client.post(reverse('bling_connect'))
+        state = self.client.session['bling_oauth']['state']
+        tokens = {'access_token': 'agro-only', 'refresh_token': 'refresh-agro', 'expires_in': 3600}
+        with patch.object(bling, 'request_json', return_value=tokens) as remote:
+            self.client.get(reverse('bling_callback'), {'state': state, 'code': 'synthetic'})
+            self.assertEqual(remote.call_args.kwargs['company_id'], 2)
+        agro = BlingConnection.objects.get(company_id=2)
+        self.assertEqual(agro.issuer, '12345678000299')
+        with patch.object(bling, 'request_json', return_value={'data': []}) as remote:
+            bling.read('/nfe', company_id=2)
+            self.assertEqual(remote.call_args.kwargs['token'], 'agro-only')
+            bling.read('/nfe')
+            self.assertEqual(remote.call_args.kwargs['token'], 'synthetic-access')
+        self.client.post(reverse('bling_disconnect'))
+        agro.refresh_from_db()
+        self.connection.refresh_from_db()
+        self.assertFalse(agro.tokens)
+        self.assertTrue(self.connection.tokens)
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_agro_queues_keep_repeated_external_ids_apart(self):
+        from apps.accounts.company_context import CompanyScope
+        from apps.core.models import Company
+        from .models import PurchaseInvoiceImport
+        from .test_purchase_import import incoming
+        from . import purchase_services
+        agro_issuer = '12345678000299'
+        Company.objects.update_or_create(pk=2, defaults={'cnpj': agro_issuer, 'active': True})
+        connection = BlingConnection.objects.create(pk=2, company_id=2, issuer=agro_issuer, tokens='synthetic')
+        stage(actor=self.actor, connection=self.connection, payload=payload(numero='77777'))
+        purchase_services.stage(actor=self.actor, connection=self.connection, payload=incoming(numero='77777'))
+        self.actor._mvet_company_scope = CompanyScope((2,))
+        sale = payload(numero='88888')
+        sale['chaveAcesso'] = sale['chaveAcesso'].replace(ISSUER, agro_issuer)
+        self.client.force_login(self.actor)
+        session = self.client.session
+        session['company_selection'] = '2'
+        session.save()
+        for kind, model, url, document in [
+            ('SALE', InvoiceImport, 'bling_queue', sale),
+            ('PURCHASE', PurchaseInvoiceImport, 'bling_purchase_queue', incoming(numero='88888')),
+        ]:
+            for _ in range(2):
+                with patch.object(bling, 'read', side_effect=[{'data': [{'id': 1000}]}, {'data': document}]) as remote:
+                    run = bling.sync_page(actor=self.actor, kind=kind, start=timezone.localdate(), end=timezone.localdate())
+                    self.assertEqual([call.kwargs['company_id'] for call in remote.call_args_list], [2, 2])
+                self.assertEqual((run.connection_id, run.processed, run.errors), (connection.pk, 1, 0))
+            self.assertEqual(model.objects.filter(external_id='1000').count(), 2)
+            page = self.client.get(reverse(url))
+            self.assertContains(page, '88888')
+            self.assertNotContains(page, '77777')
+        self.assertFalse(Sale.objects.exists())
+        from apps.purchases.models import Purchase
+        self.assertFalse(Purchase.objects.exists())
+
     def test_encryption_and_refresh_failure_does_not_log_secret(self):
         self.assertNotIn('synthetic-access', self.connection.tokens)
         self.connection.expires_at = timezone.now() - timedelta(seconds=1); self.connection.save()

@@ -58,7 +58,11 @@ class CompanyContextMiddleware:
             return None
         scope = resolve_scope(request.user, request.session.get('company_selection', '1'))
         # Legacy routes cannot serve secondary/group data before tenant migration.
-        if name == 'group_stock':
+        if name in {'bling_connection', 'bling_connect', 'bling_callback', 'bling_disconnect',
+                    'bling_schedules', 'bling_queue', 'bling_purchase_queue', 'bling_query', 'bling_purchase_query'}:
+            if scope.group or scope.company_ids not in ((1,), (2,)):
+                raise PermissionDenied
+        elif name == 'group_stock':
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
         elif name in {'agro_invoice_intake', 'agro_invoice_reconcile', 'agro_transfer', 'agro_payables', 'agro_accounts', 'agro_account_edit', 'agro_payment', 'agro_payment_reverse', 'agro_statement'}:

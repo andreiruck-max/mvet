@@ -26,10 +26,14 @@ from .models import BlingConnection, InvoiceImport, ImportRun, ReviewDefaults
 @login_required
 @permission_required('core.review_bling', raise_exception=True)
 def queue(request):
-    company_id = bulk.review_company(request.user)
+    company_id = bling.connection_owner(request.user)
     rows=bulk.filtered_rows('SALE',request.GET,company_id=company_id)
     state=request.GET.get('status','PENDING')
     page=Paginator(rows,50).get_page(request.GET.get('page'))
+    if company_id == 2:
+        return render(request, 'integrations/company_queue.html', {
+            'page': page, 'title': 'Notas de venda', 'query_form': QueryForm(),
+            'query_url': 'bling_query', 'queue_url': 'bling_queue'})
     bulk_context=bulk.context(request.user,'SALE',rows,page)
     return render(request, 'integrations/queue.html', {
         'page':page, 'state':state, **bulk_context,
@@ -126,8 +130,16 @@ def decision(request, pk, action):
 def connection(request):
     master(request.user)
     problem = ''
-    try: bling.configured()
+    company_id = bling.connection_owner(request.user)
+    try: bling.configured(company_id)
     except ValidationError as exc: problem = '; '.join(exc.messages)
+    if company_id == 2:
+        if request.method != 'GET':
+            from django.http import HttpResponseNotAllowed
+            return HttpResponseNotAllowed(['GET'])
+        return render(request, 'integrations/connection.html', {
+            'connection': BlingConnection.objects.filter(company_id=company_id).first(),
+            'problem': problem, 'secondary': True})
     defaults = ReviewDefaults.objects.filter(pk=1).first() or ReviewDefaults(pk=1)
     defaults_form = ReviewDefaultsForm(request.POST if request.method == 'POST' else None, instance=defaults)
     if request.method == 'POST' and defaults_form.is_valid():
@@ -142,12 +154,13 @@ def connection(request):
 @never_cache
 def connect(request):
     master(request.user)
-    try: bling.configured()
+    company_id = bling.connection_owner(request.user)
+    try: bling.configured(company_id)
     except ValidationError as exc:
         messages.error(request, '; '.join(exc.messages)); return redirect('bling_connection')
     state = secrets.token_urlsafe(32)
-    request.session['bling_oauth'] = {'state': state, 'created': time.time()}
-    return HttpResponseRedirect(bling.AUTHORIZE + '?' + urlencode({'response_type': 'code', 'client_id': settings.BLING_CLIENT_ID, 'state': state}))
+    request.session['bling_oauth'] = {'state': state, 'created': time.time(), 'company_id': company_id}
+    return HttpResponseRedirect(bling.AUTHORIZE + '?' + urlencode({'response_type': 'code', 'client_id': bling.app_credentials(company_id)[0], 'state': state}))
 
 
 @login_required
@@ -157,7 +170,7 @@ def callback(request):
     master(request.user)
     pending = request.session.pop('bling_oauth', None)
     state = request.GET.get('state', '')
-    if not pending or time.time() - pending['created'] > 600 or not secrets.compare_digest(pending['state'], state):
+    if not pending or pending.get('company_id') != bling.connection_owner(request.user) or time.time() - pending['created'] > 600 or not secrets.compare_digest(pending['state'], state):
         messages.error(request, 'Autorização expirada ou inválida. Inicie novamente no MVet.')
     elif request.build_absolute_uri(request.path) != settings.BLING_REDIRECT_URI:
         messages.error(request, 'O endereço de retorno difere da configuração do servidor. Inicie a conexão no endereço configurado.')
@@ -187,7 +200,7 @@ def schedules(request):
     from .scheduling import ScheduleForm, STATUSES, configure
     configs = []
     for kind in STATUSES:
-        obj, _ = BlingSchedule.objects.get_or_create(company_id=bulk.review_company(request.user), kind=kind)
+        obj, _ = BlingSchedule.objects.get_or_create(company_id=bling.connection_owner(request.user), kind=kind)
         submitted = request.method == 'POST' and request.POST.get('kind') == kind
         form = ScheduleForm(request.POST if submitted else None, instance=obj, auto_id=kind.lower()+'_%s')
         if submitted and form.is_valid():
