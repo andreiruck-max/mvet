@@ -16,7 +16,12 @@ SALT='bling-bulk-review-v1'
 LIMIT=5000
 
 
-def filtered_rows(kind, params):
+def review_company(actor):
+    scope = getattr(actor, '_mvet_company_scope', None)
+    return scope.require_operation() if scope is not None else 1
+
+
+def filtered_rows(kind, params, *, company_id=1):
     if kind=='SALE':
         rows=InvoiceImport.objects.select_related('sale')
         state=params.get('status','PENDING')
@@ -33,19 +38,19 @@ def filtered_rows(kind, params):
         elif state=='rejected':rows=rows.filter(rejected=True)
         elif state=='imported':rows=rows.filter(purchase__isnull=False)
     if params.get('q'):rows=rows.filter(number__icontains=params['q'][:30])
-    return rows
+    return rows.filter(connection__company_id=company_id)
 
 
 def editable(rows,kind):return rows.filter(**{('sale__isnull' if kind=='SALE' else 'purchase__isnull'):True})
 
 
-def token(actor,kind,pairs):return signing.dumps({'actor':actor.pk,'kind':kind,'rows':pairs},salt=SALT,compress=True)
+def token(actor,kind,pairs):return signing.dumps({'actor':actor.pk,'company':review_company(actor),'kind':kind,'rows':pairs},salt=SALT,compress=True)
 
 
 def decode(actor,kind,value):
     try:data=signing.loads(value,salt=SALT,max_age=3600)
     except signing.BadSignature:raise ValidationError('Seleção expirada ou inválida. Atualize a lista.')
-    if data.get('actor')!=actor.pk or data.get('kind')!=kind or not 1<=len(data.get('rows',[]))<=LIMIT:
+    if data.get('company')!=review_company(actor) or data.get('actor')!=actor.pk or data.get('kind')!=kind or not 1<=len(data.get('rows',[]))<=LIMIT:
         raise ValidationError('Seleção inválida ou acima de 5.000 notas; reduza o filtro.')
     return data['rows']
 
@@ -98,7 +103,7 @@ def apply(*,actor,kind,selection,action,reason,changes):
     expected=dict(pairs)
     if len(expected)!=len(pairs):raise ValidationError('Seleção duplicada.')
     model=InvoiceImport if kind=='SALE' else PurchaseInvoiceImport
-    rows=list(model.objects.select_for_update().filter(pk__in=expected).order_by('pk'))
+    rows=list(model.objects.select_for_update().filter(pk__in=expected, connection__company_id=review_company(actor)).order_by('pk'))
     if len(rows)!=len(expected):raise ValidationError('Uma nota não existe mais. Atualize a lista.')
     for obj in rows:
         if obj.revision!=expected[obj.pk] or getattr(obj,'sale_id' if kind=='SALE' else 'purchase_id'):

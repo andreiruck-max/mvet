@@ -69,3 +69,14 @@ class BulkTests(Fixture,TestCase):
         with self.assertRaises(ValidationError):bulk.decode(self.operator,'SALE',bulk.token(self.actor,'SALE',[(self.sale.pk,1)]))
         with self.assertRaises(ValidationError):self.apply('SALE',self.sale,'edit',location=99999)
         with self.assertRaises(ValidationError):self.apply('SALE',self.sale,'edit',products_amount='999')
+
+    def test_primary_selection_cannot_be_applied_after_switching_company(self):
+        from apps.accounts.company_context import CompanyScope
+        selection = bulk.token(self.actor, 'SALE', [(self.sale.pk, self.sale.revision)])
+        for scope in (CompanyScope((2,)), CompanyScope((1, 2), group=True)):
+            self.actor._mvet_company_scope = scope
+            with self.assertRaises(PermissionDenied):
+                bulk.apply(actor=self.actor, kind='SALE', selection=selection,
+                           action='ignore', reason='Mudança de empresa', changes={})
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status, 'PENDING')

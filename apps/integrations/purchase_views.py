@@ -21,7 +21,7 @@ from . import bling, purchase_services as services
 @permission_required('core.operate_purchases', raise_exception=True)
 def queue(request):
     from . import bulk
-    rows=bulk.filtered_rows('PURCHASE',request.GET)
+    rows=bulk.filtered_rows('PURCHASE',request.GET,company_id=bulk.review_company(request.user))
     state=request.GET.get('status','pending')
     page=Paginator(rows,50).get_page(request.GET.get('page'))
     bulk_context=bulk.context(request.user,'PURCHASE',rows,page)
