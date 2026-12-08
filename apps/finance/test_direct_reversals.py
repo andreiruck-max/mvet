@@ -45,7 +45,7 @@ class DirectReversalTests(Fixture, TestCase):
 
     def test_real_obligation_still_reopens(self):
         title = s.create_title(actor=self.admin, key=uuid4(), data=dict(direction='PAY',description='Obrigação real',
-            date=self.today,due_date=self.today,amount=D('75'),account=self.a))
+            date=self.today,due_date=self.today,amount=D('75'),category='PRINCIPAL',account=self.a))
         op = s.settle(actor=self.admin,key=uuid4(),title_id=title.pk,account_id=self.a.pk,date=self.today,
             principal=D('75'),interest=D(0),discount=D(0),actual=D('75'),revision=0)
         s.reverse(actor=self.admin,pk=op.pk,date=self.today,reason='Refazer pagamento')

@@ -41,7 +41,7 @@ class FinanceBrowser(StaticLiveServerTestCase):
             page.screenshot(path=str(output/'cash-header-scrolled.png'),full_page=True)
             page.locator('#theme-toggle').click()
             page.screenshot(path=str(output/'cash-header-scrolled-dark.png'),full_page=True)
-            page.locator('.cash-matrix tbody .cash-account a').click()
+            page.locator('.cash-matrix tbody .cash-account a').first.click()
             modal=page.frame_locator('#action-modal-frame')
             expect(modal.get_by_role('heading',name='Banco sintético',exact=True)).to_be_visible()
             expect(page).to_have_url(self.live_server_url+'/financeiro/')
@@ -54,8 +54,16 @@ class FinanceBrowser(StaticLiveServerTestCase):
             expect(page).to_have_url(self.live_server_url+'/financeiro/')
             self.assertEqual(len(context.pages),1)
             page.get_by_role('button',name='Fechar janela de ação').click()
-            page.locator('.cash-matrix tbody .cash-account a').click()
+            page.locator('.cash-matrix tbody .cash-account a').first.click()
             expect(modal.get_by_role('heading',name='Banco sintético',exact=True)).to_be_visible()
+            expect(modal.get_by_role('link',name='Novo crédito',exact=True)).to_be_visible()
+            modal.get_by_role('link',name='Novo crédito',exact=True).click()
+            modal.get_by_label('Descrição:',exact=True).fill('Crédito no popup')
+            modal.get_by_label('Valor (R$):',exact=True).fill('5,00')
+            modal.get_by_label('Classificação:',exact=True).select_option('PRINCIPAL')
+            modal.get_by_role('button',name='Registrar lançamento',exact=True).click()
+            expect(modal.get_by_role('heading',name='Banco sintético',exact=True)).to_be_visible()
+            expect(modal.get_by_text('Crédito no popup',exact=True)).to_be_visible()
             page.get_by_role('link',name='Abrir nesta página',exact=True).click()
             page.get_by_role('heading',name='Banco sintético',exact=True).wait_for()
             page.get_by_role('link',name='Novo débito',exact=True).click()
@@ -66,7 +74,7 @@ class FinanceBrowser(StaticLiveServerTestCase):
             modal.get_by_label('Classificação:',exact=True).select_option('PRINCIPAL')
             modal.get_by_role('button',name='Registrar lançamento',exact=True).click()
             page.get_by_text('Lançamento registrado na conta.',exact=True).wait_for()
-            page.get_by_role('cell',name='985,00',exact=True).wait_for()
+            page.get_by_role('cell',name='990,00',exact=True).wait_for()
             page.screenshot(path=str(output/'bank-statement-desktop.png'),full_page=True)
             page.set_viewport_size({'width':390,'height':844})
             self.assertFalse(page.evaluate('document.documentElement.scrollWidth>innerWidth'))
@@ -79,7 +87,7 @@ class FinanceBrowser(StaticLiveServerTestCase):
             self.assertEqual(page.locator('.cash-matrix tbody .cash-account').count(),0)
             browser.close()
         account.refresh_from_db();self.assertFalse(account.active)
-        self.assertEqual(Entry.objects.get().amount,Decimal('-15'))
+        self.assertEqual(sum(Entry.objects.values_list('amount',flat=True)),Decimal('-10'))
 
     def test_title_partial_payment_transfer_and_daily_cash(self):
         from playwright.sync_api import sync_playwright
@@ -97,6 +105,10 @@ class FinanceBrowser(StaticLiveServerTestCase):
             page.get_by_label('Descrição:',exact=True).fill('Pagamento de demonstração')
             page.get_by_label('Valor principal (R$):',exact=True).fill('100')
             page.get_by_label('Conta prevista:',exact=True).select_option(label='Conta A')
+            classification = page.get_by_label('Classificação gerencial:',exact=True)
+            self.assertEqual(classification.input_value(), '')
+            classification.select_option('SALES_FREIGHT')
+            self.assertIn('já informado na venda', page.locator('#id_category_helptext').inner_text())
             page.get_by_role('button',name='Registrar título',exact=True).click()
             page.get_by_role('heading',name='Pagar / antecipar parcela',exact=True).wait_for()
             page.get_by_label('Principal a baixar (R$):',exact=True).fill('40')
@@ -263,6 +275,12 @@ class FinanceBrowser(StaticLiveServerTestCase):
             self.assertEqual(database(lambda: BlingBankRun.objects.count()),1)
             with page.expect_response(lambda response: '/atualizar/' in response.url):
                 page.get_by_role('link',name='Ver extrato e diferenças',exact=True).click()
+            expect(page.frame_locator('#action-modal-frame').get_by_role('heading',name='Carteira demonstrativa · conferência com Bling')).to_be_visible()
+            # Expanding the modal opens a new document. Wait for that document's
+            # refresh to reuse the pending run before simulating its completion.
+            with page.expect_response(lambda response: response.request.method == 'POST'
+                                      and '/atualizar/' in response.url and response.frame == page.main_frame):
+                page.get_by_role('link',name='Abrir nesta página',exact=True).click()
             expect(page.get_by_text('Liberação sintética salva',exact=True)).to_be_visible()
             expect(page.locator('.workspace-location')).to_have_text('Financeiro / Bancos e contas')
             self.assertEqual(database(lambda: BlingBankRun.objects.count()),1)
@@ -294,7 +312,7 @@ class FinanceBrowser(StaticLiveServerTestCase):
         today=timezone.localdate();Company.objects.update_or_create(pk=1, defaults={})[0]
         actor=User.objects.create_superuser('partial-browser')
         account=save_account(actor=actor,data=dict(name='Banco parcial',kind='BANK',opening_date=today,opening_balance=Decimal('2000000')))
-        title=create_title(actor=actor,key=uuid4(),data=dict(direction='PAY',description='Despesa parcial sintética',date=today,due_date=today,amount=Decimal('13000'),account=account))
+        title=create_title(actor=actor,key=uuid4(),data=dict(direction='PAY',description='Despesa parcial sintética',date=today,due_date=today,amount=Decimal('13000'),category='OTHER',account=account))
         client=Client();client.force_login(actor);Path('artifacts').mkdir(exist_ok=True)
         with sync_playwright() as pw:
             browser=pw.chromium.launch();context=browser.new_context(viewport={'width':1440,'height':1000},locale='pt-BR')
@@ -311,8 +329,8 @@ class FinanceBrowser(StaticLiveServerTestCase):
             expect(page.locator('#action-modal')).not_to_be_visible()
             expect(page.locator('tbody')).to_contain_text('12.000,00')
             page.get_by_role('link',name='Pagar no vencimento',exact=True).click()
-            expect(modal.locator('#id_enabled')).to_be_checked()
-            modal.get_by_role('button',name='Salvar programação',exact=True).click()
+            expect(modal.locator('#id_account')).to_have_value(str(account.pk))
+            modal.get_by_role('button',name='Confirmar pagamento',exact=True).click()
             expect(page.locator('#action-modal')).not_to_be_visible()
             page.goto(self.live_server_url+'/financeiro/transferir/')
             amount=page.locator('#id_amount');amount.click();amount.press_sequentially('130000000')
@@ -322,6 +340,6 @@ class FinanceBrowser(StaticLiveServerTestCase):
             page.set_viewport_size({'width':390,'height':844})
             page.screenshot(path='artifacts/grouped-money-mobile.png',full_page=True)
             self.assertEqual(errors,[]);browser.close()
-        title.refresh_from_db();self.assertEqual(title.remaining,Decimal('12000'))
-        self.assertEqual(title.operations.get().principal,Decimal('1000'))
-        self.assertTrue(DuePayment.objects.get(title=title).enabled)
+        title.refresh_from_db();self.assertEqual(title.remaining,Decimal('0'))
+        self.assertEqual(title.operations.count(), 2)
+        self.assertEqual(DuePayment.objects.get(title=title).operation.principal, Decimal('12000'))
