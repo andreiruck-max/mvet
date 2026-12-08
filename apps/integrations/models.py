@@ -139,7 +139,8 @@ class BlingComparisonCache(models.Model):
 
 
 class BlingSchedule(models.Model):
-    kind = models.CharField(max_length=8, unique=True, choices=[('SALE', 'Vendas'), ('PURCHASE', 'Compras')])
+    company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
+    kind = models.CharField(max_length=8, choices=[('SALE', 'Vendas'), ('PURCHASE', 'Compras')])
     enabled = models.BooleanField('Ativar busca automática', default=False)
     interval_hours = models.PositiveSmallIntegerField('Intervalo (horas)', default=1)
     lookback_days = models.PositiveSmallIntegerField('Reconsultar últimos (dias)', default=7)
@@ -163,6 +164,7 @@ class BlingSchedule(models.Model):
     class Meta:
         ordering = ['kind']
         constraints = [
+            models.UniqueConstraint(fields=['company', 'kind'], name='bling_schedule_company_kind'),
             models.CheckConstraint(condition=models.Q(kind__in=['SALE', 'PURCHASE']), name='bling_schedule_kind'),
             models.CheckConstraint(condition=models.Q(interval_hours__gte=1, interval_hours__lte=168), name='bling_schedule_interval'),
             models.CheckConstraint(condition=models.Q(lookback_days__gte=1, lookback_days__lte=366), name='bling_schedule_lookback'),

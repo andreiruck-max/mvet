@@ -40,6 +40,20 @@ class ScheduleTests(TestCase):
         self.assertEqual(BlingSchedule.objects.count(), 2)
         self.assertTrue(all(s.worker_online and not s.enabled for s in BlingSchedule.objects.all()))
 
+    def test_agro_schedule_is_independent_and_cannot_use_primary_transport(self):
+        Company.objects.get_or_create(pk=2)
+        secondary = BlingSchedule.objects.create(company_id=2, kind='SALE', enabled=True,
+                                                actor=self.actor, cursor={'page': 4})
+        with patch('apps.integrations.bling.sync_page') as sync:
+            self.assertFalse(tick())
+            with self.assertRaises(PermissionDenied):
+                process_page(secondary)
+            sync.assert_not_called()
+        secondary.refresh_from_db()
+        self.assertEqual(secondary.cursor, {'page': 4})
+        self.assertIsNone(secondary.last_worker_seen)
+        self.assertTrue(BlingSchedule.objects.filter(company_id=1, kind='SALE').exists())
+
     def test_pages_resume_and_purchase_statuses_then_wait_interval(self):
         obj = self.config('PURCHASE')
         with patch('apps.integrations.bling.sync_page', side_effect=[result(has_more=True), result(), result()]) as sync:

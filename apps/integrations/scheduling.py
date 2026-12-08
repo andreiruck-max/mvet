@@ -1,6 +1,9 @@
 """Durable read-only invoice polling, isolated from HTTP and financial confirmation."""
 from datetime import date, timedelta
 from django import forms
+from django.conf import settings
+from apps.accounts.company_context import resolve_scope
+from apps.inventory.services import _require_owner
 from django.core.exceptions import ValidationError, PermissionDenied
 from django.db import connection, transaction
 from django.db.models import Q
@@ -26,15 +29,16 @@ class ScheduleForm(forms.ModelForm):
 @transaction.atomic
 def configure(*, actor, kind, data):
     master(actor)
+    company_id = _require_owner(1, actor)
     if kind not in STATUSES:
         raise ValidationError('Tipo de consulta inválido.')
-    obj, _ = BlingSchedule.objects.get_or_create(kind=kind)
+    obj, _ = BlingSchedule.objects.get_or_create(company_id=company_id, kind=kind)
     obj = BlingSchedule.objects.select_for_update().get(pk=obj.pk)
     form = ScheduleForm(data, instance=obj)
     if not form.is_valid():
         raise ValidationError('Confira o intervalo (1 a 168 horas) e o período (1 a 366 dias).')
     if form.cleaned_data['enabled']:
-        if not BlingConnection.objects.filter(pk=1).exclude(tokens='').exists():
+        if not BlingConnection.objects.filter(company_id=company_id).exclude(tokens='').exists():
             raise ValidationError('Autorize a conexão Bling antes de ativar a busca automática.')
     obj = form.save(commit=False)
     obj.actor = actor
@@ -52,7 +56,7 @@ def configure(*, actor, kind, data):
 def tick():
     """At most one page per tick; session lock is released on process/DB disconnect."""
     for kind in STATUSES:
-        BlingSchedule.objects.get_or_create(kind=kind)
+        BlingSchedule.objects.get_or_create(company_id=1, kind=kind)
     with connection.cursor() as db:
         db.execute('SELECT pg_try_advisory_lock(%s)', [LOCK_ID])
         acquired = db.fetchone()[0]
@@ -60,8 +64,8 @@ def tick():
         return False
     try:
         now = timezone.now()
-        BlingSchedule.objects.update(last_worker_seen=now)
-        obj = BlingSchedule.objects.filter(enabled=True).filter(
+        BlingSchedule.objects.filter(company_id=1).update(last_worker_seen=now)
+        obj = BlingSchedule.objects.filter(company_id=1, enabled=True).filter(
             Q(next_run_at__isnull=True) | Q(next_run_at__lte=now)).order_by('next_run_at', 'pk').first()
         if obj is None:
             return False
@@ -73,6 +77,7 @@ def tick():
 
 
 def process_page(obj):
+    _require_owner(obj.company_id)
     now = timezone.now()
     update = BlingSchedule.objects.filter(pk=obj.pk, revision=obj.revision, enabled=True)
     cursor = obj.cursor
@@ -88,6 +93,9 @@ def process_page(obj):
         actor = get_user_model().objects.filter(pk=obj.actor_id, is_active=True).first()
         if not actor:
             raise PermissionDenied
+        if getattr(settings, "COMPANY_CONTEXT_ENABLED", False):
+            actor._mvet_company_scope = resolve_scope(actor, obj.company_id)
+            actor._mvet_company_scope.require_operation()
         run = bling.sync_page(actor=actor, kind=obj.kind, start=date.fromisoformat(cursor['start']),
             end=date.fromisoformat(cursor['end']), page=cursor['page'],
             source_status=STATUSES[obj.kind][cursor['status']], time_budget=300)

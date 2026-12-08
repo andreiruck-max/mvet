@@ -187,7 +187,7 @@ def schedules(request):
     from .scheduling import ScheduleForm, STATUSES, configure
     configs = []
     for kind in STATUSES:
-        obj, _ = BlingSchedule.objects.get_or_create(kind=kind)
+        obj, _ = BlingSchedule.objects.get_or_create(company_id=bulk.review_company(request.user), kind=kind)
         submitted = request.method == 'POST' and request.POST.get('kind') == kind
         form = ScheduleForm(request.POST if submitted else None, instance=obj, auto_id=kind.lower()+'_%s')
         if submitted and form.is_valid():

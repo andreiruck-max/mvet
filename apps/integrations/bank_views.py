@@ -73,7 +73,7 @@ def panel_context(request, account, *, compact=False):
         display=form.data.copy();display.update(start=start.isoformat(),end=end.isoformat());form.data=display
     run = link.runs.order_by('-pk').first() if link else None
     last = link.runs.filter(status='DONE').order_by('-finished_at').first() if link else None
-    worker = BlingSchedule.objects.first()
+    worker = BlingSchedule.objects.filter(company_id=1).first()
     return dict(account=account,bank_link=link,bank_form=form,comparison=result,bank_page=page,bank_run=run,
         bank_last=last,bank_worker_online=worker.worker_online if worker else False,bank_compact=compact)
 
