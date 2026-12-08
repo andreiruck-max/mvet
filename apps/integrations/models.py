@@ -27,7 +27,7 @@ class BlingConnection(models.Model):
     last_request_at = models.DateTimeField(null=True, editable=False)
     last_sync_at = models.DateTimeField(null=True, editable=False)
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='bling_company_primary_transition'), models.CheckConstraint(condition=models.Q(id=1), name='single_bling_connection')]
+        constraints = [models.CheckConstraint(condition=models.Q(id=models.F('company_id'), company_id__in=(1, 2)), name='bling_connection_owner_identity')]
 
 
 class InvoiceImport(models.Model):
