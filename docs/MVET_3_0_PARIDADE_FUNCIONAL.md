@@ -80,3 +80,7 @@ Cada agendamento de busca de notas pertence a uma empresa, com cursor e periodic
 O administrador acessa Conexão Bling no contexto de cada empresa. Cada conexão guarda seu emitente, tokens cifrados e datas de expiração e consulta. O retorno OAuth só aceita a empresa em que a autorização começou. A consulta e a renovação selecionam a credencial pela empresa. A desconexão afeta somente os tokens da empresa selecionada.
 
 A Mercadovet preserva o cadastro histórico de ID 1. A Agro usa o CNPJ de seu cadastro ativo, os parâmetros BLING_AGRO_CLIENT_ID e BLING_AGRO_CLIENT_SECRET e o mesmo endereço de retorno cadastrado para os aplicativos. O laboratório bloqueia o transporte e ignora credenciais externas. A validação compara tokens sintéticos das duas empresas. As filas operacionais, a conciliação bancária e o processamento automático da Agro ainda dependem da adaptação dos respectivos serviços.
+
+### Consulta de notas e agendamento da Agro
+
+As filas de vendas e compras da Agro recebem as notas da conexão selecionada. A busca manual e o processamento em segundo plano usam a empresa da consulta tanto na listagem quanto na leitura de cada documento. A agenda verifica o acesso do responsável a cada página. A conferência nessa etapa é de consulta; a confirmação comercial de vendas e compras da Agro possui regras próprias. As filas, chaves e cursores foram exercitados com transporte simulado.

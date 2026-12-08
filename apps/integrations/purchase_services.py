@@ -140,7 +140,8 @@ def buyer_check(evidence, connection):
 
 @transaction.atomic
 def stage(*, actor, connection, payload):
-    _require_owner(connection.company_id, actor)
+    from .bling import require_connection_owner
+    require_connection_owner(actor, connection)
     require(actor, 'core.fetch_bling'); require(actor, 'core.operate_purchases'); domain_lock()
     external_id = text(payload.get('id'), 40) if isinstance(payload, dict) else ''
     if not external_id.isascii() or not external_id.isdecimal(): raise ValidationError('Identificador externo inválido.')

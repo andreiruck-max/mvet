@@ -53,6 +53,11 @@ def connection_owner(actor):
     return scope.company_ids[0]
 
 
+def require_connection_owner(actor, connection):
+    if connection.company_id != connection_owner(actor):
+        raise PermissionDenied('A conexão pertence a outra empresa.')
+
+
 def app_credentials(company_id):
     if company_id == 1:
         return settings.BLING_CLIENT_ID, settings.BLING_CLIENT_SECRET
@@ -197,7 +202,7 @@ def sync_page(*, actor, start, end, page=1, source_status=5, kind="SALE", number
     if series is not None and (not isinstance(series,int) or not 0<=series<=999):raise BlingError('Série inválida.')
     if start > end or (end - start).days > 366 or page < 1 or page > 10000 or source_status not in ((2, 5, 7) if kind == "PURCHASE" else (2, 5, 6, 56)):
         raise BlingError('Período, situação ou página inválidos.')
-    connection = BlingConnection.objects.filter(company_id=_require_owner(1, actor)).first()
+    connection = BlingConnection.objects.filter(company_id=connection_owner(actor)).first()
     if not connection or not connection.tokens: raise BlingError('Conecte o Bling antes de consultar.')
     run = ImportRun.objects.create(connection=connection, actor=actor, start=start, end=end, page=page, source_status=source_status, kind=kind)
     if kind == "PURCHASE":
@@ -216,7 +221,7 @@ def sync_page(*, actor, start, end, page=1, source_status=5, kind="SALE", number
             if number is not None:params['numero']=number
             else:params.update(situacao=status,dataEmissaoInicial=f'{start} 00:00:00',dataEmissaoFinal=f'{end} 23:59:59')
             if series is not None:params['serie']=series
-            result = read('/nfe?' + urlencode(params))
+            result = read('/nfe?' + urlencode(params), company_id=connection.company_id)
             batch = result.get('data')
             if not isinstance(batch, list) or len(batch) > PAGE_SIZE: raise BlingError('Página inválida recebida do Bling.')
             run.has_more = run.has_more or len(batch) == PAGE_SIZE
@@ -230,7 +235,7 @@ def sync_page(*, actor, start, end, page=1, source_status=5, kind="SALE", number
             if external_id in seen: continue
             seen.add(external_id)
             try:
-                payload = read('/nfe/' + external_id).get('data')
+                payload = read('/nfe/' + external_id, company_id=connection.company_id).get('data')
                 if not isinstance(payload, dict) or str(payload.get('id')) != external_id:
                     raise BlingError('Detalhe não corresponde à nota solicitada.')
                 if number is not None and str(payload.get('numero','')).lstrip('0')!=str(number):raise BlingError('Bling retornou número diferente do solicitado. Consulta interrompida.')

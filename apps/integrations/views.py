@@ -26,10 +26,14 @@ from .models import BlingConnection, InvoiceImport, ImportRun, ReviewDefaults
 @login_required
 @permission_required('core.review_bling', raise_exception=True)
 def queue(request):
-    company_id = bulk.review_company(request.user)
+    company_id = bling.connection_owner(request.user)
     rows=bulk.filtered_rows('SALE',request.GET,company_id=company_id)
     state=request.GET.get('status','PENDING')
     page=Paginator(rows,50).get_page(request.GET.get('page'))
+    if company_id == 2:
+        return render(request, 'integrations/company_queue.html', {
+            'page': page, 'title': 'Notas de venda', 'query_form': QueryForm(),
+            'query_url': 'bling_query', 'queue_url': 'bling_queue'})
     bulk_context=bulk.context(request.user,'SALE',rows,page)
     return render(request, 'integrations/queue.html', {
         'page':page, 'state':state, **bulk_context,
@@ -196,7 +200,7 @@ def schedules(request):
     from .scheduling import ScheduleForm, STATUSES, configure
     configs = []
     for kind in STATUSES:
-        obj, _ = BlingSchedule.objects.get_or_create(company_id=bulk.review_company(request.user), kind=kind)
+        obj, _ = BlingSchedule.objects.get_or_create(company_id=bling.connection_owner(request.user), kind=kind)
         submitted = request.method == 'POST' and request.POST.get('kind') == kind
         form = ScheduleForm(request.POST if submitted else None, instance=obj, auto_id=kind.lower()+'_%s')
         if submitted and form.is_valid():

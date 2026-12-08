@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block content %}
+<h1>{{ title }} do Bling</h1>
+{% if perms.core.fetch_bling %}
+<section class="panel">
+  <form method="post" action="{% url query_url %}" id="bling-period-query">{% csrf_token %}
+    <div class="bling-toolbar">{% include 'integrations/query_fields.html' %}
+      <button id="bling-start" disabled>Buscar notas do período</button>
+      <button type="button" id="bling-stop" hidden>Interromper busca</button>
+    </div>
+    {% include 'integrations/query_number.html' %}
+  </form>
+  <p id="bling-progress" role="status" aria-live="polite"></p>
+  <a id="bling-results" href="{% url queue_url %}" hidden>Ver notas consultadas</a>
+</section>
+<script src="{% static 'bling-query.js' %}" defer></script>
+{% endif %}
+<table><thead><tr><th>NF / série</th><th>Emissão</th><th>Conferência</th></tr></thead>
+<tbody>{% for item in page %}<tr><td>{{ item.number }} / {{ item.series }}</td><td>{{ item.issued_on|date:'d/m/Y' }}</td><td>{{ item.error|default:'Aguardando conferência' }}</td></tr>
+{% empty %}<tr><td colspan="3">Nenhuma nota localizada.</td></tr>{% endfor %}</tbody></table>
+{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Anterior</a>{% endif %}
+{% if page.has_next %}<a href="?page={{ page.next_page_number }}">Próxima</a>{% endif %}
+{% endblock %}

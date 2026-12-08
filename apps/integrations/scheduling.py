@@ -29,7 +29,7 @@ class ScheduleForm(forms.ModelForm):
 @transaction.atomic
 def configure(*, actor, kind, data):
     master(actor)
-    company_id = _require_owner(1, actor)
+    company_id = bling.connection_owner(actor)
     if kind not in STATUSES:
         raise ValidationError('Tipo de consulta inválido.')
     obj, _ = BlingSchedule.objects.get_or_create(company_id=company_id, kind=kind)
@@ -64,8 +64,11 @@ def tick():
         return False
     try:
         now = timezone.now()
-        BlingSchedule.objects.filter(company_id=1).update(last_worker_seen=now)
-        obj = BlingSchedule.objects.filter(company_id=1, enabled=True).filter(
+        schedules = BlingSchedule.objects.filter(company_id=1)
+        if getattr(settings, "COMPANY_CONTEXT_ENABLED", False):
+            schedules = BlingSchedule.objects.filter(company__active=True, company_id__in=(1, 2))
+        schedules.update(last_worker_seen=now)
+        obj = schedules.filter(enabled=True).filter(
             Q(next_run_at__isnull=True) | Q(next_run_at__lte=now)).order_by('next_run_at', 'pk').first()
         if obj is None:
             return False
@@ -77,7 +80,8 @@ def tick():
 
 
 def process_page(obj):
-    _require_owner(obj.company_id)
+    if not getattr(settings, "COMPANY_CONTEXT_ENABLED", False):
+        _require_owner(obj.company_id)
     now = timezone.now()
     update = BlingSchedule.objects.filter(pk=obj.pk, revision=obj.revision, enabled=True)
     cursor = obj.cursor
@@ -95,7 +99,8 @@ def process_page(obj):
             raise PermissionDenied
         if getattr(settings, "COMPANY_CONTEXT_ENABLED", False):
             actor._mvet_company_scope = resolve_scope(actor, obj.company_id)
-            actor._mvet_company_scope.require_operation()
+            if bling.connection_owner(actor) != obj.company_id:
+                raise PermissionDenied
         run = bling.sync_page(actor=actor, kind=obj.kind, start=date.fromisoformat(cursor['start']),
             end=date.fromisoformat(cursor['end']), page=cursor['page'],
             source_status=STATUSES[obj.kind][cursor['status']], time_budget=300)
