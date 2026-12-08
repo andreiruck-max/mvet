@@ -12,6 +12,7 @@ from apps.core.models import Company
 from apps.purchases.models import Supplier
 from apps.purchases.forms import Installments
 from apps.products.models import Product
+from . import bulk
 from .models import PurchaseInvoiceImport, BlingConnection, ImportRun
 from .purchase_forms import PurchaseQueryForm, PurchaseReviewForm, PurchaseProducts, ImportSupplierForm
 from . import bling, purchase_services as services
@@ -20,13 +21,13 @@ from . import bling, purchase_services as services
 @login_required
 @permission_required('core.operate_purchases', raise_exception=True)
 def queue(request):
-    from . import bulk
-    rows=bulk.filtered_rows('PURCHASE',request.GET,company_id=bulk.review_company(request.user))
+    company_id = bulk.review_company(request.user)
+    rows=bulk.filtered_rows('PURCHASE',request.GET,company_id=company_id)
     state=request.GET.get('status','pending')
     page=Paginator(rows,50).get_page(request.GET.get('page'))
     bulk_context=bulk.context(request.user,'PURCHASE',rows,page)
     return render(request, 'integrations/purchase_queue.html', dict(page=page, **bulk_context,
-        query_form=PurchaseQueryForm(), state=state, runs=ImportRun.objects.filter(kind='PURCHASE')[:10], connection=BlingConnection.objects.filter(pk=1).first()))
+        query_form=PurchaseQueryForm(), state=state, runs=ImportRun.objects.filter(connection__company_id=company_id, kind='PURCHASE')[:10], connection=BlingConnection.objects.filter(company_id=company_id).first()))
 
 
 @login_required
@@ -45,7 +46,7 @@ def query(request):
 @login_required
 @permission_required('core.operate_purchases', raise_exception=True)
 def detail(request, pk):
-    invoice = get_object_or_404(PurchaseInvoiceImport.objects.select_related('purchase'), pk=pk)
+    invoice = get_object_or_404(PurchaseInvoiceImport.objects.select_related('purchase'), pk=pk, connection__company_id=bulk.review_company(request.user))
     if invoice.buyer_check == PurchaseInvoiceImport.BuyerCheck.MISMATCH:
         return render(request, 'integrations/purchase_detail.html', {'invoice': invoice})
     if request.method=='POST' and invoice.purchase_id:
@@ -100,7 +101,7 @@ def detail(request, pk):
 @permission_required(['core.operate_purchases', 'core.fetch_bling'], raise_exception=True)
 @require_POST
 def refresh(request, pk):
-    invoice = get_object_or_404(PurchaseInvoiceImport.objects.select_related('connection'), pk=pk)
+    invoice = get_object_or_404(PurchaseInvoiceImport.objects.select_related('connection'), pk=pk, connection__company_id=bulk.review_company(request.user))
     try:
         payload = bling.read('/nfe/' + invoice.external_id).get('data')
         if not isinstance(payload, dict) or str(payload.get('id')) != invoice.external_id: raise ValidationError('Detalhe não corresponde à nota.')
@@ -113,7 +114,7 @@ def refresh(request, pk):
 @permission_required('core.operate_purchases', raise_exception=True)
 @require_POST
 def decision(request, pk, action):
-    get_object_or_404(PurchaseInvoiceImport, pk=pk)
+    get_object_or_404(PurchaseInvoiceImport, pk=pk, connection__company_id=bulk.review_company(request.user))
     if action not in ('reject', 'reopen'):
         return JsonResponse({'message': 'Ação inválida.'}, status=400)
     try:
