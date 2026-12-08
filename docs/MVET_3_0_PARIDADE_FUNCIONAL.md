@@ -62,3 +62,5 @@ O seletor determina o nome e a cor em cabeçalhos, navegação, formulários e m
 ### Conferência fiscal de compras
 
 O cenário Chromium dos PRs #97 e #98 importa uma nota sintética de R$ 110 com IPI de R$ 10 e ST externa de R$ 20 por NCM, verifica o custo de R$ 130, confirma o compromisso e cancela uma parcela. A conferência mantém a identificação da compradora e o comprovante do crédito por item. A tela da compra mostra a categoria corrigida da despesa de consumo. O cenário passou em PostgreSQL 16 e Chromium.
+
+A comparação da base sintética inclui contagem de produtos e, por SKU e depósito, quantidade, valor e custo médio. Compara cabeçalhos, linhas e totais dos conjuntos usados nas exportações de caixa, títulos, despesas, vendas, compras, estoque, DRE e faturamento por canal. Os oito conjuntos coincidiram após a migração em PostgreSQL 16.
