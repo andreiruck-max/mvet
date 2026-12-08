@@ -6,6 +6,7 @@ from django import forms
 from django.utils import timezone
 from apps.sales.models import Sale
 from apps.crm.forms import DateInput
+from .partner_statement import REPORT_TYPES
 from .models import Payee
 
 class ActionForm(forms.Form):
@@ -130,6 +131,7 @@ class FilterForm(forms.Form):
 class MonthForm(forms.Form):
     month=forms.DateField(label='Mês de apuração',input_formats=['%Y-%m'],widget=forms.DateInput(format='%Y-%m',attrs={'type':'month'}))
     payee=forms.ModelChoiceField(label='Comissionado',queryset=Payee.objects.all(),required=False)
+    report_type = forms.ChoiceField(label='Conteúdo da exportação do parceiro', choices=REPORT_TYPES, required=False)
     def __init__(self,*args,actor,**kwargs):
         super().__init__(*args,**kwargs)
         if not actor.has_perm('core.manage_commissions'):self.fields.pop('payee')

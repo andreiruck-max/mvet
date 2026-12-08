@@ -44,3 +44,7 @@ Origem #93, #97, #143 e #147. O lote inclui revisão de categoria, bloqueio de l
 ### Compras de consumo e competência
 
 Portagem da #150 na Mercadovet. As linhas de consumo herdam o CNPJ da compra. A revisão liga o item e a categoria à mesma empresa por chaves compostas no PostgreSQL. O relatório de despesas e a DRE compartilham o seletor de competência; o pagamento individual ou em lote usa os títulos originais. A migration 0018 representa a estrutura de consumo no grafo 3.0. Esta migration sozinha não habilita migrar uma cópia da main em cima de um banco já populado.
+
+### Apuração por recebimento e DRE mensal
+
+Origem #93, #98 e #143–149. A apuração mensal do parceiro da Mercadovet seleciona por data efetiva de recebimento, inclui vendas anteriores, separa saldo e comissão e oferece ordenação e exportação. A apresentação de custos exige as permissões correspondentes. A DRE mensal chama o cálculo gerencial do 3.0 para cada coluna e conserva a regra de CMV por competência. Cobertura específica em commissions.test_profit, commissions.test_exports e reporting.test_monthly_dre. A operação da Agro e a eliminação interempresa no consolidado têm aceite próprio.
