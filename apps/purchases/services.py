@@ -147,6 +147,8 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0,c
         if stock and item.get('category_id'):raise ValidationError('Categoria de despesa é apenas para itens sem estoque.')
         if not stock:
             require(actor,'core.operate_expenses')
+            from .expense_classification import validate_competence
+            validate_competence(item.get('expense_date'))
             if not str(item.get('name') or (products[pid].name if pid in products else '')).strip():raise ValidationError('Informe a descrição do item sem estoque.')
             if item.get('category_id'):
                 category=ChartOfAccount.objects.filter(pk=item['category_id'],company_id=company_id,postable=True).exclude(nature__in=['REVENUE','DEPRECIATION','GROUP']).first()
@@ -219,7 +221,7 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0,c
             ncm=item['ncm'],ipi=item['ipi'],st=item['st'],difal=item['difal'],invoice_st=item['invoice_st'],invoice_other_tax=item['invoice_other_tax'],recoverable_tax=item['recoverable_tax'],fiscal_components=item.get('fiscal_components',{}),
             credit_evidence=item['credit_evidence'],
             moves_stock=stock,allocated_total=value if stock else Decimal('0'),nonstock_total=Decimal('0') if stock else value,
-            category_id=item.get('category_id'),category_snapshot=item['category_snapshot'],
+            expense_date=item.get('expense_date') if not stock else None,category_id=item.get('category_id'),category_snapshot=item['category_snapshot'],
             landed_unit_cost=quant(value/qty) if stock else Decimal('0'),sku_snapshot=p.sku if p else '',name_snapshot=p.name if p else item['name'])
         obj.full_clean(exclude=['movement']);obj.save()
     for index,(due,amount,notes) in enumerate(installments,1):PurchaseInstallment.objects.create(company_id=company_id,purchase=purchase,number=index,due_date=due,amount=amount,notes=notes)

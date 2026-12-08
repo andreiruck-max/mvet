@@ -1,0 +1,9 @@
+{% extends 'base.html' %}{% load static %}{% block content %}
+<h1>Classificação · NF {{ item.purchase.document }}{% if item.purchase.series %} / {{ item.purchase.series }}{% endif %}</h1>
+<p>{{ item.name_snapshot }} · R$ {{ item.nonstock_total|floatformat:2 }}</p>
+<form method="post" class="panel">{% csrf_token %}{{ form.as_p }}<button>Salvar correção</button></form>
+{% if history %}<section class="panel"><h2>Histórico de correções</h2>
+{% for entry in history %}<p>{{ entry.occurred_at|date:'d/m/Y H:i' }} · {{ entry.actor }} · {{ entry.after.reason }}<br>
+{% with old=entry.before.snapshot.path|last new=entry.after.snapshot.path|last %}{{ old.code }} {{ old.name|default:'A classificar' }} ({{ entry.before.competence }}) → {{ new.code }} {{ new.name|default:'A classificar' }} ({{ entry.after.competence }}){% endwith %}</p>{% endfor %}</section>{% endif %}
+<script src="{% static 'category-picker.js' %}" defer></script>
+{% endblock %}

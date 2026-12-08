@@ -40,3 +40,7 @@ Divergências previstas: propriedade e custo por CNPJ, filial Agro isolada, tran
 ### Lote financeiro da Mercadovet
 
 Origem #93, #97, #143 e #147. O lote inclui revisão de categoria, bloqueio de lançamento operacional manual, retiradas, classificação do caixa e exportação, popup bancário, cancelamento individual e baixa no vencimento. Os seletores do caixa, relatório de retiradas e lista de contas Bling da Mercadovet restringem a empresa. O grafo do Financeiro conserva as duas migrations históricas da main e une as folhas com uma migration sem DDL. A reconciliação de Compras e a homologação histórica completa permanecem pendentes. A cobertura específica inclui finance.test_classifications, finance.test_withdrawals, finance.test_due_payments e purchases.test_agro_invoices.
+
+### Compras de consumo e competência
+
+Portagem da #150 na Mercadovet. As linhas de consumo herdam o CNPJ da compra. A revisão liga o item e a categoria à mesma empresa por chaves compostas no PostgreSQL. O relatório de despesas e a DRE compartilham o seletor de competência; o pagamento individual ou em lote usa os títulos originais. A migration 0018 representa a estrutura de consumo no grafo 3.0. Esta migration sozinha não habilita migrar uma cópia da main em cima de um banco já populado.

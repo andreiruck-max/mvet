@@ -1,3 +1,4 @@
+from .category_fields import NonstockCategoryField
 from uuid import uuid4
 from django import forms
 from django.db.models import Q
@@ -96,6 +97,7 @@ class RecurrenceForm(forms.Form):
 
 
 class FilterForm(forms.Form):
+    origin = forms.ChoiceField(label='Origem', required=False, choices=[('', 'Todas'), ('Manual','Manual'), ('Compra','Compra'), ('Recorrente','Recorrente')])
     q=forms.CharField(label='Descrição / favorecido',required=False)
     period=forms.ChoiceField(label='Período de competência',required=False,choices=[('','Personalizado'),('today','Hoje'),('yesterday','Ontem'),('week','Semana'),('month','Mês'),('previous_month','Mês anterior'),('year','Ano')])
     start=forms.DateField(label='Competência de',widget=DateInput(),required=False)
@@ -142,3 +144,10 @@ class ExpenseEditForm(ExpenseForm):
 class BulkPaymentForm(forms.Form):
     account=forms.ModelChoiceField(label='Pagar pela conta',queryset=FinancialAccount.objects.filter(company_id=1,active=True))
     date=forms.DateField(label='Data da baixa',initial=timezone.localdate,widget=DateInput())
+
+
+class PurchaseAllocationForm(forms.Form):
+    category = NonstockCategoryField()
+    competence = forms.DateField(label='Competência', widget=forms.DateInput(format='%Y-%m-%d', attrs={'type':'date'}))
+    reason = forms.CharField(label='Motivo da correção', max_length=500)
+    revision = forms.IntegerField(widget=forms.HiddenInput, min_value=0)

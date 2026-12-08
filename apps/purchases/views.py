@@ -60,14 +60,14 @@ def purchase_edit(request,pk=None):
     obj=get_object_or_404(owned_purchases(),pk=pk) if pk else None
     if obj and obj.status!='DRAFT':messages.error(request,'Somente rascunhos podem ser editados.');return redirect('purchase_detail',pk=pk)
     form=PurchaseForm(request.POST or None,instance=obj)
-    initial=[{'original_line':i.pk,'product':i.product_id,'quantity':i.quantity,'unit_cost':i.unit_cost,'discount':i.discount,'ncm':i.ncm,'ipi':i.ipi,'st':i.st,'difal':i.difal,'invoice_st':i.invoice_st,'invoice_other_tax':i.invoice_other_tax,'recoverable_tax':i.recoverable_tax,'credit_evidence':i.credit_evidence,'mode':'STOCK' if i.moves_stock else 'NONSTOCK','name':i.name_snapshot,'category':i.category_id} for i in obj.items.all()] if obj else []
+    initial=[{'original_line':i.pk,'product':i.product_id,'quantity':i.quantity,'unit_cost':i.unit_cost,'discount':i.discount,'ncm':i.ncm,'ipi':i.ipi,'st':i.st,'difal':i.difal,'invoice_st':i.invoice_st,'invoice_other_tax':i.invoice_other_tax,'recoverable_tax':i.recoverable_tax,'credit_evidence':i.credit_evidence,'mode':'STOCK' if i.moves_stock else 'NONSTOCK','name':i.name_snapshot,'expense_date':i.expense_date,'category':i.category_id} for i in obj.items.all()] if obj else []
     schedule=list(obj.installments.values('due_date','amount','notes')) if obj else []
     items=Items(request.POST or None,initial=initial);installments=Installments(request.POST or None,initial=schedule,prefix='installments')
     if request.method=='POST':
         valid=form.is_valid();items_valid=items.is_valid();schedule_valid=installments.is_valid()
         if valid and items_valid and schedule_valid:
             try:
-                lines=[dict(product_id=f.cleaned_data['product'].pk if f.cleaned_data.get('product') else None,quantity=f.cleaned_data['quantity'],unit_cost=f.cleaned_data['unit_cost'],discount=f.cleaned_data['discount'],ncm=f.cleaned_data.get('ncm',''),ipi=f.cleaned_data['ipi'],st=f.cleaned_data['st'],difal=f.cleaned_data['difal'],invoice_st=f.cleaned_data['invoice_st'],invoice_other_tax=f.cleaned_data['invoice_other_tax'],recoverable_tax=f.cleaned_data['recoverable_tax'],credit_evidence=f.cleaned_data['credit_evidence'],moves_stock=f.cleaned_data['mode']=='STOCK',name=f.cleaned_data.get('name',''),category_id=f.cleaned_data['category'].pk if f.cleaned_data.get('category') else None) for f in items if f.cleaned_data and not f.cleaned_data.get('DELETE')]
+                lines=[dict(product_id=f.cleaned_data['product'].pk if f.cleaned_data.get('product') else None,quantity=f.cleaned_data['quantity'],unit_cost=f.cleaned_data['unit_cost'],discount=f.cleaned_data['discount'],ncm=f.cleaned_data.get('ncm',''),ipi=f.cleaned_data['ipi'],st=f.cleaned_data['st'],difal=f.cleaned_data['difal'],invoice_st=f.cleaned_data['invoice_st'],invoice_other_tax=f.cleaned_data['invoice_other_tax'],recoverable_tax=f.cleaned_data['recoverable_tax'],credit_evidence=f.cleaned_data['credit_evidence'],moves_stock=f.cleaned_data['mode']=='STOCK',name=f.cleaned_data.get('name',''),expense_date=f.cleaned_data.get('expense_date'),category_id=f.cleaned_data['category'].pk if f.cleaned_data.get('category') else None) for f in items if f.cleaned_data and not f.cleaned_data.get('DELETE')]
                 for line, item_form in zip(lines, (f for f in items if f.cleaned_data and not f.cleaned_data.get('DELETE'))):
                     if item_form.cleaned_data.get('original_line'):
                         line['original_line'] = item_form.cleaned_data['original_line']
@@ -86,7 +86,7 @@ def purchase_detail(request,pk):
 
 
 def _detail(request, purchase, receive_form=None):
-    return render(request,'purchases/detail.html',{'purchase':purchase,'items':purchase.items.all(),
+    return render(request,'purchases/detail.html',{'purchase':purchase,'items':purchase.items.select_related('expense_override'),
         'internal_stock': purchase.status in {'DRAFT', 'ORDERED'} and is_internal_stock_purchase(purchase),
         'installments':purchase.installments.select_related('financial_title','purchase'),
         'receive_form':receive_form if receive_form is not None else ReceiveForm(initial={'revision':purchase.revision}),
