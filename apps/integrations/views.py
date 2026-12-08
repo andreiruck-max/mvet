@@ -26,7 +26,7 @@ from .models import BlingConnection, InvoiceImport, ImportRun, ReviewDefaults
 @permission_required('core.review_bling', raise_exception=True)
 def queue(request):
     from . import bulk
-    rows=bulk.filtered_rows('SALE',request.GET)
+    rows=bulk.filtered_rows('SALE',request.GET,company_id=bulk.review_company(request.user))
     state=request.GET.get('status','PENDING')
     page=Paginator(rows,50).get_page(request.GET.get('page'))
     bulk_context=bulk.context(request.user,'SALE',rows,page)

@@ -37,6 +37,6 @@ def review(request,kind):
         else:preview=True
     # Names are read for display; signed revisions are checked again on application.
     model=bulk.InvoiceImport if kind=='SALE' else bulk.PurchaseInvoiceImport
-    rows=model.objects.filter(pk__in=[p[0] for p in pairs])
+    rows=model.objects.filter(connection__company_id=bulk.review_company(request.user),pk__in=[p[0] for p in pairs])
     changes=[(form.fields[k].label,str(form.cleaned_data[k])) for k in form.changes()] if preview else []
     return render(request,'integrations/bulk.html',dict(form=form,kind=kind,selection=selection,count=len(pairs),rows=rows[:100],preview=preview,changes=changes,back=back))
