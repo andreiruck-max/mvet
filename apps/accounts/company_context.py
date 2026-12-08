@@ -112,5 +112,8 @@ def context_view(request):
 
 def template_context(request):
     from django.conf import settings
-    return {'company_context_enabled': getattr(settings, 'COMPANY_CONTEXT_ENABLED', False),
-            'company_context_selection': request.session.get('company_selection', '1')}
+    enabled = getattr(settings, 'COMPANY_CONTEXT_ENABLED', False)
+    selection = request.session.get('company_selection', '1') if enabled else '1'
+    names = {'1': 'Mercadovet', '2': 'MVet Agro', 'group': 'Grupo MVet'}
+    return {'company_context_enabled': enabled, 'company_context_selection': selection,
+            'company_context_name': names.get(selection, 'Selecionar empresa')}
