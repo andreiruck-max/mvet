@@ -1,3 +1,5 @@
+MVet 3.0 — Bloqueado o envio de formulários Bling desatualizados após troca de empresa em outra aba.
+
 MVet 3.0 — Conexões, filas de consulta de notas e agendamento do Bling separados por empresa.
 
 MVet 3.0 — Identificação permanente do contexto Mercadovet, Agro ou Grupo.

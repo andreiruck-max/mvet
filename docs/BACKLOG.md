@@ -1,3 +1,5 @@
+MVet 3.0 — Proteção contra troca de empresa entre abas aplicada à conexão, agendamento e consulta de notas Bling. Validar com duas abas na homologação.
+
 MVet 3.0 — Filas de notas da Agro disponíveis para consulta. Pendentes conferência comercial, extratos, estoque e preços pela conexão da Agro.
 
 MVet 3.0 — Conta da Agro disponível para cadastro e consulta. Pendentes liquidação das parcelas, estorno bancário e regularização de faltas de estoque.

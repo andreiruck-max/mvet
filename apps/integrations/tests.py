@@ -262,7 +262,7 @@ class AdapterTests(Fixture, TestCase):
 
         select('2')
         self.assertContains(self.client.get(reverse('bling_connection')), 'Autorizar no Bling')
-        response = self.client.post(reverse('bling_connect'))
+        response = self.client.post(reverse('bling_connect'), {'bling_company': '2'})
         self.assertIn('client_id=agro-id', response['Location'])
         state = self.client.session['bling_oauth']['state']
         select('1')
@@ -271,7 +271,7 @@ class AdapterTests(Fixture, TestCase):
             remote.assert_not_called()
 
         select('2')
-        self.client.post(reverse('bling_connect'))
+        self.client.post(reverse('bling_connect'), {'bling_company': '2'})
         state = self.client.session['bling_oauth']['state']
         tokens = {'access_token': 'agro-only', 'refresh_token': 'refresh-agro', 'expires_in': 3600}
         with patch.object(bling, 'request_json', return_value=tokens) as remote:
@@ -284,11 +284,53 @@ class AdapterTests(Fixture, TestCase):
             self.assertEqual(remote.call_args.kwargs['token'], 'agro-only')
             bling.read('/nfe')
             self.assertEqual(remote.call_args.kwargs['token'], 'synthetic-access')
-        self.client.post(reverse('bling_disconnect'))
+        self.client.post(reverse('bling_disconnect'), {'bling_company': '2'})
         agro.refresh_from_db()
         self.connection.refresh_from_db()
         self.assertFalse(agro.tokens)
         self.assertTrue(self.connection.tokens)
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_stale_bling_forms_do_not_follow_company_switch(self):
+        from apps.core.models import Company
+        from .models import BlingSchedule, ImportRun
+        Company.objects.update_or_create(pk=2, defaults={'active': True, 'cnpj': '12345678000299'})
+        self.client.force_login(self.actor)
+        for old, current in [('1', '2'), ('2', '1')]:
+            session = self.client.session
+            session['company_selection'] = old
+            session.save()
+            for url in ('bling_connection', 'bling_schedules', 'bling_queue', 'bling_purchase_queue'):
+                self.assertContains(self.client.get(reverse(url)), f'name="bling_company" value="{old}"')
+            session = self.client.session
+            session['company_selection'] = current
+            session.save()
+            before = list(BlingSchedule.objects.values_list('pk', 'revision').order_by('pk'))
+            with patch.object(bling, 'sync_page') as sync:
+                for url in ('bling_disconnect', 'bling_connect', 'bling_connection', 'bling_schedules',
+                            'bling_query', 'bling_purchase_query'):
+                    response = self.client.post(reverse(url), {'bling_company': old, 'kind': 'SALE'},
+                                                HTTP_ACCEPT='application/json')
+                    self.assertEqual(response.status_code, 409, url)
+                    self.assertIn('recarregue', response.json()['message'])
+                sync.assert_not_called()
+            for data in ({}, {'bling_company': [old, current]}):
+                self.assertEqual(self.client.post(reverse('bling_disconnect'), data).status_code, 409)
+            self.assertEqual(before, list(BlingSchedule.objects.values_list('pk', 'revision').order_by('pk')))
+            self.assertNotIn('bling_oauth', self.client.session)
+            self.connection.refresh_from_db()
+            self.assertTrue(self.connection.tokens)
+            self.assertFalse(ImportRun.objects.exists())
+
+        today = str(timezone.localdate())
+        with patch.object(bling, 'read', return_value={'data': []}) as remote:
+            for url in ('bling_query', 'bling_purchase_query'):
+                response = self.client.post(reverse(url), {
+                    'bling_company': '1', 'start': today, 'end': today, 'page': 1, 'source_status': 5,
+                }, HTTP_ACCEPT='application/json')
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(remote.call_args.kwargs['company_id'], 1)
+        self.assertEqual(ImportRun.objects.filter(connection=self.connection).count(), 2)
 
     @override_settings(COMPANY_CONTEXT_ENABLED=True)
     def test_agro_queues_keep_repeated_external_ids_apart(self):

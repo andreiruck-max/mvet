@@ -62,6 +62,13 @@ class CompanyContextMiddleware:
                     'bling_schedules', 'bling_queue', 'bling_purchase_queue', 'bling_query', 'bling_purchase_query'}:
             if scope.group or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied
+            # A different tab may have switched the session between two batches.
+            if request.method == 'POST' and request.POST.getlist('bling_company') != [str(scope.company_ids[0])]:
+                from django.http import HttpResponse, JsonResponse
+                message = 'A empresa da tela não corresponde à sessão. Confira a empresa e recarregue a página.'
+                if request.headers.get('Accept') == 'application/json':
+                    return JsonResponse({'message': message}, status=409)
+                return HttpResponse(message, content_type='text/plain; charset=utf-8', status=409)
         elif name == 'group_stock':
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
