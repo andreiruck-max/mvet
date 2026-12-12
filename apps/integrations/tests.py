@@ -300,10 +300,16 @@ class AdapterTests(Fixture, TestCase):
         agro_issuer = '12345678000299'
         Company.objects.update_or_create(pk=2, defaults={'cnpj': agro_issuer, 'active': True})
         connection = BlingConnection.objects.create(pk=2, company_id=2, issuer=agro_issuer, tokens='synthetic')
-        stage(actor=self.actor, connection=self.connection, payload=payload(numero='77777'))
-        purchase_services.stage(actor=self.actor, connection=self.connection, payload=incoming(numero='77777'))
+        def numbered(factory, number):
+            document = factory(numero=number)
+            key = document['chaveAcesso']
+            document['chaveAcesso'] = key[:25] + number.zfill(9) + key[34:]
+            return document
+
+        stage(actor=self.actor, connection=self.connection, payload=numbered(payload, '77777'))
+        purchase_services.stage(actor=self.actor, connection=self.connection, payload=numbered(incoming, '77777'))
         self.actor._mvet_company_scope = CompanyScope((2,))
-        sale = payload(numero='88888')
+        sale = numbered(payload, '88888')
         sale['chaveAcesso'] = sale['chaveAcesso'].replace(ISSUER, agro_issuer)
         self.client.force_login(self.actor)
         session = self.client.session
@@ -311,7 +317,7 @@ class AdapterTests(Fixture, TestCase):
         session.save()
         for kind, model, url, document in [
             ('SALE', InvoiceImport, 'bling_queue', sale),
-            ('PURCHASE', PurchaseInvoiceImport, 'bling_purchase_queue', incoming(numero='88888')),
+            ('PURCHASE', PurchaseInvoiceImport, 'bling_purchase_queue', numbered(incoming, '88888')),
         ]:
             for _ in range(2):
                 with patch.object(bling, 'read', side_effect=[{'data': [{'id': 1000}]}, {'data': document}]) as remote:

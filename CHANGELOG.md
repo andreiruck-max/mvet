@@ -1,3 +1,5 @@
+MVet 3.0 — Conexões, filas de consulta de notas e agendamento do Bling separados por empresa.
+
 MVet 3.0 — Identificação permanente do contexto Mercadovet, Agro ou Grupo.
 
 MVet 3.0 — Compatibilidade do histórico fiscal e de competência de Compras na migração de uma cópia do 2.0.
