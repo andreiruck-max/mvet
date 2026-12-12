@@ -74,3 +74,9 @@ As filas de revisão em lote do Bling filtram notas pelo proprietário da conex�
 A conferência individual das notas de venda e compra consulta o proprietário da conexão também no acesso direto por URL. As filas filtram o histórico das consultas e as séries pelo mesmo proprietário. A revisão individual de vendas verifica a empresa ao preparar a nota, vincular produtos, aprovar, ignorar ou reabrir. A segunda conexão permanece pendente.
 
 Cada agendamento de busca de notas pertence a uma empresa, com cursor e periodicidade próprios para vendas e compras. A migration atribui os agendamentos históricos à Mercadovet. O processo atual atende somente a conexão Mercadovet e revalida o acesso empresarial do responsável antes de cada página no laboratório multiempresa.
+
+### Conexões Bling por empresa
+
+O administrador acessa Conexão Bling no contexto de cada empresa. Cada conexão guarda seu emitente, tokens cifrados e datas de expiração e consulta. O retorno OAuth só aceita a empresa em que a autorização começou. A consulta e a renovação selecionam a credencial pela empresa. A desconexão afeta somente os tokens da empresa selecionada.
+
+A Mercadovet preserva o cadastro histórico de ID 1. A Agro usa o CNPJ de seu cadastro ativo, os parâmetros BLING_AGRO_CLIENT_ID e BLING_AGRO_CLIENT_SECRET e o mesmo endereço de retorno cadastrado para os aplicativos. O laboratório bloqueia o transporte e ignora credenciais externas. A validação compara tokens sintéticos das duas empresas. As filas operacionais, a conciliação bancária e o processamento automático da Agro ainda dependem da adaptação dos respectivos serviços.

@@ -90,6 +90,8 @@ BLING_CLIENT_ID = os.environ.get('BLING_CLIENT_ID', '')
 BLING_CLIENT_SECRET = os.environ.get('BLING_CLIENT_SECRET', '')
 BLING_REDIRECT_URI = os.environ.get('BLING_REDIRECT_URI', '')
 BLING_ISSUER_CNPJ = os.environ.get('BLING_ISSUER_CNPJ', '')
+BLING_AGRO_CLIENT_ID = os.environ.get('BLING_AGRO_CLIENT_ID', '')
+BLING_AGRO_CLIENT_SECRET = os.environ.get('BLING_AGRO_CLIENT_SECRET', '')
 BLING_TOKEN_KEY = os.environ.get('BLING_TOKEN_KEY', '')
 
 # Legacy production remains enabled; isolated settings force this off.

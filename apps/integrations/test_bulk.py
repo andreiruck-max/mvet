@@ -92,7 +92,10 @@ class BulkTests(Fixture,TestCase):
         from . import bling
         with self.assertRaises(PermissionDenied):
             bling.refresh_invoice(actor=self.actor, invoice_id=self.sale.pk)
-        with self.assertRaises(PermissionDenied):
-            bling.disconnect(actor=self.actor)
+        self.connection.tokens = "synthetic"
+        self.connection.save(update_fields=["tokens"])
+        bling.disconnect(actor=self.actor)
+        self.connection.refresh_from_db()
+        self.assertEqual(self.connection.tokens, "synthetic")
         self.sale.refresh_from_db()
         self.assertEqual(self.sale.status, 'PENDING')

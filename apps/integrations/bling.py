@@ -10,7 +10,7 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, HTTPRedirectHandler, build_opener
 from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db import DatabaseError
 from django.utils import timezone
@@ -44,11 +44,31 @@ def cipher():
     except (ValueError, TypeError): raise BlingError('Configure a chave de proteção dos tokens no servidor.')
 
 
-def configured():
+def connection_owner(actor):
+    scope = getattr(actor, '_mvet_company_scope', None)
+    if scope is None:
+        return 1
+    if scope.group or scope.company_ids not in ((1,), (2,)):
+        raise PermissionDenied
+    return scope.company_ids[0]
+
+
+def app_credentials(company_id):
+    if company_id == 1:
+        return settings.BLING_CLIENT_ID, settings.BLING_CLIENT_SECRET
+    if company_id == 2:
+        return settings.BLING_AGRO_CLIENT_ID, settings.BLING_AGRO_CLIENT_SECRET
+    raise BlingError('Empresa sem aplicativo Bling.')
+
+
+def configured(company_id=1):
     ensure_network_enabled()
-    if not all([settings.BLING_CLIENT_ID, settings.BLING_CLIENT_SECRET, settings.BLING_REDIRECT_URI]):
+    if not all((*app_credentials(company_id), settings.BLING_REDIRECT_URI)):
         raise BlingError('Configure o aplicativo Bling no ambiente do servidor.')
     issuer = settings.BLING_ISSUER_CNPJ
+    if company_id == 2:
+        from apps.core.models import Company
+        issuer = Company.objects.filter(pk=company_id, active=True).values_list('cnpj', flat=True).first() or ''
     if len(issuer) != 14 or not issuer.isascii() or not issuer.isdecimal():
         raise BlingError('Configure o CNPJ emitente com 14 dígitos.')
     redirect = urlsplit(settings.BLING_REDIRECT_URI)
@@ -58,7 +78,7 @@ def configured():
     return issuer
 
 
-def request_json(path, *, token=None, form=None, method="GET", payload=None):
+def request_json(path, *, token=None, form=None, method="GET", payload=None, company_id=1):
     ensure_network_enabled()
     if form is not None:
         if path != '/oauth/token' or payload is not None: raise BlingError('Operação remota não permitida.')
@@ -75,7 +95,7 @@ def request_json(path, *, token=None, form=None, method="GET", payload=None):
     headers = {'Accept': 'application/json', 'enable-jwt': '1'}
     data = None
     if form is not None:
-        credentials = f'{settings.BLING_CLIENT_ID}:{settings.BLING_CLIENT_SECRET}'
+        credentials = ':'.join(app_credentials(company_id))
         headers['Authorization'] = 'Basic ' + base64.b64encode(credentials.encode()).decode()
         headers['Content-Type'] = 'application/x-www-form-urlencoded'
         data = urlencode(form).encode()
@@ -115,34 +135,34 @@ def store_tokens(obj, result):
 @transaction.atomic
 def authorize(*, actor, code):
     master(actor)
-    company_id = _require_owner(1, actor)
-    issuer = configured()
-    obj, _ = BlingConnection.objects.get_or_create(company_id=company_id, defaults={'pk': 1, 'issuer': issuer})
+    company_id = connection_owner(actor)
+    issuer = configured(company_id)
+    obj, _ = BlingConnection.objects.get_or_create(company_id=company_id, defaults={'pk': company_id, 'issuer': issuer})
     obj = BlingConnection.objects.select_for_update().get(pk=obj.pk, company_id=company_id)
     if obj.issuer != issuer: raise BlingError('Não é permitido trocar o emitente desta base.')
-    store_tokens(obj, request_json('/oauth/token', form={'grant_type': 'authorization_code', 'code': code}))
+    store_tokens(obj, request_json('/oauth/token', company_id=company_id, form={'grant_type': 'authorization_code', 'code': code}))
     audit(actor, obj, 'bling_authorize', after={'connected': True})
 
 
 @transaction.atomic
 def disconnect(*, actor):
     master(actor)
-    obj = BlingConnection.objects.select_for_update().filter(company_id=_require_owner(1, actor)).first()
+    obj = BlingConnection.objects.select_for_update().filter(company_id=connection_owner(actor)).first()
     if obj:
         obj.tokens = ''; obj.expires_at = None; obj.save(update_fields=['tokens', 'expires_at'])
         audit(actor, obj, 'bling_disconnect', after={'connected': False})
 
 
 @transaction.atomic
-def get(path, *, method="GET", payload=None):
+def get(path, *, method="GET", payload=None, company_id=1):
     """Serialize requests/refresh across workers; never hold the inventory lock."""
     ensure_network_enabled()
-    obj = BlingConnection.objects.select_for_update(nowait=True).get(pk=1)
+    obj = BlingConnection.objects.select_for_update(nowait=True).get(company_id=company_id)
     if not obj.tokens: raise BlingError('Bling desconectado. Solicite autorização ao master.')
     try: tokens = json.loads(cipher().decrypt(obj.tokens.encode()))
     except (InvalidToken, ValueError): raise BlingError('Não foi possível abrir a credencial. Reautorize a conexão.') from None
     if not obj.expires_at or obj.expires_at <= timezone.now() + timedelta(seconds=60):
-        store_tokens(obj, request_json('/oauth/token', form={'grant_type': 'refresh_token', 'refresh_token': tokens['refresh']}))
+        store_tokens(obj, request_json('/oauth/token', company_id=company_id, form={'grant_type': 'refresh_token', 'refresh_token': tokens['refresh']}))
         tokens = json.loads(cipher().decrypt(obj.tokens.encode()))
     if obj.last_request_at:
         time.sleep(max(0, .4 - (timezone.now() - obj.last_request_at).total_seconds()))
@@ -155,10 +175,10 @@ def get(path, *, method="GET", payload=None):
     return result, failure
 
 
-def read(path, *, method="GET", payload=None):
+def read(path, *, method="GET", payload=None, company_id=1):
     ensure_network_enabled()
     for attempt in range(2):
-        try: result, failure = get(path) if method == "GET" else get(path, method=method, payload=payload)
+        try: result, failure = get(path, company_id=company_id, method=method, payload=payload)
         except BlingConnection.DoesNotExist: raise BlingError("Conecte o Bling antes de consultar.") from None
         except DatabaseError: raise BlingError('Outra consulta está usando a conexão. Tente novamente em instantes.') from None
         if not failure: return result
