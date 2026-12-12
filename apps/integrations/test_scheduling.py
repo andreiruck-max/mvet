@@ -54,6 +54,24 @@ class ScheduleTests(TestCase):
         self.assertIsNone(secondary.last_worker_seen)
         self.assertTrue(BlingSchedule.objects.filter(company_id=1, kind='SALE').exists())
 
+    def test_multi_company_worker_fetches_only_with_agro_connection(self):
+        from apps.accounts.company_context import CompanyScope
+        Company.objects.update_or_create(pk=2, defaults={'active': True, 'cnpj': '12345678000299'})
+        BlingConnection.objects.create(pk=2, company_id=2, issuer='12345678000299', tokens='synthetic')
+        self.actor._mvet_company_scope = CompanyScope((2,))
+        primary = BlingSchedule.objects.create(company_id=1, kind='SALE', cursor={'page': 3})
+        with self.settings(COMPANY_CONTEXT_ENABLED=True):
+            agenda = self.config()
+            with patch('apps.integrations.bling.read',
+                              return_value={'data': []}) as remote:
+                self.assertTrue(tick())
+                self.assertEqual([call.kwargs['company_id'] for call in remote.call_args_list], [2, 2])
+        agenda.refresh_from_db()
+        primary.refresh_from_db()
+        self.assertEqual(agenda.company_id, 2)
+        self.assertIsNotNone(agenda.last_finished_at)
+        self.assertEqual(primary.cursor, {'page': 3})
+
     def test_pages_resume_and_purchase_statuses_then_wait_interval(self):
         obj = self.config('PURCHASE')
         with patch('apps.integrations.bling.sync_page', side_effect=[result(has_more=True), result(), result()]) as sync:
@@ -121,7 +139,8 @@ class ScheduleTests(TestCase):
     def test_actual_staging_is_idempotent_and_never_confirms(self):
         obj = self.config()
         doc = payload()
-        def read(path):
+        def read(path, *, company_id):
+            self.assertEqual(company_id, 1)
             if path.startswith('/nfe?'):
                 return {'data':[{'id':1000}]} if 'situacao=5' in path else {'data':[]}
             return {'data':doc}

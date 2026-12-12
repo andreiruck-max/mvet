@@ -14,7 +14,8 @@ from .normalization import normalize, eligibility, text
 
 @transaction.atomic
 def stage(*, actor, connection, payload):
-    _require_owner(connection.company_id, actor)
+    from .bling import require_connection_owner
+    require_connection_owner(actor, connection)
     require(actor, 'core.fetch_bling')
     domain_lock()
     if not isinstance(payload, dict): raise ValidationError('Detalhe externo inválido.')

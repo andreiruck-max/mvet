@@ -21,10 +21,14 @@ from . import bling, purchase_services as services
 @login_required
 @permission_required('core.operate_purchases', raise_exception=True)
 def queue(request):
-    company_id = bulk.review_company(request.user)
+    company_id = bling.connection_owner(request.user)
     rows=bulk.filtered_rows('PURCHASE',request.GET,company_id=company_id)
     state=request.GET.get('status','pending')
     page=Paginator(rows,50).get_page(request.GET.get('page'))
+    if company_id == 2:
+        return render(request, 'integrations/company_queue.html', {
+            'page': page, 'title': 'Notas de compra', 'query_form': PurchaseQueryForm(),
+            'query_url': 'bling_purchase_query', 'queue_url': 'bling_purchase_queue'})
     bulk_context=bulk.context(request.user,'PURCHASE',rows,page)
     return render(request, 'integrations/purchase_queue.html', dict(page=page, **bulk_context,
         query_form=PurchaseQueryForm(), state=state, runs=ImportRun.objects.filter(connection__company_id=company_id, kind='PURCHASE')[:10], connection=BlingConnection.objects.filter(company_id=company_id).first()))
