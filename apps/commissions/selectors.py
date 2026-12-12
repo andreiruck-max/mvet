@@ -66,9 +66,14 @@ def monthly(actor,month,payee=None):
     payments=Payment.objects.filter(payee__in=people,date__range=(start,end))
     payment_sums={p.pk:total(payments.filter(payee=p),'amount') for p in people}
     report={p.pk:{'payee':p,'released':ZERO,'paid':payment_sums[p.pk],'month_allocated':ZERO,'previous':ZERO,'pending':ZERO,'total':ZERO} for p in people}
+    from collections import defaultdict
+    from .closing import forecast_changes, summarize
+    partner_events = defaultdict(list)
     detail=[]
     for event in events:
         r=report[event.installment.plan.payee_id]
+        if r['payee'].kind == 'PARTNER_PROFIT':
+            partner_events[r['payee'].pk].append(event)
         event.paid=sum((a.amount for a in event.allocations.all() if a.payment.date<=end),ZERO)
         # Older immutable events have no snapshot of the sale total.
         event.sale_value = (Decimal(event.terms['sale_value']) if 'sale_value' in event.terms
@@ -83,10 +88,12 @@ def monthly(actor,month,payee=None):
         from .partner_statement import closing, receipt_groups, statements
         show_costs = actor.has_perm('core.view_costs') and actor.has_perm('core.view_margins')
         sales = statements(people, events, start, end, show_costs=show_costs)
+        forecasts = forecast_changes([r['payee'] for r in partners], start, end)
         for partner in partners:
             partner['partner_sales'] = sales.get(partner['payee'].pk, [])
             partner['receipt_groups'] = receipt_groups(partner['partner_sales'])
             partner['closing'] = closing(partner['partner_sales'])
             partner['show_partner_costs'] = show_costs
+            summarize(partner, partner_events[partner['payee'].pk], start, end, show_costs, forecasts[partner['payee'].pk])
     for r in report.values():r['total']=r['previous']+r['pending']
     return list(report.values()),detail,start,end

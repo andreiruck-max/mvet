@@ -7,12 +7,16 @@ from django.utils.formats import number_format
 from apps.reporting.datasets import Dataset
 from .models import CommissionPlan, Installment
 from .services import rounded
+from .closing import HEADERS, TAX_HEADERS, LABELS
 
 ZERO = Decimal('0.00')
 NOTES = ('Vendido e comissão total usam as vendas ativas do mês. Recebido soma os recebimentos '
          'líquidos registrados no mês, inclusive de vendas anteriores. A receber dos clientes é o '
          'saldo das parcelas em aberto no fechamento. A comissão liberada no período soma as liberações '
-         'e os estornos pela data efetiva, inclusive de vendas de meses anteriores.')
+         'e os estornos pela data efetiva, inclusive de vendas de meses anteriores. '
+         'A diferença liberada considera apenas a parte recebida. Valor negativo reduz o crédito ou gera débito. '
+         'Valor positivo complementa a comissão. Compensações mostram a absorção '
+         'de saldo devedor pelos créditos e já estão incluídas no saldo líquido.')
 TOTAL_COLUMNS = (
     ('sold', 'Total vendido no período'),
     ('received', 'Recebido no período'),
@@ -165,7 +169,7 @@ def datasets(partners, start, end, report_type=''):
                      'A receber dos clientes', 'Comissão a receber', 'Comissão liberada no período', 'Tipo de base', 'Parcelas com recebimento no mês', 'Situação da venda']
     for person in partners:
         name = str(person['payee'])
-        totals.append([name, *(value for _, value in person['closing']), person['total']])
+        totals.append([name, *(value for _, value in person['closing'] + person['settlement']), person['total']])
         for kind, label, entries in report_sections(person, report_type):
             if kind == 'parts':
                 for sale, part in entries:
@@ -180,13 +184,16 @@ def datasets(partners, start, end, report_type=''):
                 rows.append([*values, sale['base'], sale['forecast'], sale['receipt_progress'],
                              sale['month_received'], sale['outstanding'], sale['pending'], sale['month_released'],
                              'Produtos − descontos' if sale['basis'] == 'PRODUCTS' else 'Lucro da venda', sale['month_installments'], label])
+    changes = [[str(person['payee']), *row] for person in partners for row in person['adjustments']]
+    extra = [Dataset('Ajustes de períodos anteriores',
+                     ['Parceiro', *HEADERS] + (TAX_HEADERS if show_costs else []), changes, notes)] if changes else []
     return [Dataset('Vendas do parceiro', sale_headers, rows, notes),
             Dataset('Parcelas do parceiro',
                     ['Parceiro', 'Data da venda', 'Venda', 'Cliente', 'Parcela', 'Vencimento', 'Último recebimento', 'Valor da parcela',
                      'Recebido do cliente', 'Saldo do cliente', 'Situação', 'Comissão da parcela', 'Liberada', 'Paga', 'Comissão a receber', 'Comissão liberada no período', 'Grupo da parcela'],
                     parts, notes),
-            Dataset('Fechamento do parceiro', ['Parceiro', *(label for _, label in TOTAL_COLUMNS),
-                    'Comissão liberada a receber'], totals, notes)]
+            *extra, Dataset('Fechamento do parceiro', ['Parceiro', *(label for _, label in TOTAL_COLUMNS), *LABELS,
+                    'Saldo líquido após compensações'], totals, notes)]
 
 
 def pdf_sections(person, width, report_type=''):
@@ -239,12 +246,30 @@ def pdf_sections(person, width, report_type=''):
     if not result:
         name = dict(REPORT_TYPES)[report_type] if report_type else 'Vendas e parcelas'
         result += [p(name, SECTION), p('Nenhum registro neste período.')]
-    metrics = [*person['closing'], ('Comissão liberada a receber', person['total'])]
+    if person['adjustments']:
+        result.append(p('Ajustes de períodos anteriores', SECTION))
+        headers = person['adjustment_headers']
+        for row in person['adjustments']:
+            lines = []
+            for label, value in zip(headers, row):
+                if value is None:
+                    continue
+                if isinstance(value, Decimal):
+                    value = str(value).replace('.', ',') if '(%)' in label else 'R$ ' + fmt(value)
+                elif hasattr(value, 'strftime'):
+                    value = value.strftime('%d/%m/%Y')
+                lines.append(f'{label}: {value}')
+            result.append(p(' · '.join(lines), SMALL))
+    metrics = [*person['closing'], ('Saldo líquido após compensações', person['total'])]
     result.append(KeepTogether([
         p('Fechamento do período', SECTION),
         table([[p(label, HEADER_NUMBER) for label, _ in metrics],
                [p(f'R$ {fmt(value)}', BOLD_NUMBER) for _, value in metrics]],
               [width / len(metrics)] * len(metrics)),
+        *[table([[p(label, HEADER_NUMBER) for label, _ in group],
+                 [p(f'R$ {fmt(value)}', BOLD_NUMBER) for _, value in group]],
+                [width / len(group)] * len(group))
+          for group in (person['settlement'][:5], person['settlement'][5:])],
         p(NOTES, SMALL),
     ]))
     return result

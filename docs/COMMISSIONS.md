@@ -1,3 +1,17 @@
+## Ajustes de períodos anteriores
+
+Em Comissões → Apuração mensal, escolha o parceiro e o mês do ajuste. A seção agrupa as parcelas de cada correção em uma linha. A comissão anterior e a nova representam a venda inteira. A diferença liberada acompanha apenas o recebimento. O saldo da venda após o ajuste considera os pagamentos alocados até aquele evento. A alíquota e a diferença de imposto exigem acesso a custos e margens. Em revisões antigas, os dados fiscais aparecem quando o comando identifica a revisão tributária.
+
+Exemplo com comissão paga de R$ 43,88 e comissão revista de R$ 41,50. O débito é R$ 2,38. Uma liberação de R$ 1,00 deixa R$ 1,38 para o mês seguinte. Com mais R$ 5,00 liberados, o máximo a pagar é R$ 3,62.
+
+O fechamento parte do crédito anterior menos a dívida anterior, soma liberações e ajustes com sinal e deduz pagamentos líquidos de estornos. Compensações realizadas indicam quanto foi absorvido pelos créditos. Subtraí-las novamente duplicaria o desconto. Os filtros de vendas e parcelas preservam esse fechamento integral.
+
+### Título consolidado
+
+Em Apuração mensal → Vincular título existente, o administrador seleciona um título manual a pagar de “Comissões já apropriadas”. Confira o favorecido, o saldo líquido **atual** de todas as competências e os pagamentos anteriores. Use somente um título que represente o saldo integral do parceiro. O vínculo é permanente e exige motivo. Títulos já encerrados ficam no histórico. A primeira vinculação de títulos antigos exige conferência humana porque a classificação financeira original não identifica o parceiro.
+
+Enquanto houver saldo vinculado, registre a baixa no Financeiro, na data efetiva, pelo principal líquido. O operador precisa das permissões financeiras e de gestão de comissões. O estorno dessa baixa também começa pelo Financeiro. Baixas anteriores ao vínculo permanecem sob conferência manual no livro. O sistema não cria título substituto ao encerrar uma obrigação. Sem título pendente vinculado, use o registro de pagamento em Comissões.
+
 18/11/2026 — Comissões: valor da venda (produtos − desconto + frete recebido) exibido separadamente da base no controle, conferência e detalhe. Cálculos e valores das comissões preservados.
 
 Vendas recebidas inclui vendas com recebimento líquido positivo em qualquer parcela no mês. A mesma venda pode ter saldo em Vendas a receber. O fechamento conta cada venda uma vez.
