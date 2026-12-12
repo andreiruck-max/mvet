@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 urlpatterns=[
+    path('apuracao/<int:pk>/titulo/', views.link_title, name='commission_link_title'),
     path('',views.index,name='commissions'),
     path('conferencia/',views.index,{'review':True},name='commission_review'),
     path('apuracao/',views.monthly,name='commission_monthly'),

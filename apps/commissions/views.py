@@ -164,6 +164,9 @@ def monthly(request):
     from .partner_statement import NOTES, order_screen
     for row in rows:
         if 'partner_sales' in row:
+            if request.user.is_superuser:
+                from .obligations import outstanding
+                row['linked_titles'] = list(outstanding(row['payee']))
             order_screen(row, request.GET.get('sale_order', 'date'), request.GET.get('part_order', 'number'))
     standard_rows = [row for row in rows if 'partner_sales' not in row]
     return render(request, 'commissions/monthly.html', {
@@ -187,3 +190,30 @@ def settings(request,pk=None):
             except (ValidationError,IntegrityError) as exc:error(current,exc)
             else:messages.success(request,'Configuração salva. Percentuais de vendas anteriores foram preservados.');return redirect('commission_settings')
     return render(request,'commissions/settings.html',{'form':form,'default_form':default,'payees':Payee.objects.select_related('user'),'editing':obj})
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def link_title(request, pk):
+    from apps.accounts.access import master
+    from .obligations import bind
+    master(request.user)
+    payee = get_object_or_404(q.payees(request.user), pk=pk, kind='PARTNER_PROFIT')
+    form = forms.TitleLinkForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        title_id, revision = map(int, form.cleaned_data['title'].split(':'))
+        try:
+            bind(actor=request.user, payee_id=pk, title_id=title_id, revision=revision,
+                 reason=form.cleaned_data['reason'])
+        except (ValidationError, IntegrityError) as exc:
+            error(form, exc)
+        else:
+            messages.success(request, 'Título conciliado. Registre a baixa pelo Financeiro.')
+            return redirect('commission_monthly')
+    target = max(s.ZERO, s.balance(payee))
+    return render(request, 'commissions/form.html', {
+        'form': form, 'title': f'Vincular título de {payee}',
+        'help': f'O saldo pendente será atualizado para o saldo líquido atual de R$ {target:.2f}. '
+                'Escolha apenas o título consolidado de Comissões já apropriadas deste parceiro. '
+                'Saldo zero encerra a obrigação. Baixas anteriores precisam estar registradas na apuração.',
+    })

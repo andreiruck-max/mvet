@@ -1,3 +1,5 @@
+12/12/2026 — Apuração de parceiros detalha correções retroativas e saldos transportados em tela, PDF e Excel. O administrador pode vincular o título consolidado existente e conferir suas baixas pelo Financeiro.
+
 MVet 3.0 — Proteção contra troca de empresa entre abas aplicada à conexão, agendamento e consulta de notas Bling. Validar com duas abas na homologação.
 
 MVet 3.0 — Filas de notas da Agro disponíveis para consulta. Pendentes conferência comercial, extratos, estoque e preços pela conexão da Agro.
