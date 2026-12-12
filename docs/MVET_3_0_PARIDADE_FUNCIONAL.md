@@ -84,3 +84,5 @@ A Mercadovet preserva o cadastro histórico de ID 1. A Agro usa o CNPJ de seu ca
 ### Consulta de notas e agendamento da Agro
 
 As filas de vendas e compras da Agro recebem as notas da conexão selecionada. A busca manual e o processamento em segundo plano usam a empresa da consulta tanto na listagem quanto na leitura de cada documento. A agenda verifica o acesso do responsável a cada página. A conferência nessa etapa é de consulta; a confirmação comercial de vendas e compras da Agro possui regras próprias. As filas, chaves e cursores foram exercitados com transporte simulado.
+
+Os formulários de conexão, agenda e consulta de notas identificam a empresa da tela. No modo multiempresa, o servidor recusa envios com empresa ausente, duplicada ou diferente da sessão antes de executar o pedido.

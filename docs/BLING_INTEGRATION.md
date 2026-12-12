@@ -1,3 +1,5 @@
+Com duas abas abertas, a troca de empresa invalida os formulários Bling da empresa anterior. Confira a empresa selecionada e recarregue a página para retomar a consulta. A página já enviada pode terminar na empresa de origem. O próximo lote será bloqueado se a sessão estiver em outra empresa.
+
 MVet 3.0 — Cada empresa possui autorização e agenda próprias. Na Agro, selecione a empresa antes de consultar as notas de compra ou venda. A busca repetida mantém um registro por conexão e ID externo. A consulta não confirma a operação comercial. Homologação real pendente.
 
 11/11/2026 — Extrato Bling salvo por conta, vínculo explícito e saldo inicial opcional; atualização em segundo plano ao abrir, importação manual por período, comparação líquida diária/por período e diferença de saldos com cobertura validada. Histórico preservado em falhas/exclusões; sem lançamentos automáticos no financeiro. ADR 0057. Preparado fora da main; homologação real pendente.
