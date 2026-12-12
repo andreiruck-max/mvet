@@ -25,7 +25,7 @@ class Migration(migrations.Migration):
                 ('title', models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, related_name='commission_link', to='finance.financialtitle')),
             ],
             options={
-                'abstract': False,
+                'default_permissions': (),
             },
         ),
         migrations.RunSQL(
