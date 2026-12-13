@@ -55,6 +55,10 @@ class ProfitCommissionTests(Fixture, TestCase):
     def test_unreceived_plan_revalues_forecast_without_releasing_payment(self):
         plan=self.plan();self.tax('10');plan.refresh_from_db()
         self.assertEqual(plan.total,D('41.50'));self.assertFalse(Entry.objects.exists())
+        from .selectors import monthly
+        report = monthly(self.actor, self.today, self.payee)[0][0]
+        self.assertEqual(report['adjustments'][0][6:10], [D('43.88'), D('41.50'), 0, 0])
+        self.assertEqual(report['total'], 0)
 
     def test_manual_total_is_preserved_and_loss_earns_zero(self):
         plan=self.plan(override_total=D('30'));self.tax('100');plan.refresh_from_db()
@@ -153,7 +157,7 @@ class PartnerStatementTests(Fixture, TestCase):
         from apps.reporting.test_pdf_layout import render_with_text
         sale_sheet = datasets(rows, events, [], start, end)
         part_sheet, *_, closing_sheet = sale_sheet.sections
-        self.assertEqual(closing_sheet.rows[0][1:], [950, 625, 325, D('43.88'), D('32.91'), D('22.91')])
+        self.assertEqual(closing_sheet.rows[0][1:6] + closing_sheet.rows[0][-1:], [950, 625, 325, D('43.88'), D('32.91'), D('22.91')])
         self.assertEqual((len(sale_sheet.rows), len(part_sheet.rows)), (2, 2))
         self.assertEqual(sale_sheet.rows[0][sale_sheet.headers.index('Comissão a receber')], D('22.91'))
         content, drawn = render_with_text(render_pdf,rows,events,[],start,end,'MVet')
@@ -407,7 +411,7 @@ class PartnerStatementTests(Fixture, TestCase):
                 self.assertEqual(sheet.title, title)
                 self.assertEqual([r[sheet.headers.index('Venda')] for r in sheet.rows], expected_sales[section])
                 closing, = sheet.sections
-                self.assertEqual(closing.rows[0][1:], [v for _, v in rows[0]['closing']] + [rows[0]['total']])
+                self.assertEqual(closing.rows[0][1:], [v for _, v in rows[0]['closing'] + rows[0]['settlement']] + [rows[0]['total']])
                 if section.startswith('parts_'):
                     self.assertEqual(sheet.rows[-1][sheet.headers.index('Cliente')], 'Cliente sintético')
                 if section == 'parts_open':

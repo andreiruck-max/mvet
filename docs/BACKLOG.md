@@ -1,3 +1,5 @@
+12/12/2026 — Apuração de parceiros detalha correções retroativas e saldos transportados em tela, PDF e Excel. O administrador pode vincular o título consolidado existente e conferir suas baixas pelo Financeiro.
+
 
 02/12/2026 — Despesas e DRE consolidam itens de consumo das compras, com competência por item, correção auditada, filtro de origem e rateio dos títulos originais.
 

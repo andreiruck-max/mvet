@@ -91,6 +91,9 @@ def configure(*,actor,data,pk=None):
         raise ValidationError('Comissionado com histórico: preserve o usuário vinculado; cadastre outra pessoa.')
     obj.full_clean();obj.save();audit(actor,obj,'commission_payee',before,{f:str(getattr(obj,f)) for f in before})
     if pk and before['kind'] != obj.kind:
+        from .obligations import outstanding
+        if outstanding(obj).exists():
+            raise ValidationError('Concilie o título de comissão aberto antes de trocar a categoria.')
         basis = 'PROFIT' if obj.kind == 'PARTNER_PROFIT' else 'PRODUCTS'
         for plan in obj.plans.select_related('sale').order_by('pk'):
             if plan.basis != basis:
@@ -151,11 +154,20 @@ def _create_plan(*,actor,sale_id,payee_id,customer,rate,installments,key,reason,
     audit(actor,plan,'commission_create',{},dict(snapshot(plan),command_id=cmd.pk))
     return plan
 
-def rebalance(plan,cmd,date):
+def rebalance(plan,cmd,date, *, deferred=None):
+    changed = False
     for item in plan.installments.all():
         received=total(item.entries,'received');current=total(item.entries,'released')
         target=ZERO if plan.cancelled else rounded(item.forecast*received/item.amount)
-        if target!=current:Entry.objects.create(installment=item,command=cmd,date=date,released=target-current)
+        if target != current:
+            changed = True
+            Entry.objects.create(installment=item,command=cmd,date=date,released=target-current)
+    if changed:
+        if deferred is not None:
+            deferred[plan.payee_id] = cmd.reason
+        else:
+            from .obligations import reconcile
+            reconcile(plan.payee, cmd.actor, cmd.reason)
 
 @transaction.atomic
 def revise_schedule(*,actor,plan_id,revision,rows,key,reason):
@@ -213,6 +225,8 @@ def receive(*,actor,installment_id,amount,date,key,reason):
     delta=rounded(item.forecast*(received+amount)/item.amount)-total(item.entries,'released')
     event=Entry.objects.create(installment=item,command=cmd,date=date,received=amount,released=delta)
     item.plan.revision+=1;item.plan.save(update_fields=['revision'])
+    from .obligations import reconcile
+    reconcile(item.plan.payee, actor, reason)
     audit(actor,item.plan,'commission_receipt',{}, {'entry_id':event.pk,'received':str(amount),'released':str(delta),'reason':reason})
     return event
 
@@ -231,6 +245,8 @@ def reverse_receipt(*,actor,entry_id,date,key,reason):
     event=Entry.objects.create(installment=item,command=cmd,date=date,received=-original.received,
         released=target-total(item.entries,'released'),reversal_of=original)
     plan.revision+=1;plan.save(update_fields=['revision'])
+    from .obligations import reconcile
+    reconcile(item.plan.payee, actor, reason)
     audit(actor,plan,'commission_receipt_reversal',{}, {'entry_id':event.pk,'reason':reason})
     return event
 
@@ -265,12 +281,16 @@ def available_credits(payee,through=None):
     return result
 
 @transaction.atomic
-def pay(*,actor,payee_id,amount,date,period,method,key,reason):
+def pay(*,actor,payee_id,amount,date,period,method,key,reason,operation_id=None):
     manage(actor);domain_lock();payee=Payee.objects.select_for_update().get(pk=payee_id)
     amount=number(amount,CENT);date_check(date);period=period.replace(day=1)
     end=period.replace(day=monthrange(period.year,period.month)[1]);cutoff=min(date,end)
-    cmd,fresh=command(actor,key,'PAY',reason,[payee_id,str(amount),str(date),str(period),method])
+    cmd,fresh=command(actor,key,'PAY',reason,[payee_id,str(amount),str(date),str(period),method],
+                      after={'operation_id': operation_id} if operation_id else {})
     if not fresh:return cmd.payment
+    from .obligations import outstanding
+    if operation_id is None and outstanding(payee).exists():
+        raise ValidationError('Registre a baixa pelo título de comissão vinculado no Financeiro.')
     if not method.strip() or len(method)>100:raise ValidationError('Informe a forma de pagamento.')
     # Never let backdated payouts ignore newer payments or known clawbacks.
     available=min(balance(payee),balance(payee,cutoff))
@@ -290,14 +310,18 @@ def pay(*,actor,payee_id,amount,date,period,method,key,reason):
     return payment
 
 @transaction.atomic
-def reverse_payment(*,actor,payment_id,date,key,reason):
+def reverse_payment(*,actor,payment_id,date,key,reason,operation_id=None):
     manage(actor);domain_lock();original=Payment.objects.get(pk=payment_id);date_check(date,original.date)
+    if original.command.after.get('operation_id') != operation_id:
+        raise ValidationError('Estorne a baixa do título vinculado no Financeiro.')
     cmd,fresh=command(actor,key,'REVERSE_PAYMENT',reason,[payment_id,str(date)])
     if not fresh:return cmd.payment
     if original.amount<=0 or Payment.objects.filter(reversal_of=original).exists():raise ValidationError('Pagamento inválido ou já estornado.')
     payment=Payment.objects.create(payee=original.payee,command=cmd,date=date,period=original.period,
         amount=-original.amount,method=original.method,reversal_of=original)
     for alloc in original.allocations.all():Allocation.objects.create(payment=payment,entry=alloc.entry,amount=-alloc.amount)
+    from .obligations import reconcile
+    reconcile(original.payee, actor, reason)
     audit(actor,payment,'commission_payment_reversal',{}, {'original':original.pk,'reason':reason})
     return payment
 
@@ -313,7 +337,7 @@ def sale_state_changed(sale,actor,reason):
     rebalance(plan,cmd,timezone.localdate())
     audit(actor,plan,'commission_sale_state',before,snapshot(plan))
 
-def sync_sale_values(sale,actor,reason,*,basis=None):
+def sync_sale_values(sale,actor,reason,*,basis=None,prior_tax=None, deferred=None):
     plan=CommissionPlan.objects.get(sale=sale)
     basis=basis or plan.basis
     base=commission_base(sale,basis)
@@ -321,18 +345,25 @@ def sync_sale_values(sale,actor,reason,*,basis=None):
         before=snapshot(plan);plan.base=base;plan.basis=basis
         plan.total=plan.override_total if plan.override_total is not None else rounded(base*plan.rate/100)
         plan.revision+=1;plan.full_clean();plan.save()
-        cmd,_=command(actor,uuid4(),'SALE_VALUES',reason,[sale.pk,sale.revision,str(base)],before=before,after=snapshot(plan))
-        weights(plan.total,list(plan.installments.all()));rebalance(plan,cmd,timezone.localdate())
+        after = snapshot(plan)
+        if prior_tax and (Decimal(prior_tax['tax_amount']) != sale.tax_amount or
+                          prior_tax['tax_snapshot'].get('rate') != sale.tax_snapshot.get('rate')):
+            before['tax_rate'] = prior_tax['tax_snapshot'].get('rate')
+            after['tax_rate'] = sale.tax_snapshot.get('rate')
+            after['tax_delta'] = str(sale.tax_amount - Decimal(prior_tax['tax_amount']))
+        cmd,_=command(actor,uuid4(),'SALE_VALUES',reason,[sale.pk,sale.revision,str(base)],before=before,after=after)
+        weights(plan.total, list(plan.installments.all()))
+        rebalance(plan, cmd, timezone.localdate(), deferred=deferred)
         audit(actor,plan,'commission_sale_values',before,snapshot(plan))
     sale.commission=plan.total
 
 
-def refresh_profit_commission(sale, actor, reason):
+def refresh_profit_commission(sale, actor, reason, *, prior_tax=None, deferred=None):
     """Internal hook under the caller's sale/domain locks and atomic transaction."""
     if not CommissionPlan.objects.filter(sale=sale,basis='PROFIT').exists():
         return
     previous = sale.commission
-    sync_sale_values(sale, actor, reason)
+    sync_sale_values(sale, actor, reason, prior_tax=prior_tax, deferred=deferred)
     target = sale.commission
     sale.commission = previous
     if sale.status == 'CONFIRMED':

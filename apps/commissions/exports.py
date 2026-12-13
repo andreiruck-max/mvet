@@ -20,10 +20,10 @@ NOTES = ('Valor da venda inclui frete recebido. Eventos antigos sem esse total u
 
 def datasets(rows, events, payments, start, end, report_type=''):
     if report_type:
-        sales, installments, closing = partner_statement.datasets(rows, start, end, report_type)
+        sales, installments, *closing = partner_statement.datasets(rows, start, end, report_type)
         selected = installments if report_type.startswith('parts_') else sales
         selected.title = dict(partner_statement.REPORT_TYPES)[report_type]
-        selected.sections = [closing]
+        selected.sections = closing
         return selected
     notes = f'Apuração: {start:%d/%m/%Y} a {end:%d/%m/%Y}. ' + NOTES
     summary = Dataset('Comissões - resumo',
@@ -46,8 +46,8 @@ def datasets(rows, events, payments, start, end, report_type=''):
         from .partner_statement import datasets as partner_datasets
         partner_sheets = partner_datasets(partners, start, end)
         if len(partners) == len(rows):
-            sales, installments, closing = partner_sheets
-            sales.sections = [installments, detail, paid, closing]
+            sales, installments, *closing = partner_sheets
+            sales.sections = [installments, detail, paid, *closing]
             return sales
         summary.sections.extend(partner_sheets)
     return summary
@@ -126,6 +126,7 @@ def export_monthly(request, month, payee=None, *, report_type=''):
     limit = 2000 if file_format == 'pdf' else 10000
     partner_lines = sum(len(entries) for row in rows if 'partner_sales' in row
                         for _, _, entries in partner_statement.report_sections(row, report_type))
+    partner_lines += sum(len(row.get('adjustments', [])) for row in rows)
     if len(events)+len(payments)+len(rows)+partner_lines > limit:
         raise ValidationError(f'Limite de {limit} registros. Filtre um comissionado; nenhum registro foi omitido.')
     company = Company.objects.get(pk=1)
