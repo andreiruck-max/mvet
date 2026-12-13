@@ -514,3 +514,5 @@ Paridade da Mercadovet: apuração do parceiro por mês de recebimento e colunas
 Migração histórica: o ensaio sobre a cópia sintética da main compara hashes, indicadores e exportações. A carga incremental, o isolamento completo dos módulos da Agro e a homologação de um backup representativo permanecem pendentes.
 
 Identidade visual empresarial aplicada ao laboratório, incluindo consulta de duplicatas e modais.
+
+13/12/2026 — Compras do Bling aceitam preços fiscais de até dez casas. Consulta por número com zeros, ID ou chave e reprocessamento individual na fila de pendências.

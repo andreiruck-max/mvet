@@ -4,6 +4,10 @@ Main auditada: `bb44562132a6edc14c7413b903ee62cee76a27f7`
 
 Referência inicial do 3.0 em 07/12/2026: `135b67f889a49335e0305d5eb4d434ead49da0ec`. Ancestral comum: `dc18da94a32a77642174ed15a11b1939cc00894d`. O inventário inclui merges: 35 commits exclusivos da main e 180 do 3.0. Comparando os três snapshots por caminho e conteúdo, 65 caminhos mudaram somente na main, 261 somente no 3.0, 53 em ambos e dois chegaram ao mesmo conteúdo. Igualdade de arquivo não certifica o comportamento integrado.
 
+## 13/12/2026 — Precisão fiscal de entrada
+
+O 3.0 adota a mesma normalização, consulta específica e fila de erros do 2.0. Pendências pertencem à conexão do CNPJ ativo. A nova migration 0013 é compartilhada com a linha operacional e converge com 0016 em 0017. A comparação de itens ao reutilizar XML anterior considera o preço fiscal original. Permanecem os bloqueios do comprador divergente e as restrições de conferência da Agro.
+
 ## Matriz de acompanhamento
 
 A coluna de evidência aponta o teste existente ou a verificação de aceite ainda necessária. A situação se refere ao conjunto de comportamentos da linha. A equivalência da Mercadovet não libera o fluxo para a Agro. Atribuir uma PR de destino e atualizar o estado na integração de cada lote.

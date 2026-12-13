@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block content %}
+{% block content %}{% include 'integrations/purchase_issues.html' %}
 <h1>{{ title }} do Bling</h1>
 {% if perms.core.fetch_bling %}
 <section class="panel">

@@ -23,14 +23,16 @@ from . import bling, purchase_services as services
 def queue(request):
     company_id = bling.connection_owner(request.user)
     rows=bulk.filtered_rows('PURCHASE',request.GET,company_id=company_id)
+    from .models import PurchaseImportIssue
+    issues = PurchaseImportIssue.objects.filter(connection__company_id=company_id).order_by('-updated_at')
     state=request.GET.get('status','pending')
     page=Paginator(rows,50).get_page(request.GET.get('page'))
     if company_id == 2:
         return render(request, 'integrations/company_queue.html', {
-            'page': page, 'title': 'Notas de compra', 'query_form': PurchaseQueryForm(),
+            'page': page, 'issues': issues, 'title': 'Notas de compra', 'query_form': PurchaseQueryForm(),
             'query_url': 'bling_purchase_query', 'queue_url': 'bling_purchase_queue'})
     bulk_context=bulk.context(request.user,'PURCHASE',rows,page)
-    return render(request, 'integrations/purchase_queue.html', dict(page=page, **bulk_context,
+    return render(request, 'integrations/purchase_queue.html', dict(page=page, issues=issues, **bulk_context,
         query_form=PurchaseQueryForm(), state=state, runs=ImportRun.objects.filter(connection__company_id=company_id, kind='PURCHASE')[:10], connection=BlingConnection.objects.filter(company_id=company_id).first()))
 
 
@@ -38,13 +40,19 @@ def queue(request):
 @permission_required(['core.operate_purchases', 'core.fetch_bling'], raise_exception=True)
 @require_POST
 def query(request):
-    form = PurchaseQueryForm(request.POST)
-    if not form.is_valid(): return JsonResponse({'message': 'Informe período e situação válidos.'}, status=400)
+    params = request.POST.copy()
+    if params.get('external_id') or params.get('access_key') or params.get('number'):
+        from django.utils import timezone
+        params['start'] = params['end'] = timezone.localdate().isoformat()
+        params['source_status'] = '7'
+        params.setdefault('page', '1')
+    form = PurchaseQueryForm(params)
+    if not form.is_valid(): return JsonResponse({'message': ' '.join(message for errors in form.errors.values() for message in errors)}, status=400)
     try: run = bling.sync_page(actor=request.user, kind='PURCHASE', **form.cleaned_data)
     except ValidationError as exc: return JsonResponse({'message': '; '.join(exc.messages)}, status=400)
     blocked = bool(run.message) or (run.has_more and run.page >= 10000)
     return JsonResponse(dict(page=run.page, processed=run.processed, errors=run.errors, has_more=run.has_more,
-        blocked=blocked, next_page=run.page if blocked else (run.page+1 if run.has_more else None), message=run.message))
+        blocked=blocked, next_page=run.page if blocked else (run.page+1 if run.has_more else None), message=run.message or getattr(run, 'issue', '')))
 
 
 @login_required
