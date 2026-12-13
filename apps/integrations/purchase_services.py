@@ -11,7 +11,7 @@ from apps.inventory.services import domain_lock, _fingerprint, _require_owner
 from apps.purchases import services as purchases
 from apps.products.models import Product
 from .models import PurchaseInvoiceImport
-from .normalization import normalize, text, decimal_text
+from .normalization import normalize, text, decimal_text, monetary_field
 
 CENT=Decimal('0.01')
 
@@ -63,7 +63,7 @@ def normalize_purchase(payload, issuer):
     xml=payload.get('_xml_discounts') or {}
     for row,fields in zip(source['items'],xml.get('tax_items',[])):
         row['ncm'] = text(fields.get('ncm',''),8)
-        row['ipi'] = decimal_text(fields.get('ipi',0),2)
+        row['ipi'] = monetary_field(fields.get('ipi',0), f"IPI do SKU {row['code'] or 'sem SKU'}")
     if xml.get('fiscal'):
         source['fiscal']=xml['fiscal']
         source['freight']=xml['fiscal']['vFrete']
@@ -89,10 +89,10 @@ def normalize_purchase(payload, issuer):
     parcels = payload.get('parcelas') or []
     if not isinstance(parcels, list) or len(parcels) > 120: raise ValidationError('Parcelas inválidas.')
     source['installments'] = []
-    for parcel in parcels:
+    for index, parcel in enumerate(parcels, 1):
         try:
             due = date.fromisoformat(str(parcel['data'])[:10])
-            amount = decimal_text(parcel['valor'], 2)
+            amount = monetary_field(parcel['valor'], f'parcelas[{index}].valor')
         except (KeyError, TypeError, ValueError): raise ValidationError('Parcela externa inválida.')
         source['installments'].append({'date': due.isoformat(), 'amount': amount})
     return source
@@ -188,7 +188,7 @@ def stage(*, actor, connection, payload):
     if obj and not source.get('fiscal') and obj.source.get('fiscal'):
         # A missing optional download does not erase verified charges or resolve a known gap.
         previous = obj.source
-        identity = lambda row: (row['code'],row['quantity'],row['price'])
+        identity = lambda row: (row['code'],row['quantity'],row.get('fiscal_price', row['price']))
         same = (source['total']==previous['total'] and list(map(identity,source['items']))==list(map(identity,previous['items'])))
         source['fiscal'] = dict(previous['fiscal'])
         if same:
@@ -276,14 +276,18 @@ def create_draft(*, actor, invoice_id, revision, supplier, location, products, d
         item_discount=Decimal(treatment.get('discount') if treatment.get('discount') is not None else row.get('discount',0))
         if row.get('fiscal_components') and item_discount != Decimal(row['discount']):
             raise ValidationError('O desconto do item diverge do XML validado.')
-        net_basis=(quantity*price).quantize(CENT,rounding=ROUND_HALF_UP)-item_discount
+        components = dict(row.get('fiscal_components', {}))
+        if 'fiscal_price' in row:
+            components.update({k: row[k] for k in ('fiscal_price', 'fiscal_gross', 'rounding_delta')})
+        gross = Decimal(row['fiscal_gross']) if 'fiscal_gross' in row else (quantity*price).quantize(CENT, rounding=ROUND_HALF_UP)
+        net_basis = gross - item_discount
         if net_basis < 0:
             raise ValidationError('Desconto do item não pode exceder o valor bruto da linha.')
         items.append(dict(product_id=product.pk if product else None,quantity=quantity,unit_cost=price,discount=item_discount,
             ncm=ncm,ipi=ipi,st=Decimal('0'),difal=Decimal('0'),net_basis=net_basis,
             invoice_st=Decimal(treatment.get('invoice_st') if treatment.get('invoice_st') is not None else row.get('invoice_st',0)),invoice_other_tax=Decimal(row.get('invoice_other_tax','0')),
             credit_evidence=treatment.get('credit_evidence', ''),
-            recoverable_tax=Decimal(treatment.get('recoverable_tax') or 0),fiscal_components=row.get('fiscal_components',{}),
+            recoverable_tax=Decimal(treatment.get('recoverable_tax') or 0),fiscal_components=components,
             expense_date=treatment.get('expense_date') if mode=='NONSTOCK' else None,
             moves_stock=mode!='NONSTOCK',name=row['name'],category_id=treatment.get('category').pk if treatment.get('category') else None))
     allocate_ncm_taxes(items,st_groups,'st')

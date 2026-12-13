@@ -1,6 +1,6 @@
 """Strict, allowlisted projection of the official NF-e detail contract."""
 from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 from django.core.exceptions import ValidationError
 
 
@@ -21,6 +21,33 @@ def text(value, maximum):
     if len(value) > maximum:
         raise ValidationError('Campo externo excede o limite aceito.')
     return value
+
+
+def monetary_field(value, field):
+    try:
+        return decimal_text(value, 2)
+    except ValidationError as exc:
+        raise ValidationError(f'Campo {field}: {exc.messages[0]}') from None
+
+
+def purchase_values(item, position):
+    sku = text(item.get('codigo'), 120) or 'sem SKU'
+    field = 'quantidade'
+    try:
+        quantity = decimal_text(item.get(field), 4)
+        field = 'valor'
+        original = Decimal(decimal_text(item.get(field), 10))
+        price = original.quantize(Decimal('.000001'), rounding=ROUND_HALF_UP)
+        values = {'quantity': quantity, 'price': decimal_text(price)}
+        if original != price:
+            with localcontext() as context:
+                context.prec = 40
+                gross = (Decimal(quantity) * original).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+                rounded = (Decimal(quantity) * price).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+            values.update(fiscal_price=str(original), fiscal_gross=str(gross), rounding_delta=str(gross-rounded))
+        return values
+    except ValidationError as exc:
+        raise ValidationError(f'Item {position}, SKU {sku}, campo {field}: {exc.messages[0]}') from None
 
 
 def normalize(payload, issuer, *, price_places=6):
@@ -49,14 +76,16 @@ def normalize(payload, issuer, *, price_places=6):
         rows.append({
             'code': text(item.get('codigo'), 120), 'name': text(item.get('descricao'), 240),
             'unit': text(item.get('unidade'), 12).upper(),
-            'quantity': decimal_text(item.get('quantidade'), 4),
-            'price': decimal_text(item.get('valor'), price_places),
+            **(purchase_values(item, len(rows)+1) if str(payload.get('tipo')) == '0' else {
+                'quantity': decimal_text(item.get('quantidade'), 4),
+                'price': decimal_text(item.get('valor'), price_places),
+            }),
             'type': text(item.get('tipo'), 1), 'cfop': text(item.get('cfop'), 4),
         })
     discounts = payload.get('_xml_discounts')
     if discounts:
         for row, discount in zip(rows, discounts['items']):
-            row['discount'] = decimal_text(discount, 2)
+            row['discount'] = monetary_field(discount, f"desconto do SKU {row['code'] or 'sem SKU'}")
     store = payload.get('loja') or {}
     if not isinstance(store, dict): raise ValidationError('Loja externa inválida.')
     contact = payload.get('contato') or {}
@@ -75,14 +104,14 @@ def normalize(payload, issuer, *, price_places=6):
             if due < issued or Decimal(amount) <= 0:
                 raise ValidationError('Parcela do Bling com vencimento anterior à venda ou valor não positivo.')
             installments.append({'due_date': due.isoformat(), 'amount': amount})
-    return {**({'commission_installments': installments} if installments else {}), **({'discount': decimal_text(discounts['total'], 2)} if discounts else {}), 'number': str(int(number)), 'series': str(int(series)), 'key': key,
+    return {**({'commission_installments': installments} if installments else {}), **({'discount': monetary_field(discounts['total'], 'desconto total')} if discounts else {}), 'number': str(int(number)), 'series': str(int(series)), 'key': key,
             'customer_name': text(contact.get('nome'), 240),
             'date': issued.isoformat(), 'status': text(payload.get('situacao'), 20),
             'type': text(payload.get('tipo'), 1), 'purpose': text(payload.get('finalidade'), 1),
             'store': text(store.get('id'), 40),
             'order': text(payload.get('numeroPedidoLoja'), 120),
-            'total': decimal_text(payload.get('valorNota'), 2),
-            'freight': decimal_text(payload.get('valorFrete', 0), 2), 'items': rows}
+            'total': monetary_field(payload.get('valorNota'), 'valorNota'),
+            'freight': monetary_field(payload.get('valorFrete', 0), 'valorFrete'), 'items': rows}
 
 
 def eligibility(source, *, purpose_reviewed=False):

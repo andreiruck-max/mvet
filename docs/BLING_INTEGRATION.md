@@ -140,3 +140,17 @@ Extrato aceita débito com sinal negativo e datas ISO com horário sem inverter 
 A conexão possui titularidade OneToOne com Company (ADR 0072). O singleton e o
 bloqueio à empresa secundária permanecem até contextualização completa do adaptador,
 OAuth e workers. A migration preserva tokens cifrados e não realiza comunicação externa.
+
+## Localizar e reprocessar uma compra
+
+Em Notas de compra do Bling, abra **Localizar uma NF específica**. Use um dos seguintes critérios.
+
+- Número com série opcional. A consulta conserva os zeros informados. Se o Bling devolver lista vazia, tenta a forma numérica e as representações de seis e nove dígitos.
+- ID Bling. O sistema lê diretamente o detalhe da entrada.
+- Chave de acesso com 44 dígitos. A busca usa número e série extraídos da chave e só aceita o detalhe com a mesma chave completa.
+
+A busca específica independe do período e da situação. A conferência continua obrigatória. Na lista local, o filtro de situação continua valendo. Se já criou um rascunho, selecione Importadas ou Todas.
+
+Ao concluir a consulta, abra **Ver notas consultadas e pendências**. Uma falha de validação individual não bloqueia a próxima NF. A pendência identifica o documento, o fornecedor e, para preços e quantidades inválidos, a linha, o SKU quando disponível e o campo. Corrija a origem e clique em **Reprocessar nota**. O sistema consulta só aquele ID, atualiza a mesma pendência se a falha persistir e a remove ao validar. Chaves associadas a outro ID permanecem bloqueadas. Erros de comunicação ou de autenticação ainda interrompem o lote.
+
+Falhas anteriores à atualização sem registro local podem ser consultadas diretamente pelo ID. A migração cria uma fila vazia e preserva as compras existentes.
