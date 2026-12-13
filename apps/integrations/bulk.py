@@ -32,7 +32,13 @@ def filtered_rows(kind, params):
         if state=='pending':rows=rows.filter(purchase__isnull=True,rejected=False)
         elif state=='rejected':rows=rows.filter(rejected=True)
         elif state=='imported':rows=rows.filter(purchase__isnull=False)
-    if params.get('q'):rows=rows.filter(number__icontains=params['q'][:30])
+    if params.get('q'):
+        term = params['q'].strip()[:44]
+        if kind == 'PURCHASE' and term.isascii() and term.isdecimal():
+            from django.db.models import Q
+            rows = rows.filter(Q(number__icontains=term.lstrip('0') or '0') | Q(external_id=term) | Q(access_key=term))
+        else:
+            rows = rows.filter(number__icontains=term[:30])
     return rows
 
 

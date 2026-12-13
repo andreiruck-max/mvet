@@ -157,10 +157,20 @@ def read(path, *, method="GET", payload=None):
         raise failure
 
 
-def sync_page(*, actor, start, end, page=1, source_status=5, kind="SALE", number=None, series=None, time_budget=40):
+def sync_page(*, actor, start, end, page=1, source_status=5, kind="SALE", number=None, series=None, time_budget=40, external_id=None, access_key=None, number_text=None):
     require(actor, 'core.fetch_bling')
     require(actor, 'core.operate_purchases' if kind == 'PURCHASE' else 'core.review_bling')
     if kind not in ('SALE', 'PURCHASE'): raise BlingError('Tipo de consulta inválido.')
+    if external_id or access_key:
+        if kind != 'PURCHASE' or number is not None or (external_id and access_key):
+            raise BlingError('Informe um identificador por consulta de compra.')
+        if external_id and not re.fullmatch(r'[0-9]{1,40}', str(external_id)):
+            raise BlingError('ID Bling inválido.')
+        if access_key:
+            if not re.fullmatch(r'[0-9]{44}', access_key):
+                raise BlingError('Chave de acesso inválida.')
+            number, series = int(access_key[25:34]), int(access_key[22:25])
+    requested_id = str(external_id) if external_id else None
     if number is not None and (not isinstance(number,int) or not 1<=number<=999999999):raise BlingError('Número de NF inválido.')
     if series is not None and (not isinstance(series,int) or not 0<=series<=999):raise BlingError('Série inválida.')
     if start > end or (end - start).days > 366 or page < 1 or page > 10000 or source_status not in ((2, 5, 7) if kind == "PURCHASE" else (2, 5, 6, 56)):
@@ -177,15 +187,28 @@ def sync_page(*, actor, start, end, page=1, source_status=5, kind="SALE", number
         # 56 is a local combined selection, never an API status. Each status
         # retains its own page; stop only when both lists have ended.
         statuses = (5, 6) if source_status == 56 and number is None else (source_status,)
-        rows = []
+        rows = [{'id': requested_id}] if requested_id else []
+        if requested_id:
+            statuses = ()
         run.has_more = False
         for status in statuses:
             params={'pagina':page,'limite':PAGE_SIZE,'tipo':0 if kind=='PURCHASE' else 1}
             if number is not None:params['numero']=number
             else:params.update(situacao=status,dataEmissaoInicial=f'{start} 00:00:00',dataEmissaoFinal=f'{end} 23:59:59')
             if series is not None:params['serie']=series
-            result = read('/nfe?' + urlencode(params))
-            batch = result.get('data')
+            variants = [number]
+            if kind == 'PURCHASE' and number is not None:
+                if number_text and re.fullmatch(r'[0-9]{1,30}', number_text) and int(number_text) == number:
+                    variants.insert(0, number_text)
+                variants.extend([str(number).zfill(6), str(number).zfill(9)])
+            for variant in dict.fromkeys(map(str, variants)):
+                if number is not None:
+                    params['numero'] = variant
+                batch = read('/nfe?' + urlencode(params)).get('data')
+                if batch:
+                    break
+                if not isinstance(batch, list):
+                    raise BlingError('Página inválida recebida do Bling.')
             if not isinstance(batch, list) or len(batch) > PAGE_SIZE: raise BlingError('Página inválida recebida do Bling.')
             run.has_more = run.has_more or len(batch) == PAGE_SIZE
             rows.extend(batch)
@@ -194,24 +217,46 @@ def sync_page(*, actor, start, end, page=1, source_status=5, kind="SALE", number
             if time.monotonic() >= deadline:
                 raise BlingError('Consulta parcial por demora do Bling. Reexecute esta página; notas anteriores estão preservadas.')
             external_id = str(row.get('id', '')) if isinstance(row, dict) else ''
-            if not external_id.isascii() or not external_id.isdecimal(): raise BlingError('Identificador inválido na listagem.')
+            if len(external_id) > 40 or not external_id.isascii() or not external_id.isdecimal(): raise BlingError('Identificador inválido na listagem.')
             if external_id in seen: continue
             seen.add(external_id)
+            payload = {}
             try:
                 payload = read('/nfe/' + external_id).get('data')
                 if not isinstance(payload, dict) or str(payload.get('id')) != external_id:
                     raise BlingError('Detalhe não corresponde à nota solicitada.')
+                if requested_id and str(payload.get('tipo')) != '0':
+                    raise BlingError('O ID informado não corresponde a uma nota de entrada.')
+                if access_key and str(payload.get('chaveAcesso', '')).strip() != access_key:
+                    continue
                 if number is not None and str(payload.get('numero','')).lstrip('0')!=str(number):raise BlingError('Bling retornou número diferente do solicitado. Consulta interrompida.')
                 if series is not None and str(payload.get('serie','')).lstrip('0')!=(str(series).lstrip('0')):raise BlingError('Bling retornou série diferente da solicitada.')
                 invoice = stage(actor=actor, connection=connection, payload=enrich(payload))
                 run.processed += 1
-                if invoice.error: run.errors += 1
+                if invoice.error:
+                    if kind == 'PURCHASE':
+                        raise ValidationError(invoice.error)
+                    run.errors += 1
+                if kind == 'PURCHASE':
+                    from .models import PurchaseImportIssue
+                    PurchaseImportIssue.objects.filter(connection=connection, external_id=external_id).delete()
             except BlingError:
                 raise  # Stop on authentication/network/rate failure; safe page retry.
-            except ValidationError:
+            except ValidationError as exc:
                 run.errors += 1
                 run.error_ids.append(external_id)
-                run.message = 'Uma nota não pôde ser vinculada. Confira as duplicidades e reexecute esta página.'
+                if kind == 'PURCHASE':
+                    from .models import PurchaseImportIssue
+                    contact = payload.get('contato')
+                    supplier = contact.get('nome') if isinstance(contact, dict) else None
+                    issue = f"NF {str(payload.get('numero', '—'))[:30]} · {str(supplier or 'Fornecedor ausente')[:140]} · {' '.join(exc.messages)}"
+                    PurchaseImportIssue.objects.update_or_create(connection=connection, external_id=external_id,
+                                                                defaults={'message': issue[:500]})
+                    run.issue = issue[:500]
+                else:
+                    run.message = 'Uma nota não pôde ser vinculada. Confira as duplicidades e reexecute esta página.'
+        if access_key and page == 1 and not run.processed and not run.errors and not run.has_more:
+            run.issue = 'Chave de acesso não localizada entre as notas de entrada.'
     except BlingError as exc:
         run.errors += 1; run.message = '; '.join(exc.messages)[:500]
     run.finished_at = timezone.now(); run.save()

@@ -9,6 +9,24 @@ from .forms import QueryForm, MoneyInput
 
 
 class PurchaseQueryForm(QueryForm):
+    number = forms.RegexField(regex=r'^[0-9]{1,30}\Z', required=False, label='Número da NF',
+                              widget=forms.TextInput(attrs={'inputmode': 'numeric'}))
+    external_id = forms.RegexField(regex=r'^[0-9]{1,40}\Z', label='ID Bling', required=False)
+    access_key = forms.RegexField(regex=r'^[0-9]{44}\Z', label='Chave de acesso (44 dígitos)', required=False)
+
+    def clean(self):
+        data = super().clean()
+        if sum(bool(data.get(k)) for k in ('external_id', 'access_key', 'number')) > 1:
+            raise forms.ValidationError('Use apenas número, ID Bling ou chave de acesso.')
+        if data.get('number'):
+            data['number_text'] = data['number']
+            data['number'] = int(data['number'])
+        else:
+            data['number'] = None
+            if data.get('series') is not None:
+                raise forms.ValidationError('Informe a série junto com o número da NF.')
+        return data
+
     source_status = forms.TypedChoiceField(label='Situação no Bling', coerce=int, choices=[(7, 'Registradas'), (5, 'Autorizadas'), (2, 'Canceladas — conferir divergências')])
 
 

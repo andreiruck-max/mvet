@@ -94,6 +94,17 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0):
     # Legacy callers retain stock movement by default. Extended rows carry explicit treatment.
     items=[dict(product_id=i[0],quantity=i[1],unit_cost=i[2],moves_stock=True) if not isinstance(i,dict) else dict(i) for i in items]
     products={p.pk:p for p in Product.objects.filter(pk__in=[i.get('product_id') for i in items],active=True,kind='SIMPLE')}
+    if purchase_id and hasattr(purchase, 'bling_import'):
+        original = purchase.bling_import.approved_source.get('items', [])
+        if any('fiscal_price' in row for row in original):
+            if len(original) != len(items):
+                raise ValidationError('Preserve as linhas da NF com preços fiscais de alta precisão.')
+            for row, line in zip(original, items):
+                if 'fiscal_price' in row:
+                    if line['quantity'] != Decimal(row['quantity']) or line['unit_cost'] != Decimal(row['price']):
+                        raise ValidationError('Preserve quantidade e preço fiscal da NF importada.')
+                    line['fiscal_components'] = {**row.get('fiscal_components', {}),
+                        **{k: row[k] for k in ('fiscal_price', 'fiscal_gross', 'rounding_delta')}}
     subtotals=[];net_subtotals=[]
     from apps.expenses.models import ChartOfAccount
     from apps.expenses.services import category_path
@@ -116,6 +127,15 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0):
         number(qty,QTY);number(cost,MONEY,zero=True)
         if (stock or pid is not None) and pid not in products:raise ValidationError('Compra exige produtos simples ativos. Kits virtuais não são recebidos.')
         subtotal=(qty*cost).quantize(CENT,rounding=ROUND_HALF_UP)
+        components = item.get('fiscal_components', {})
+        if 'fiscal_price' in components:
+            from decimal import localcontext
+            with localcontext() as context:
+                context.prec = 40
+                original_price = Decimal(components['fiscal_price'])
+                subtotal = (qty * original_price).quantize(CENT, rounding=ROUND_HALF_UP)
+            if original_price.quantize(MONEY, rounding=ROUND_HALF_UP) != cost or subtotal != Decimal(components['fiscal_gross']):
+                raise ValidationError('Preço ou total fiscal incompatível com a linha importada.')
         item['discount']=number(item.get('discount',Decimal('0')),CENT,zero=True)
         item['ncm']=str(item.get('ncm') or '').strip()
         if item['ncm'] and (len(item['ncm'])!=8 or not item['ncm'].isascii() or not item['ncm'].isdecimal()):
