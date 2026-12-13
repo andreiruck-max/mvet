@@ -96,3 +96,7 @@ Os formulários de conexão, agenda e consulta de notas identificam a empresa da
 No laboratório 3.0 o módulo de vendas e o livro de comissões operam com a empresa 1. O vínculo valida a titularidade no PostgreSQL e no serviço. A Agro e o consolidado continuam fora da operação de comissões até a habilitação dos respectivos documentos de venda.
 
 A migração compartilhada 0006_titlelink preserva vínculos preexistentes do 2.0. A migração 0008 concilia os ramos e protege o CNPJ. A suíte commissions.test_compensation cobre a apuração, os títulos, o estorno e a recusa dos contextos Agro e grupo.
+
+### Conferência de notas da Agro
+
+Compras e vendas têm consulta individual, filtro por número e atualização por ID na conexão Agro. A divergência de compradora oculta itens, parcelas e contraparte. A fila de vendas inclui erros por padrão. A conferência é informativa. Permanecem pendentes geração de rascunhos e confirmação comercial pelo Bling na Agro.

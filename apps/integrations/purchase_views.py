@@ -29,7 +29,7 @@ def queue(request):
     page=Paginator(rows,50).get_page(request.GET.get('page'))
     if company_id == 2:
         return render(request, 'integrations/company_queue.html', {
-            'page': page, 'issues': issues, 'title': 'Notas de compra', 'query_form': PurchaseQueryForm(),
+            'page': page, 'issues': issues, 'kind': 'compra', 'title': 'Notas de compra', 'query_form': PurchaseQueryForm(),
             'query_url': 'bling_purchase_query', 'queue_url': 'bling_purchase_queue'})
     bulk_context=bulk.context(request.user,'PURCHASE',rows,page)
     return render(request, 'integrations/purchase_queue.html', dict(page=page, issues=issues, **bulk_context,

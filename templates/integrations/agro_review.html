@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block title %}Conferência de NF-e · MVet Agro{% endblock %}
+{% block content %}
+<a href="{% url queue_url %}">Voltar à fila</a>
+<h1>NF-e de {% if purchase %}compra{% else %}venda{% endif %} {{ invoice.number }} · Série {{ invoice.series }}</h1>
+<p>MVet Agro · CNPJ da conexão {{ invoice.connection.issuer }} · ID Bling {{ invoice.external_id }}</p>
+<p class="muted">Conferência sem lançamento de compra ou venda. Esta tela não altera estoque nem financeiro.</p>
+{% if invoice.error %}<p class="notice" role="alert">{{ invoice.error }}</p>{% endif %}
+{% if purchase %}<p>{{ invoice.get_buyer_check_display }}</p>{% endif %}
+{% if source %}
+<section class="panel">
+<h2>{% if purchase %}Fornecedor · {{ source.supplier_name|default:"Sem nome" }}{% else %}Cliente · {{ source.customer_name|default:"Sem nome" }}{% endif %}</h2>
+<p>Emissão {{ invoice.issued_on|date:"d/m/Y" }} · Total R$ {{ source.total }} · Frete R$ {{ source.freight }} · Desconto R$ {{ source.discount|default:"—" }}</p>
+<p>Chave {{ invoice.access_key }} · Situação no Bling {{ source.status }}</p>
+{% if source.order %}<p>Pedido {{ source.order }}</p>{% endif %}
+{% for issue in source.fiscal.issues %}<p class="notice">{{ issue }}</p>{% endfor %}
+</section>
+<section class="panel">
+<h2>Itens da nota</h2>
+<div style="overflow-x:auto"><table>
+<thead><tr><th>SKU e descrição</th><th>CFOP</th><th>Quantidade</th><th>Unitário fiscal (R$)</th><th>Unitário gerencial (R$)</th><th>Produto local sugerido</th></tr></thead>
+<tbody>{% for row, product, compatible in lines %}
+<tr><td>{{ row.code|default:"Sem SKU" }} · {{ row.name }}</td><td>{{ row.cfop }}</td><td>{{ row.quantity }} {{ row.unit }}</td>
+<td>{{ row.fiscal_price|default:row.price }}</td><td>{{ row.price }}</td>
+<td>{% if product %}{{ product.sku }} · {{ product.name }}{% if not compatible %} · Unidade divergente ({{ product.unit }}){% endif %}{% else %}Sem correspondência{% endif %}</td></tr>
+{% endfor %}</tbody></table></div>
+</section>
+{% if installments %}<section class="panel"><h2>Parcelas informadas pelo Bling</h2>
+{% for part in installments %}<p>{% firstof part.date part.due_date %} · R$ {{ part.amount }}</p>{% endfor %}
+</section>{% endif %}
+{% endif %}
+{% if perms.core.fetch_bling %}<form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
+<button>Consultar novamente no Bling</button></form>{% endif %}
+{% endblock %}

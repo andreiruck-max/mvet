@@ -27,12 +27,16 @@ from .models import BlingConnection, InvoiceImport, ImportRun, ReviewDefaults
 @permission_required('core.review_bling', raise_exception=True)
 def queue(request):
     company_id = bling.connection_owner(request.user)
-    rows=bulk.filtered_rows('SALE',request.GET,company_id=company_id)
+    params = request.GET
+    if company_id == 2 and 'status' not in params:
+        params = params.copy()
+        params['status'] = 'all'
+    rows=bulk.filtered_rows('SALE',params,company_id=company_id)
     state=request.GET.get('status','PENDING')
     page=Paginator(rows,50).get_page(request.GET.get('page'))
     if company_id == 2:
         return render(request, 'integrations/company_queue.html', {
-            'page': page, 'title': 'Notas de venda', 'query_form': QueryForm(),
+            'page': page, 'kind': 'venda', 'title': 'Notas de venda', 'query_form': QueryForm(),
             'query_url': 'bling_query', 'queue_url': 'bling_queue'})
     bulk_context=bulk.context(request.user,'SALE',rows,page)
     return render(request, 'integrations/queue.html', {
