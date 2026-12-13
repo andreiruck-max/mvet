@@ -442,3 +442,5 @@ Dashboard inclui Resultado antes do imposto: receita operacional − CMV histór
 - Ação atômica de confirmar compra e recebimento integral no rascunho; sem pagamento automático.
 
 - Conferência de compras reorganizada para popup e celular; retiradas declarações obrigatórias de destinatário e conferência contábil, preservando validações (ADR 0062).
+
+13/12/2026 — Compras do Bling aceitam preços fiscais de até dez casas. Consulta por número com zeros, ID ou chave e reprocessamento individual na fila de pendências.

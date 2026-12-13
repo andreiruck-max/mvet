@@ -305,3 +305,5 @@ Uma única PR em rascunho até comando explícito de integrar: baixa parcial ace
 Baixa confirmada no vencimento, previsão diária sem conta e fechamento da comissão por data efetiva de liberação. Detalhes em FINANCE.md, COMMISSIONS.md e ADR 0064.
 
 Apuração do parceiro por mês de recebimento efetivo entregue na tela, no PDF e no Excel. O fechamento conserva saldos anteriores e ajustes do período.
+
+13/12/2026 — Compras do Bling aceitam preços fiscais de até dez casas. Consulta por número com zeros, ID ou chave e reprocessamento individual na fila de pendências.
