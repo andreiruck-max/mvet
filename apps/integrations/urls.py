@@ -1,7 +1,8 @@
 from django.urls import path
-from . import views, purchase_views, bulk_views, bank_views
+from . import agro_review, views, purchase_views, bulk_views, bank_views
 
 urlpatterns = [
+    path('agro/<str:kind>/<int:pk>/', agro_review.review, name='bling_agro_review'),
     path('bancos/<int:pk>/', bank_views.statement, name='bling_bank_statement'),
     path('bancos/<int:pk>/vinculo/', bank_views.settings, name='bling_bank_settings'),
     path('bancos/<int:pk>/estado/', bank_views.status, name='bling_bank_status'),

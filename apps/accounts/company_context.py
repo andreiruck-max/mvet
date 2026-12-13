@@ -59,7 +59,7 @@ class CompanyContextMiddleware:
         scope = resolve_scope(request.user, request.session.get('company_selection', '1'))
         # Legacy routes cannot serve secondary/group data before tenant migration.
         if name in {'bling_connection', 'bling_connect', 'bling_callback', 'bling_disconnect',
-                    'bling_schedules', 'bling_queue', 'bling_purchase_queue', 'bling_query', 'bling_purchase_query'}:
+                    'bling_agro_review', 'bling_schedules', 'bling_queue', 'bling_purchase_queue', 'bling_query', 'bling_purchase_query'}:
             if scope.group or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied
             # A different tab may have switched the session between two batches.

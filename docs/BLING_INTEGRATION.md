@@ -1,3 +1,5 @@
+MVet Agro — Abra Notas de compra ou Notas de venda no contexto Agro e filtre pelo número. Clique na NF para conferir itens, unidades, preços e parcelas. Consultar novamente exige permissão de busca. A tela não cria rascunho nem confirma operações.
+
 Com duas abas abertas, a troca de empresa invalida os formulários Bling da empresa anterior. Confira a empresa selecionada e recarregue a página para retomar a consulta. A página já enviada pode terminar na empresa de origem. O próximo lote será bloqueado se a sessão estiver em outra empresa.
 
 MVet 3.0 — Cada empresa possui autorização e agenda próprias. Na Agro, selecione a empresa antes de consultar as notas de compra ou venda. A busca repetida mantém um registro por conexão e ID externo. A consulta não confirma a operação comercial. Homologação real pendente.
