@@ -189,6 +189,9 @@ def settle(*, actor, key, title_id, account_id, date, principal, interest, disco
     if actual: Entry.objects.create(company_id=company_id,operation=op,account=account,amount=actual if title.direction=='RECEIVE' else -actual)
     before=title.settled; title.settled+=principal; title.revision+=1
     title.save(update_fields=['settled','revision'])
+    if title.category == 'ACCRUED_COMMISSION':
+        from apps.commissions.obligations import record_settlement
+        record_settlement(title, op, actor)
     audit(actor,op,'settle_title',{'settled':str(before)}, {'title':title.pk,'principal':str(principal),'interest':str(interest),'discount':str(discount),'actual':str(actual),'account':account.pk,'date':str(date)})
     return op
 
@@ -251,6 +254,9 @@ def reverse(*, actor, pk, date, reason, company_id=1):
     if op.title_id:
         title=Title.objects.select_for_update().get(company_id=company_id,pk=op.title_id)
         title.settled-=op.principal; title.revision+=1; title.save(update_fields=['settled','revision'])
+        if title.category == 'ACCRUED_COMMISSION':
+            from apps.commissions.obligations import undo_settlement
+            undo_settlement(title, op, reversal, actor, reason)
         # A direct account entry has no independent obligation to reopen.
         # The UUID identifies the shortcut without guessing from descriptions.
         if (op.key == uuid5(title.key, 'account-entry-settlement')

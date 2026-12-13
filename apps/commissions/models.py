@@ -120,3 +120,14 @@ class Allocation(Immutable):
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='commission_allocation_primary_transition'), models.UniqueConstraint(fields=['payment','entry'], name='commission_payment_entry'),
             models.CheckConstraint(condition=~models.Q(amount=0),name='commission_allocation_nonzero')]
+
+
+class TitleLink(Immutable):
+    title = models.OneToOneField('finance.FinancialTitle', on_delete=models.PROTECT, related_name='commission_link')
+    payee = models.ForeignKey(Payee, on_delete=models.PROTECT, related_name='title_links')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reason = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()

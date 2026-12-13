@@ -1,3 +1,5 @@
+12/12/2026 — Apuração de parceiros detalha correções retroativas e saldos transportados em tela, PDF e Excel. O administrador pode vincular o título consolidado existente e conferir suas baixas pelo Financeiro.
+
 MVet 3.0 — Bloqueado o envio de formulários Bling desatualizados após troca de empresa em outra aba.
 
 MVet 3.0 — Conexões, filas de consulta de notas e agendamento do Bling separados por empresa.

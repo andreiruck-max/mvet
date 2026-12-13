@@ -86,3 +86,9 @@ A Mercadovet preserva o cadastro histórico de ID 1. A Agro usa o CNPJ de seu ca
 As filas de vendas e compras da Agro recebem as notas da conexão selecionada. A busca manual e o processamento em segundo plano usam a empresa da consulta tanto na listagem quanto na leitura de cada documento. A agenda verifica o acesso do responsável a cada página. A conferência nessa etapa é de consulta; a confirmação comercial de vendas e compras da Agro possui regras próprias. As filas, chaves e cursores foram exercitados com transporte simulado.
 
 Os formulários de conexão, agenda e consulta de notas identificam a empresa da tela. No modo multiempresa, o servidor recusa envios com empresa ausente, duplicada ou diferente da sessão antes de executar o pedido.
+
+### Compensação de parceiros
+
+No laboratório 3.0 o módulo de vendas e o livro de comissões operam com a empresa 1. O vínculo valida a titularidade no PostgreSQL e no serviço. A Agro e o consolidado continuam fora da operação de comissões até a habilitação dos respectivos documentos de venda.
+
+A migração compartilhada 0006_titlelink preserva vínculos preexistentes do 2.0. A migração 0008 concilia os ramos e protege o CNPJ. A suíte commissions.test_compensation cobre a apuração, os títulos, o estorno e a recusa dos contextos Agro e grupo.

@@ -135,3 +135,16 @@ class MonthForm(forms.Form):
     def __init__(self,*args,actor,**kwargs):
         super().__init__(*args,**kwargs)
         if not actor.has_perm('core.manage_commissions'):self.fields.pop('payee')
+
+
+class TitleLinkForm(forms.Form):
+    title = forms.ChoiceField(label='Título a pagar · saldo pendente')
+    reason = forms.CharField(label='Motivo do vínculo', max_length=500)
+    confirmed = forms.BooleanField(label='Conferi o favorecido e as baixas anteriores no livro de comissões.')
+
+    def __init__(self, *args, **kwargs):
+        from .obligations import candidates
+        super().__init__(*args, **kwargs)
+        self.fields['title'].choices = [('', 'Selecione o título consolidado')] + [
+            (f'{t.pk}:{t.revision}', f'#{t.pk} · {t.counterparty} · {t.description} · {t.due_date:%d/%m/%Y} · R$ {t.remaining:.2f}')
+            for t in candidates()]
