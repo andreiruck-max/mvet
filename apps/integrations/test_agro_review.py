@@ -616,3 +616,96 @@ class AgroReviewTests(Fixture, TestCase):
             order.installments.update(status='CANCELLED')
             with connection.cursor() as cursor:
                 cursor.execute('SET CONSTRAINTS agro_cancel_term IMMEDIATE')
+
+    def bonus_data(self):
+        from .test_purchase_import import SUPPLIER
+        url, data = self.draft_data()
+        raw = incoming(_xml_buyer={'issuer': SUPPLIER, 'direction': '1', 'recipient': self.buy.connection.issuer})
+        raw['itens'][0]['cfop'] = '5910'
+        self.buy = purchase_services.stage(actor=self.actor, connection=self.buy.connection, payload=raw)
+        return url, dict(data, revision=self.buy.revision, bonus='yes')
+
+    def test_bonus_needs_explicit_choice_and_no_payable(self):
+        from django.db import IntegrityError, transaction
+        from apps.inventory.models import StockBalance
+        url, data = self.bonus_data()
+        self.assertContains(self.client.get(url), 'confirmo a bonificação sem cobrança')
+        self.client.post(url, dict(data, bonus=''))
+        self.assertFalse(Purchase.objects.exists())
+        for _ in range(2):
+            self.client.post(url, data)
+        self.buy.refresh_from_db()
+        order = Purchase.objects.get()
+        self.assertEqual((order.acquisition_kind, order.total, order.products_total), ('BONUS', 0, 100))
+        self.assertEqual(self.buy.approved_source['total'], '100.00')
+        self.assertEqual(len(self.buy.approved_source['installments']), 1)
+        self.assertFalse(order.installments.exists())
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            order.installments.create(company_id=2, number=1, amount=10, due_date=order.date)
+        data.update(revision=self.buy.revision, purchase_revision=order.revision, notes='Amostra')
+        response = self.client.post(url, dict(data, action='edit'), follow=True)
+        self.assertContains(response, 'Confirmar bonificação sem financeiro')
+        self.assertNotContains(response, 'Adicionar parcela')
+        order.refresh_from_db()
+        self.assertEqual(order.notes, 'Amostra')
+        for action, expected in [('confirm', 'ORDERED'), ('receive', 'RECEIVED'), ('cancel', 'CANCELLED')]:
+            post = dict(data, action=action, purchase_revision=order.revision, date=order.date, reason='Teste')
+            for _ in range(2):
+                self.client.post(url, post)
+            order.refresh_from_db()
+            self.assertEqual(order.status, expected)
+            self.assertFalse(FinancialTitle.objects.exists())
+            self.assertFalse(order.installments.exists())
+            self.product.refresh_from_db()
+            self.assertEqual((self.product.quantity, self.product.value), (12 if action=='receive' else 10, 50))
+            if action == 'receive':
+                balance = StockBalance.objects.get(company_id=2)
+                self.assertEqual((balance.quantity, balance.value), (2, 0))
+                self.assertEqual(order.receipt.movements.get().value, 0)
+
+    def test_normal_invoice_cannot_be_treated_as_bonus(self):
+        url, data = self.draft_data()
+        self.assertNotContains(self.client.get(url), 'confirmo a bonificação sem cobrança')
+        self.client.post(url, dict(data, bonus='yes'))
+        self.assertFalse(Purchase.objects.exists())
+
+    def test_bonus_rejects_financial_changes_and_freight(self):
+        from decimal import Decimal
+        from django.core.exceptions import ValidationError
+        url, data = self.bonus_data()
+        self.client.post(url, data)
+        self.buy.refresh_from_db()
+        order = self.buy.purchase
+        args = dict(actor=self.actor, invoice_id=self.buy.pk, revision=self.buy.revision,
+                    purchase_revision=order.revision, location=self.location, account=None, notes='')
+        for freight, terms in [(Decimal('10'), []), (Decimal('0'), [(order.date, Decimal('10'), '')])]:
+            with self.assertRaises(ValidationError):
+                purchase_services.edit_agro_draft(**args, external_freight=freight, installments=terms)
+        self.assertFalse(order.installments.exists())
+
+    def test_bonus_dilutes_only_agro_cost_and_cancel_restores_it(self):
+        from decimal import Decimal
+        from apps.inventory.models import StockBalance
+        from .test_purchase_import import SUPPLIER
+        url, data = self.receipt_data()
+        self.client.post(url, data)
+        raw = incoming(id=1001, numero='124', parcelas=[],
+                       _xml_buyer={'issuer': SUPPLIER, 'direction': '1', 'recipient': self.buy.connection.issuer})
+        raw['chaveAcesso'] = raw['chaveAcesso'].replace('1231','1241')
+        raw['itens'][0]['cfop'] = '6910'
+        invoice = purchase_services.stage(actor=self.actor, connection=self.buy.connection, payload=raw)
+        order = purchase_services.agro_draft(actor=self.actor, invoice_id=invoice.pk,
+                                             revision=invoice.revision, location=self.location, bonus=True)
+        invoice.refresh_from_db()
+        args = dict(actor=self.actor, invoice_id=invoice.pk, revision=invoice.revision)
+        order = purchase_services.confirm_agro_draft(**args, purchase_revision=order.revision)
+        order = purchase_services.receive_agro_purchase(**args, purchase_revision=order.revision, date=order.date)
+        balance = StockBalance.objects.get(company_id=2)
+        self.assertEqual((balance.quantity, balance.value, balance.average_cost),
+                         (4, Decimal('112.50'), Decimal('28.125')))
+        self.assertEqual(StockBalance.objects.get(company_id=1).average_cost, 5)
+        purchase_services.cancel_agro_purchase(**args, purchase_revision=order.revision, reason='Teste')
+        balance.refresh_from_db()
+        self.assertEqual((balance.quantity, balance.value, balance.average_cost),
+                         (2, Decimal('112.50'), Decimal('56.25')))
+        self.assertEqual(FinancialTitle.objects.filter(status='OPEN').count(), 2)

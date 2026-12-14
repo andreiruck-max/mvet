@@ -4,7 +4,7 @@ Main auditada: `2fe7b1a5653f5965907e0e8e7e10cf99541c034b`
 
 ## Compras externas após a PR #192
 
-A Agro permite vincular itens sem correspondência por SKU antes de salvar o rascunho. A Agro confirma compras normais de estoque pelo Bling e gera títulos por parcela. A consulta, a baixa e o estorno ficam no contexto da Agro. A suíte integrations.test_agro_review cobre reenvio, autorização, revisão, erro na segunda parcela, baixa parcial e estorno. O recebimento integral utiliza o custo local da Agro. Os testes conferem o saldo compartilhado, o custo ponderado e o pagamento posterior. O cancelamento exige parcelas sem liquidação e, quando há recebimento, reverte o custo da Agro após validar a sequência dos movimentos. Permanecem pendentes os demais tipos de entrada.
+A Agro permite vincular itens sem correspondência por SKU antes de salvar o rascunho. A Agro confirma compras normais de estoque pelo Bling e gera títulos por parcela. A consulta, a baixa e o estorno ficam no contexto da Agro. A suíte integrations.test_agro_review cobre reenvio, autorização, revisão, erro na segunda parcela, baixa parcial e estorno. O recebimento integral utiliza o custo local da Agro. Os testes conferem o saldo compartilhado, o custo ponderado e o pagamento posterior. O cancelamento exige parcelas sem liquidação e, quando há recebimento, reverte o custo da Agro após validar a sequência dos movimentos. Bonificações externas seguem a ADR 0025, inclusive o cancelamento sem obrigação financeira. Entradas de consumo e mistas continuam pendentes.
 
 ## Revisão da versão operacional após a PR #188
 

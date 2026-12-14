@@ -432,7 +432,10 @@ def _cancel_agro_locked(order, actor, reason):
     terms = list(order.installments.select_for_update().order_by('pk'))
     titles = FinancialTitle.objects.filter(company_id=2, source='purchase',
                                            purchase_installment__purchase=order)
-    if (not terms or any(t.company_id != 2 for t in terms) or titles.count() != len(terms)):
+    if order.acquisition_kind == 'BONUS':
+        if terms or order.total:
+            raise ValidationError('Bonificação com obrigação financeira. Revise a origem.')
+    elif not terms or any(t.company_id != 2 for t in terms) or titles.count() != len(terms):
         raise ValidationError('Confira o vínculo das parcelas e dos títulos da Agro.')
     _cancel_titles(actor, titles, reason)
     previous = order.status

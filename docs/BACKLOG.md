@@ -1,4 +1,4 @@
-MVet 3.0 — Rascunho Bling da Agro disponível para compras normais de estoque com vínculo automático ou manual por item e unidade compatível. Edição, confirmação, títulos, baixa, estorno, recebimento integral e cancelamento de compras confirmadas disponíveis. Pendentes despesas, bonificações e vendas da Agro.
+MVet 3.0 — Rascunho Bling da Agro disponível para compras normais de estoque com vínculo automático ou manual por item e unidade compatível. Edição, confirmação, títulos, baixa, estorno, recebimento integral e cancelamento de compras confirmadas disponíveis. Bonificações externas da Agro disponíveis com confirmação explícita e sem financeiro. Pendentes despesas e vendas da Agro.
 
 12/12/2026 — Apuração de parceiros detalha correções retroativas e saldos transportados em tela, PDF e Excel. O administrador pode vincular o título consolidado existente e conferir suas baixas pelo Financeiro.
 

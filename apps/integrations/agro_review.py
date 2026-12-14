@@ -15,7 +15,8 @@ from apps.finance.models import FinancialAccount
 from apps.inventory.models import StockLocation
 from apps.products.models import Product
 from apps.purchases.forms import Installments
-from .purchase_services import agro_draft, edit_agro_draft, confirm_agro_draft, receive_agro_purchase, cancel_agro_purchase
+from .purchase_services import (agro_draft, edit_agro_draft, confirm_agro_draft,
+                                receive_agro_purchase, cancel_agro_purchase, bonus_lines)
 from . import bling, services
 from .models import InvoiceImport, PurchaseInvoiceImport
 
@@ -126,11 +127,13 @@ def review(request, kind, pk):
             messages.error(request, 'Reabra a nota para conferir a versão do rascunho.')
         else:
             try:
-                confirm_agro_draft(actor=request.user, invoice_id=pk, **confirmation.cleaned_data)
+                confirmed = confirm_agro_draft(actor=request.user, invoice_id=pk, **confirmation.cleaned_data)
             except ValidationError as exc:
                 messages.error(request, ' '.join(exc.messages))
             else:
-                messages.success(request, 'Compra confirmada na Agro. Parcelas lançadas a pagar.')
+                messages.success(request, 'Bonificação confirmada na Agro, sem contas a pagar.'
+                                 if confirmed.acquisition_kind == 'BONUS' else
+                                 'Compra confirmada na Agro. Parcelas lançadas a pagar.')
         return redirect('bling_agro_review', kind=kind, pk=pk)
     draft = request.method == 'POST' and request.POST.get('action') == 'draft'
     editing = request.method == 'POST' and request.POST.get('action') == 'edit'
@@ -140,6 +143,8 @@ def review(request, kind, pk):
     if (draft and not purchase) or (editing and not editable):
         raise PermissionDenied
     form = DraftForm(request.POST if draft else None, initial={'revision': invoice.revision})
+    bonus = purchase and invoice.purchase_id and invoice.purchase.acquisition_kind == 'BONUS'
+    offer_bonus = purchase and invoice.buyer_check == 'MATCH' and bonus_lines(invoice.source)
     editor = schedule = None
     if editable:
         order = invoice.purchase
@@ -148,12 +153,18 @@ def review(request, kind, pk):
             'location': order.location_id, 'account': order.account_id, 'notes': order.notes,
             'external_freight': order.external_freight, 'revision': invoice.revision,
             'purchase_revision': order.revision})
-        schedule = Installments(post, prefix='installments', initial=list(
-            order.installments.order_by('number').values('due_date', 'amount', 'notes')))
+        if bonus:
+            editor.fields.pop('account')
+            editor.fields.pop('external_freight')
+        else:
+            schedule = Installments(post, prefix='installments', initial=list(
+                order.installments.order_by('number').values('due_date', 'amount', 'notes')))
     if editing:
-        if editor.is_valid() and schedule.is_valid():
-            parts = [(part['due_date'], part['amount'], part['notes'])
+        if editor.is_valid() and (bonus or schedule.is_valid()):
+            parts = [] if bonus else [(part['due_date'], part['amount'], part['notes'])
                      for part in schedule.cleaned_data if part and not part.get('DELETE')]
+            if bonus:
+                editor.cleaned_data.update(account=None, external_freight=order.external_freight)
             try:
                 edit_agro_draft(actor=request.user, invoice_id=pk, installments=parts, **editor.cleaned_data)
             except ValidationError as exc:
@@ -165,6 +176,7 @@ def review(request, kind, pk):
         if form.is_valid():
             try:
                 order = agro_draft(actor=request.user, invoice_id=pk, **form.cleaned_data,
+                                   bonus=request.POST.get('bonus') == 'yes',
                                    selections={i: request.POST[f'sku_{i}'] for i in range(len(invoice.source.get('items', [])))
                                                if request.POST.get(f'sku_{i}')})
             except ValidationError as exc:
@@ -206,6 +218,7 @@ def review(request, kind, pk):
             options = [item for item in choices if services.compatible_units(item.unit, row['unit'])]
         lines.append((row, product, compatible, options))
     return render(request, 'integrations/agro_review.html', {
+        'bonus': bonus, 'offer_bonus': offer_bonus,
         'cancel_form': cancel_form, 'linked': linked, 'receipt_form': receipt_form, 'editor': editor, 'schedule': schedule, 'draft_form': form, 'invoice': invoice, 'purchase': purchase, 'source': source, 'lines': lines,
         'installments': source.get('installments' if purchase else 'commission_installments', []),
         'queue_url': 'bling_purchase_queue' if purchase else 'bling_queue',
