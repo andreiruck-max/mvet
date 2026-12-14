@@ -251,7 +251,9 @@ def day_detail(request,pk,date):
             titles = selectors.pending_cash_titles(day).filter(forecast_account_id=account.pk)
             if day > forecast_day:
                 titles = titles.filter(due_date=day)
+            titles = titles.select_related('purchase_installment__purchase__supplier')
             pending = Paginator(titles.order_by('due_date', 'pk'), 50).get_page(request.GET.get('titles_page'))
+    rows = selectors.with_statement_details(rows)
     return render(request, 'finance/day.html', {'account':account, 'date':day, 'pending':pending,
         'page':Paginator(rows,50).get_page(request.GET.get('page'))})
 
@@ -276,7 +278,7 @@ def account_detail(request,pk):
         rows,initial=selectors.account_statement(account,start,end, category=form.cleaned_data['category'])
         if form.cleaned_data['category']:
             opening_in_period = False
-        rows=rows.order_by('-operation__date','-pk')
+        rows=selectors.with_statement_details(rows).order_by('-operation__date','-pk')
         summary=selectors.cash_summary(start,end,account.pk)
         summary['closing']=summary['projected'] if end>today else summary['actual']
         display=form.data.copy();display.update(start=start.isoformat(),end=end.isoformat());form.data=display

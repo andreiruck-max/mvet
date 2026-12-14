@@ -582,3 +582,5 @@ MVet 3.0 — ST/DIFAL externos de compra têm credor e vencimento próprios. O r
 05/12/2026 — Regularização de vínculo fiscal com duas pernas de propriedade, revisão histórica do CMV, estorno vinculado e conciliação da variância na DRE. A ativação operacional da Agro, o título da compradora e a conciliação de reposições intermediárias seguem pendentes.
 
 13/12/2026 — Compras do Bling aceitam preços fiscais de até dez casas. Consulta por número com zeros, ID ou chave e reprocessamento individual na fila de pendências.
+
+14/12/2026 — O detalhe diário e o extrato bancário exibem o favorecido do título. Na ausência desse nome, compras antigas usam o fornecedor da parcela. A descrição do título aparece quando difere da observação da baixa ou do motivo do estorno. O detalhe diário também identifica o favorecido nos títulos previstos.

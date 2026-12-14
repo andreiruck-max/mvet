@@ -118,6 +118,10 @@ class FinancialOperation(models.Model):
 
 
     @property
+    def statement_title(self):
+        return self.reversal_of.title if self.reversal_of_id else self.title
+
+    @property
     def display_status(self):
         if self.status == 'POSTED' and self.date > timezone.localdate():
             return 'Registrada para data futura'
