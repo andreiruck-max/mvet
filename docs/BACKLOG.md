@@ -309,3 +309,5 @@ Baixa confirmada no vencimento, previsão diária sem conta e fechamento da comi
 Apuração do parceiro por mês de recebimento efetivo entregue na tela, no PDF e no Excel. O fechamento conserva saldos anteriores e ajustes do período.
 
 13/12/2026 — Compras do Bling aceitam preços fiscais de até dez casas. Consulta por número com zeros, ID ou chave e reprocessamento individual na fila de pendências.
+
+14/12/2026 — O detalhe diário e o extrato bancário exibem o favorecido do título. Na ausência desse nome, compras antigas usam o fornecedor da parcela. A descrição do título aparece quando difere da observação da baixa ou do motivo do estorno. O detalhe diário também identifica o favorecido nos títulos previstos.
