@@ -1,3 +1,5 @@
+MVet 3.0 — Recebimento integral de compras externas da Agro com custo por CNPJ e depósito. Baixas e estornos continuam disponíveis após a entrada.
+
 MVet 3.0 — Confirmação de compras externas da Agro pelo Bling, com títulos por parcela, baixa parcial ou integral e estorno em conta própria.
 
 MVet 3.0 — Corrigido o cancelamento de compra com parcela já cancelada. Recuperada a apresentação da apuração mensal de parceiros. A Agro pode editar dados gerenciais e parcelas no rascunho Bling, sem efeitos em estoque ou títulos. O ensaio histórico inclui a versão 2.0 até a PR #188.

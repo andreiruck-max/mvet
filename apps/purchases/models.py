@@ -68,6 +68,12 @@ class Purchase(models.Model):
         constraints=[
             models.CheckConstraint(
                 condition=models.Q(company_id=1) | (
+                    models.Q(company_id=2, source='bling', acquisition_kind='NORMAL', status='RECEIVED',
+                             confirmed_by__isnull=False, confirmed_at__isnull=False,
+                             received_by__isnull=False, received_at__isnull=False, received_date__isnull=False,
+                             receipt__isnull=False, reversal__isnull=True, cancelled_by__isnull=True,
+                             cancelled_at__isnull=True) & ~models.Q(external_id='')
+                ) | (
                     models.Q(receipt__isnull=True, reversal__isnull=True, received_date__isnull=True,
                              received_by__isnull=True, cancelled_by__isnull=True,
                              received_at__isnull=True, cancelled_at__isnull=True) & (
@@ -76,7 +82,7 @@ class Purchase(models.Model):
                             models.Q(status='DRAFT', confirmed_by__isnull=True, confirmed_at__isnull=True)
                             | models.Q(status='ORDERED', acquisition_kind='NORMAL',
                                        confirmed_by__isnull=False, confirmed_at__isnull=False))))),
-                name='purchase_secondary_draft_or_order'),
+                name='purchase_secondary_receipt'),
             models.UniqueConstraint(fields=['company','key'],name='purchase_owner_request_key'),
             models.UniqueConstraint(fields=['company','supplier','document','series'],name='purchase_owner_document'),
             models.CheckConstraint(condition=models.Q(discount__gte=0,freight__gte=0,other_costs__gte=0,products_total__gte=0,total__gte=0),name='purchase_nonnegative'),models.CheckConstraint(condition=models.Q(discount__lte=models.F('products_total')),name='purchase_discount_limit')]
@@ -130,7 +136,7 @@ class PurchaseItem(models.Model):
     movement=models.OneToOneField(StockMovement,null=True,on_delete=models.PROTECT,editable=False)
     class Meta:
         ordering=['pk']
-        constraints=[models.CheckConstraint(condition=models.Q(ipi__gte=0,st__gte=0,difal__gte=0,invoice_st__gte=0,invoice_other_tax__gte=0,recoverable_tax__gte=0),name='purchase_item_taxes_nonnegative'),models.CheckConstraint(condition=models.Q(company_id=1) | models.Q(movement__isnull=True),name='purchase_secondary_item_unreceived'),models.CheckConstraint(condition=models.Q(discount__gte=0,discount__lte=models.F('subtotal')),name='purchase_item_discount_limit'),models.CheckConstraint(condition=models.Q(quantity__gt=0,unit_cost__gte=0,subtotal__gte=0,allocated_total__gte=0),name='purchase_item_nonnegative'),models.CheckConstraint(condition=models.Q(moves_stock=False,allocated_total=0)|models.Q(moves_stock=True,product__isnull=False,nonstock_total=0,category__isnull=True),name='purchase_item_stock_consistent'),models.CheckConstraint(condition=models.Q(nonstock_total__gte=0),name='purchase_item_nonstock_nonnegative')]
+        constraints=[models.CheckConstraint(condition=models.Q(ipi__gte=0,st__gte=0,difal__gte=0,invoice_st__gte=0,invoice_other_tax__gte=0,recoverable_tax__gte=0),name='purchase_item_taxes_nonnegative'),models.CheckConstraint(condition=models.Q(company_id=1) | models.Q(movement__isnull=True) | models.Q(company_id=2, moves_stock=True),name='purchase_secondary_item_receipt'),models.CheckConstraint(condition=models.Q(discount__gte=0,discount__lte=models.F('subtotal')),name='purchase_item_discount_limit'),models.CheckConstraint(condition=models.Q(quantity__gt=0,unit_cost__gte=0,subtotal__gte=0,allocated_total__gte=0),name='purchase_item_nonnegative'),models.CheckConstraint(condition=models.Q(moves_stock=False,allocated_total=0)|models.Q(moves_stock=True,product__isnull=False,nonstock_total=0,category__isnull=True),name='purchase_item_stock_consistent'),models.CheckConstraint(condition=models.Q(nonstock_total__gte=0),name='purchase_item_nonstock_nonnegative')]
 
 class PurchaseInstallment(models.Model):
     company=models.ForeignKey('core.Company',on_delete=models.PROTECT,default=1,editable=False)

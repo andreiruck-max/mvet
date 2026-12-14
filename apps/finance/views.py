@@ -438,7 +438,7 @@ def agro_accounts(request, pk=None):
 def agro_payment_title(request, pk):
     services.require_payment_context(request.user, 2)
     return get_object_or_404(Title, Q(source='group_invoice') | Q(
-        source='purchase', purchase_installment__purchase__status='ORDERED',
+        source='purchase', purchase_installment__purchase__status__in=('ORDERED', 'RECEIVED'),
         purchase_installment__purchase__source='bling'), company_id=2, pk=pk)
 
 

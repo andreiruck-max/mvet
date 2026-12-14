@@ -4,7 +4,7 @@ Main auditada: `2fe7b1a5653f5965907e0e8e7e10cf99541c034b`
 
 ## Compras externas após a PR #192
 
-A Agro confirma compras normais de estoque pelo Bling e gera títulos por parcela. A consulta, a baixa e o estorno ficam no contexto da Agro. A suíte integrations.test_agro_review cobre reenvio, autorização, revisão, erro na segunda parcela, baixa parcial e estorno. Permanecem pendentes o recebimento físico, o cancelamento da compra e os demais tipos de entrada.
+A Agro confirma compras normais de estoque pelo Bling e gera títulos por parcela. A consulta, a baixa e o estorno ficam no contexto da Agro. A suíte integrations.test_agro_review cobre reenvio, autorização, revisão, erro na segunda parcela, baixa parcial e estorno. O recebimento integral utiliza o custo local da Agro. Os testes conferem o saldo compartilhado, o custo ponderado e o pagamento posterior. Permanecem pendentes o cancelamento da compra e os demais tipos de entrada.
 
 ## Revisão da versão operacional após a PR #188
 
@@ -15,7 +15,7 @@ Comparação com o 3.0 em `059d4c9` (#191). O levantamento encontrou 40 commits 
 | Compras da Mercadovet | O teste de quatro parcelas da versão 2.0 reproduziu erro ao cancelar a compra após cancelar uma parcela. A rotina agora atualiza apenas parcelas pendentes da compradora. | Validar operação com cópia representativa antes da migração. |
 | Comissão sobre lucro | A compensação e o vínculo financeiro da #186 foram adaptados na #187. Os estilos de linhas, parcelas e fechamento do parceiro foram recuperados e testados no navegador. | A Agro depende da venda e da comissão próprias. |
 | DRE e extrato Bling | Restaurados testes de colunas mensais, troca de conta com período preservado e atualização do saldo ao abrir o extrato. | A conciliação por conexão da Agro permanece pendente. A #151 segue fora da main auditada. |
-| Entrada pelo Bling | A precisão fiscal da #188 consta na #189. Na Agro é possível editar depósito, frete externo, conta prevista, observações e parcelas do rascunho. | Faltam vínculo manual, notas mistas, bonificações e recebimento da Agro. |
+| Entrada pelo Bling | A precisão fiscal da #188 consta na #189. Na Agro é possível editar depósito, frete externo, conta prevista, observações e parcelas do rascunho. | Faltam vínculo manual, notas mistas, bonificações e cancelamento da Agro. |
 | Venda e estoque | A Agro consulta a NF de saída. A regularização entre empresas tem fluxo próprio. | Faltam lançamento comercial da venda Agro e cobertura dos fluxos de estoque por CNPJ. |
 | Migração | Ensaio isolado da #188 para esta versão preservou 85 modelos e os indicadores e exportações avaliados. O CI passa a ensaiar também essa origem, mantendo a #150. | Sincronização incremental 2.0 → 3.0 com dados simultâneos da Agro e homologação com dados reais pendentes. |
 
@@ -118,4 +118,4 @@ A migração compartilhada 0006_titlelink preserva vínculos preexistentes do 2.
 
 ### Conferência de notas da Agro
 
-Compras e vendas têm consulta individual, filtro por número e atualização por ID na conexão Agro. A divergência de compradora oculta itens, parcelas e contraparte. A fila de vendas inclui erros por padrão. A compra normal para estoque admite rascunho vinculado à nota se o XML identifica a Agro e o fornecedor é externo. A suíte integrations.test_agro_review cobre reenvio, divergência posterior, conciliação, unidade, troca de empresa e bloqueio de confirmação. O rascunho permite edição gerencial. Permanecem pendentes recebimento e lançamento de vendas.
+Compras e vendas têm consulta individual, filtro por número e atualização por ID na conexão Agro. A divergência de compradora oculta itens, parcelas e contraparte. A fila de vendas inclui erros por padrão. A compra normal para estoque admite rascunho vinculado à nota se o XML identifica a Agro e o fornecedor é externo. A suíte integrations.test_agro_review cobre reenvio, divergência posterior, conciliação, unidade, troca de empresa e bloqueio de confirmação. O rascunho permite edição gerencial. Permanece pendente o lançamento de vendas.

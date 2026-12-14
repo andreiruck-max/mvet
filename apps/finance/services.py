@@ -170,7 +170,7 @@ def settle(*, actor, key, title_id, account_id, date, principal, interest, disco
         if title.source == 'purchase' and title.purchase_installment_id:
             term = title.purchase_installment
             order = term.purchase
-            if (term.status != 'PENDING' or order.status != 'ORDERED' or order.source != 'bling'
+            if (term.status != 'PENDING' or order.status not in ('ORDERED', 'RECEIVED') or order.source != 'bling'
                     or order.company_id != 2 or term.amount != title.amount or not hasattr(order, 'bling_import')):
                 raise ValidationError('O pagamento exige uma parcela de compra confirmada da Agro.')
         elif (title.source != 'group_invoice' or not title.group_transfer_id or

@@ -1,3 +1,7 @@
+## Receber a compra externa da Agro
+
+Na fila de compras do Bling, abra a nota confirmada. Confira o depósito e todas as quantidades. Informe a data em que recebeu a mercadoria e clique em **Receber compra no estoque da Agro**. Confira o número do movimento na própria nota. A operação é integral. Em caso de entrega parcial ou diferença de quantidade, aguarde a regularização antes de registrar. O cancelamento comercial da Agro continua pendente. Consulte a ADR 0108.
+
 ## Confirmar compra externa da Agro
 
 Na conferência da NF, salve as alterações do rascunho. Confira a lista de parcelas salvas e clique em **Confirmar compra e gerar títulos**. A confirmação encerra a edição, sem recebimento de estoque. Nesta etapa não há cancelamento da compra confirmada pela Agro. Confira os valores antes de confirmar. Consulte a ADR 0107.
