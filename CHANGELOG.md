@@ -446,3 +446,5 @@ Dashboard inclui Resultado antes do imposto: receita operacional − CMV histór
 - Conferência de compras reorganizada para popup e celular; retiradas declarações obrigatórias de destinatário e conferência contábil, preservando validações (ADR 0062).
 
 13/12/2026 — Compras do Bling aceitam preços fiscais de até dez casas. Consulta por número com zeros, ID ou chave e reprocessamento individual na fila de pendências.
+
+14/12/2026 — O detalhe diário e o extrato bancário exibem o favorecido do título. Na ausência desse nome, compras antigas usam o fornecedor da parcela. A descrição do título aparece quando difere da observação da baixa ou do motivo do estorno. O detalhe diário também identifica o favorecido nos títulos previstos.
