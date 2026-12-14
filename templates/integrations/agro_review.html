@@ -18,18 +18,33 @@
 </section>
 <section class="panel">
 <h2>Itens da nota</h2>
+{% if has_expenses and perms.core.operate_expenses %}<a href="{% url 'agro_expenses' %}?invoice={{ invoice.purchase_id|stringformat:"d" }}&amp;period=&amp;status=all">Despesas desta compra</a>{% endif %}
+{% if categories %}<p>Em cada linha, escolha estoque ou uma categoria de despesa. Para uso e consumo, dispense o vínculo de produto e confira a competência antes de criar o rascunho.</p>{% endif %}
+{% if linked and has_expenses %}<p>Estoque com frete externo <strong>R$ {{ stock_total|floatformat:2 }}</strong> · Uso e consumo <strong>R$ {{ expense_total|floatformat:2 }}</strong></p>{% endif %}
 <div style="overflow-x:auto"><table>
 <thead><tr><th>SKU e descrição</th><th>CFOP</th><th>Quantidade</th><th>Unitário fiscal (R$)</th><th>Unitário gerencial (R$)</th><th>Produto local {% if linked %}vinculado{% else %}sugerido{% endif %}</th></tr></thead>
-<tbody>{% for row, product, compatible, options in lines %}
+<tbody>{% for row, product, compatible, options, saved in lines %}
 <tr><td>{{ row.code|default:"Sem SKU" }} · {{ row.name }}</td><td>{{ row.cfop }}</td><td>{{ row.quantity }} {{ row.unit }}</td>
 <td>{{ row.fiscal_price|default:row.price }}</td><td>{{ row.price }}</td>
-<td>{% if product %}{{ product.sku }} · {{ product.name }}{% if not compatible %} · Unidade divergente ({{ product.unit }}){% endif %}{% else %}Sem correspondência{% endif %}
+<td>{% if saved and not saved.moves_stock %}
+<strong>Uso e consumo</strong> · {{ saved.expense_date|date:"d/m/Y" }} · R$ {{ saved.nonstock_total|floatformat:2 }}
+{% with category=saved.category_snapshot.path|last %}<br>{{ category.code }} · {{ category.name }}{% endwith %}
+{% elif product %}{{ product.sku }} · {{ product.name }}{% if not compatible %} · Unidade divergente ({{ product.unit }}){% endif %}{% else %}Sem correspondência{% endif %}
 {% if options != None %}
 {% if options %}<label>Vincular nesta nota
-<select required form="agro-draft" name="sku_{{ forloop.counter0 }}">
+<select {% if not categories %}required{% endif %} form="agro-draft" name="sku_{{ forloop.counter0 }}">
 <option value="">Escolha o produto</option>
 {% for option in options %}<option value="{{ option.sku }}">{{ option }} · {{ option.unit }}</option>{% endfor %}
 </select></label>{% else %}<p>Nenhum produto ativo com unidade compatível.</p>{% endif %}
+{% endif %}
+{% if categories %}
+<label>Destino do item {{ forloop.counter }}
+<select form="agro-draft" name="category_{{ forloop.counter0 }}">
+<option value="">Estoque</option>
+{% for category in categories %}<option value="{{ category.pk }}">Despesa · {{ category }}</option>{% endfor %}
+</select></label>
+<label>Competência se for despesa
+<input type="date" form="agro-draft" name="competence_{{ forloop.counter0 }}" value="{{ invoice.issued_on|date:'Y-m-d' }}"></label>
 {% endif %}</td></tr>
 {% endfor %}</tbody></table></div>
 </section>
@@ -52,11 +67,11 @@
 {% if invoice.purchase.status == 'RECEIVED' %}
 <p>Recebida em {{ invoice.purchase.received_date|date:'d/m/Y' }} · {{ invoice.purchase.location }} · Movimento #{{ invoice.purchase.receipt_id }}</p>
 {% else %}
-<p>{% if not bonus %}Parcelas lançadas a pagar. {% endif %}Recebimento físico pendente.</p>
+<p>{% if not bonus %}Parcelas lançadas a pagar. {% endif %}{% if has_stock %}Recebimento físico pendente.{% else %}Sem entrada de estoque.{% endif %}</p>
 {% if receipt_form %}
 <form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 <h3>Receber em {{ invoice.purchase.location }}</h3>
-<p>Confira todas as quantidades acima. A entrada integral inclui o frete externo de R$ {{ invoice.purchase.external_freight|floatformat:2 }} no custo de aquisição de R$ {{ invoice.purchase.acquisition_total|floatformat:2 }}.</p>
+<p>Confira as quantidades dos itens de estoque. A entrada de R$ {{ stock_total|floatformat:2 }} inclui o frete externo de R$ {{ invoice.purchase.external_freight|floatformat:2 }} e exclui os itens de consumo.</p>
 {{ receipt_form.as_p }}
 <button name="action" value="receive">Receber compra no estoque da Agro</button>
 </form>
@@ -77,9 +92,9 @@
 {% endif %}
 {% else %}
 <h2>Rascunho #{{ invoice.purchase_id }} · MVet Agro</h2>
-<p>{{ invoice.purchase.location }} · R$ {{ invoice.purchase.total }} · Confirme para liberar o recebimento.</p>
+<p>{{ invoice.purchase.location }} · R$ {{ invoice.purchase.total }} · Confirme para registrar a compra.</p>
 {% if editor %}
-<p>Custo de aquisição com frete externo R$ {{ invoice.purchase.acquisition_total|floatformat:2 }}</p>
+<p>Total com frete externo R$ {{ invoice.purchase.acquisition_total|floatformat:2 }}</p>
 <form id="purchase-import-form" method="post">
 {% csrf_token %}{% include 'integrations/company_field.html' %}
 <input type="hidden" name="action" value="edit">
@@ -111,7 +126,7 @@
 {% elif invoice.buyer_check != 'MATCH' %}
 <p>Reconsulte a nota para identificar a Agro como compradora no XML.</p>
 {% elif not invoice.error and not invoice.rejected and not invoice.discrepancy %}
-<h2>Rascunho de compra para estoque</h2>
+<h2>Rascunho de compra</h2>
 <p>Confira o fornecedor, os produtos sugeridos e as parcelas. O rascunho ficará vinculado à nota. Confira as parcelas antes de confirmar.</p>
 <form id="agro-draft" method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 {{ draft_form.as_p }}

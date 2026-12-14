@@ -12,7 +12,7 @@ from datetime import date
 from apps.accounts.access import master
 from . import editing, bulk
 from django.shortcuts import get_object_or_404, render, redirect
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_GET
 from .models import Expense, ChartOfAccount, ClassificationRule
 from . import forms, services, selectors
 
@@ -267,3 +267,23 @@ def agro_chart(request, pk=None):
             messages.success(request, 'Categoria da Agro salva.')
             return redirect('agro_chart')
     return render(request, 'expenses/agro_chart.html', {'form':form, 'editing':bool(pk), 'accounts':accounts})
+
+
+@login_required
+@require_GET
+def agro_expenses(request):
+    from .purchase_rows import purchase_rows
+    scope = getattr(request, 'company_scope', None)
+    if not scope or scope.group or scope.company_ids != (2,):
+        raise PermissionDenied
+    check_read(request.user)
+    form = forms.AgroExpenseFilter(selectors.list_filters(request.GET))
+    rows = []
+    if form.is_valid():
+        data = form.cleaned_data
+        rows = sorted(purchase_rows(data, *selectors.period_dates(data), company_id=2),
+                      key=lambda row: (row.due or date.max, row.competence, row.pk))
+    return render(request, 'expenses/agro_list.html', {
+        'form': form, 'page': Paginator(rows, 40).get_page(request.GET.get('page')),
+        'amount': sum(row.amount for row in rows), 'paid': sum(row.paid for row in rows),
+        'pending': sum(row.pending for row in rows)})

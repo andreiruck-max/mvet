@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Despesas de compras · MVet Agro{% endblock %}
+{% block content %}
+<a href="{% url 'company_context' %}">Voltar às empresas</a>
+<h1>Despesas de compras · MVet Agro</h1>
+<p>Somente itens sem estoque de notas confirmadas. Os valores pagos e pendentes correspondem à parte de cada item nas parcelas do fornecedor.</p>
+<form class="panel" method="get">
+<div class="form-grid">{{ form.as_p }}</div>
+<button>Filtrar despesas</button> <a href="{% url 'agro_expenses' %}">Limpar</a>
+</form>
+{% if not form.errors %}
+<section class="panel">
+<p>Despesas <strong>R$ {{ amount|floatformat:2 }}</strong> · Pago <strong>R$ {{ paid|floatformat:2 }}</strong> · Pendente <strong>R$ {{ pending|floatformat:2 }}</strong></p>
+<div class="table-wrap"><table>
+<thead><tr><th>Competência</th><th>Fornecedor e NF-e</th><th>Item e categoria</th><th>Valor</th><th>Pago</th><th>Pendente</th><th>Vencimento</th><th>Situação</th></tr></thead>
+<tbody>{% for row in page %}
+<tr><td>{{ row.competence|date:'d/m/Y' }}</td><td>{{ row.counterparty }}<br>
+{% if perms.core.operate_purchases and row.purchase.bling_import %}<a href="{% url 'bling_agro_review' 'compra' row.purchase.bling_import.pk %}">NF {{ row.purchase.document }} / {{ row.purchase.series }}</a>
+{% else %}NF {{ row.purchase.document }} / {{ row.purchase.series }}{% endif %}</td>
+<td>{{ row.description }}<br>{% with category=row.category_snapshot.path|last %}{{ category.code }} · {{ category.name|default:'A classificar' }}{% endwith %}</td>
+<td>R$ {{ row.amount|floatformat:2 }}</td><td>R$ {{ row.paid|floatformat:2 }}</td><td>R$ {{ row.pending|floatformat:2 }}</td>
+<td>{{ row.due|date:'d/m/Y'|default:'—' }}</td><td>{{ row.situation }}</td></tr>
+{% empty %}<tr><td colspan="8">Nenhuma despesa encontrada para os filtros selecionados.</td></tr>{% endfor %}</tbody></table></div>
+{% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Anterior</a>{% endif %}
+Página {{ page.number }} de {{ page.paginator.num_pages }}
+{% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Próxima</a>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

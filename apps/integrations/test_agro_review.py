@@ -709,3 +709,112 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertEqual((balance.quantity, balance.value, balance.average_cost),
                          (2, Decimal('112.50'), Decimal('56.25')))
         self.assertEqual(FinancialTitle.objects.filter(status='OPEN').count(), 2)
+
+    def consumption(self, mixed=True):
+        from apps.expenses.models import ChartOfAccount
+        from .test_purchase_import import SUPPLIER
+        url, data = self.draft_data()
+        category = ChartOfAccount.objects.create(company_id=2, code='02.06', name='Embalagens', nature='OPERATING')
+        if mixed:
+            raw = incoming(valorNota='150', _xml_buyer={'issuer': SUPPLIER, 'direction': '1',
+                                                       'recipient':self.buy.connection.issuer})
+            raw['itens'].append(dict(raw['itens'][0],codigo='',descricao='Caixas',quantidade=1,valor=50))
+            raw['parcelas'][0]['valor']='150'
+            self.buy = purchase_services.stage(actor=self.actor, connection=self.buy.connection, payload=raw)
+        index = int(mixed)
+        data.update(revision=self.buy.revision, **{f'category_{index}':category.pk,
+                    f'competence_{index}':self.buy.issued_on.isoformat()})
+        return url, data
+
+    def test_mixed_receipt_and_cancel_limit_stock_to_resale(self):
+        from apps.inventory.models import StockBalance
+        from apps.expenses.models import Expense
+        url, data = self.consumption()
+        self.assertContains(self.client.get(url), 'Despesa · 02.06')
+        self.client.post(url, data)
+        order = Purchase.objects.get()
+        self.buy.refresh_from_db()
+        data.update(revision=self.buy.revision, purchase_revision=order.revision)
+        self.client.post(url, dict(data, action='edit', external_freight='12', **{
+            'installments-TOTAL_FORMS':'1','installments-INITIAL_FORMS':'1',
+            'installments-0-amount':'150', 'installments-0-due_date':order.installments.get().due_date.isoformat()}))
+        order.refresh_from_db()
+        self.assertEqual(order.revision, 2)
+        data.update(purchase_revision=order.revision)
+        self.client.post(url, dict(data,action='confirm'))
+        order.refresh_from_db()
+        self.assertEqual((order.total,order.status), (150,'ORDERED'))
+        title = FinancialTitle.objects.get()
+        self.assertEqual((title.amount,title.category,title.company_id),(150,'OTHER',2))
+        self.assertFalse(Expense.objects.exists())
+        self.client.post(url,dict(data,action='receive',purchase_revision=order.revision,date=order.date))
+        order.refresh_from_db()
+        self.assertEqual(order.status,'RECEIVED')
+        item = order.items.get(moves_stock=False)
+        self.assertEqual((item.product_id,item.nonstock_total,item.movement_id),(None,50,None))
+        balance = StockBalance.objects.get(company_id=2)
+        self.assertEqual((balance.quantity,balance.value),(2,112))
+        self.client.post(url,dict(data,action='cancel',purchase_revision=order.revision,reason='Teste'))
+        balance.refresh_from_db()
+        title.refresh_from_db()
+        self.assertEqual((balance.quantity,balance.value,title.status),(0,0,'CANCELLED'))
+
+    def test_consumption_only_has_one_title_and_no_stock(self):
+        url, data = self.consumption(False)
+        self.client.post(url,data)
+        order = Purchase.objects.get()
+        self.buy.refresh_from_db()
+        data.update(revision=self.buy.revision, purchase_revision=order.revision)
+        response = self.client.post(url,dict(data,action='confirm'),follow=True)
+        self.assertContains(response,'Sem entrada de estoque')
+        self.assertNotContains(response,'Receber compra no estoque')
+        order.refresh_from_db()
+        self.assertEqual(FinancialTitle.objects.get().category,'OPERATING')
+        self.client.post(url,dict(data,action='receive',date=order.date,purchase_revision=order.revision))
+        self.assertFalse(StockMovement.objects.filter(company_id=2).exists())
+        self.client.post(url,dict(data,action='cancel',reason='Teste',purchase_revision=order.revision))
+        self.assertEqual(FinancialTitle.objects.get().status,'CANCELLED')
+
+    def test_consumption_scope_and_competence(self):
+        from apps.expenses.models import ChartOfAccount
+        from django.contrib.auth.models import User
+        from apps.accounts.models import UserCompanyAccess
+        from datetime import timedelta
+        url, data = self.consumption(False)
+        other = ChartOfAccount.objects.create(company_id=1,code='02.06',name='Outro',nature='OPERATING')
+        self.client.post(url,dict(data,category_0=other.pk))
+        self.client.post(url,dict(data,competence_0='invalida'))
+        self.client.post(url,dict(data,competence_0=Company.objects.get(pk=2).cutover_date-timedelta(days=1)))
+        user = User.objects.create_user('agro-stock-only')
+        UserCompanyAccess.objects.create(user=user,company_id=2,rules={'core.operate_purchases':True})
+        self.client.force_login(user)
+        self.select('2')
+        self.assertNotContains(self.client.get(url), 'Despesa · 02.06')
+        self.assertEqual(self.client.post(url,data).status_code,403)
+        self.assertFalse(Purchase.objects.exists())
+
+    def test_agro_expense_report_partial_settlement_and_isolation(self):
+        from uuid import uuid4
+        from apps.finance.models import FinancialAccount, FinancialEntry
+        from apps.expenses.purchase_rows import items
+        url, data = self.consumption()
+        report = reverse('agro_expenses')
+        self.client.post(url,data)
+        self.assertNotContains(self.client.get(report),'Caixas')
+        order = Purchase.objects.get()
+        self.buy.refresh_from_db()
+        self.client.post(url,dict(data, action='confirm', revision=self.buy.revision, purchase_revision=order.revision))
+        self.assertFalse(items().exists())
+        title = FinancialTitle.objects.get()
+        account = FinancialAccount.objects.create(company_id=2,name='Banco Agro',kind='BANK',opening_date=title.date)
+        self.client.post(reverse('agro_payment',args=[title.pk]),dict(key=uuid4(),revision=title.revision,
+                         account=account.pk,date=title.date,principal='60',actual='60',discount='0',interest='0'))
+        self.assertEqual(FinancialEntry.objects.get().amount,-60)
+        result = self.client.get(report)
+        self.assertContains(result,'Caixas')
+        self.assertContains(result,url)
+        self.assertEqual([result.context[k] for k in ('amount','paid','pending')],[50,20,30])
+        self.assertNotContains(self.client.get(report,{'status':'paid'}),'Caixas')
+        self.assertNotContains(self.client.get(report,{'invoice':order.pk+1}),'Caixas')
+        self.select('1')
+        self.assertEqual(self.client.get(report).status_code,403)

@@ -1,3 +1,5 @@
+MVet 3.0 — Compras de uso e consumo e notas mistas da Agro. Separação de estoque, despesas por competência e saldo das parcelas do fornecedor.
+
 MVet 3.0 — Plano de contas próprio da Agro, com códigos independentes por empresa e instalação opcional das categorias padrão.
 
 MVet 3.0 — A Agro pode registrar, receber e cancelar bonificações externas do Bling com custo de entrada zero e sem parcelas. Migração de compras 0024.

@@ -1,3 +1,5 @@
+Agro — Uma compra mista preserva o total devido ao fornecedor em suas parcelas. A parte de consumo é consultada em Despesas por competência. O pagamento é registrado uma vez em Contas a pagar.
+
 ## Parcelas de compras externas da Agro
 
 Abra **Contas a pagar da Agro** e selecione a parcela pelo número da compra. Informe a conta efetiva da Agro e registre a baixa parcial ou integral. O estorno reabre o principal. O registro no MVet não envia ordens ao banco. A confirmação da compra mantém o caixa inalterado. Para cancelar uma compra externa, estorne todas as baixas na conta da Agro. Depois cancele a compra na conferência da nota. O histórico bancário permanece disponível.

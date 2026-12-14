@@ -155,3 +155,14 @@ class PurchaseAllocationForm(forms.Form):
     competence = forms.DateField(label='Competência', widget=forms.DateInput(format='%Y-%m-%d', attrs={'type':'date'}))
     reason = forms.CharField(label='Motivo da correção', max_length=500)
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=0)
+
+
+class AgroExpenseFilter(FilterForm):
+    invoice = forms.IntegerField(required=False, min_value=1, max_value=2**63-1, widget=forms.HiddenInput)
+    origin = supplier = cost_center = None
+    category = forms.ModelChoiceField(label='Categoria da Agro', required=False,
+                                      queryset=ChartOfAccount.objects.filter(company_id=2))
+    status = forms.ChoiceField(label='Situação', required=False, choices=[
+        ('pending','Pendentes'), ('overdue','Vencidas'), ('paid','Pagas'),
+        ('unclassified','A classificar'), ('all','Todas')])
+    q = forms.CharField(label='NF, fornecedor ou item', required=False, max_length=240)

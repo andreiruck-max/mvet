@@ -22,8 +22,8 @@ def classification(item):
                 revision=override.revision if override else 0)
 
 
-def validate_competence(value):
-    if value and value < Company.objects.get(pk=1).cutover_date:
+def validate_competence(value, company_id=1):
+    if value and value < Company.objects.get(pk=company_id).cutover_date:
         raise ValidationError('A competência da despesa deve respeitar a data de corte.')
 
 
