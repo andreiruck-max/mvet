@@ -1,3 +1,5 @@
+MVet 3.0 — Administrador pode revisar a categoria e a competência de itens de consumo da Agro na nota e no relatório de despesas.
+
 MVet 3.0 — Plano de contas da Agro disponível no contexto da empresa. Cadastro, edição e instalação aditiva das categorias padrão.
 
 MVet 3.0 — Rascunho Bling da Agro disponível para compras normais de estoque com vínculo automático ou manual por item e unidade compatível. Edição, confirmação, títulos, baixa, estorno, recebimento integral e cancelamento de compras confirmadas disponíveis. Bonificações externas da Agro disponíveis com confirmação explícita e sem financeiro. Disponíveis compras de uso e consumo, notas mistas e consulta das despesas por item. Pendentes despesas manuais e vendas da Agro.

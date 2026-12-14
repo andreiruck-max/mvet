@@ -1,7 +1,9 @@
 {% extends 'base.html' %}{% load static %}{% block content %}
+{% if agro %}<a href="{% url 'agro_expenses' %}">Despesas de compras da Agro</a>
+<p>MVet Agro · A correção altera o relatório por competência. O item fiscal, o estoque e as parcelas serão preservados.</p>{% endif %}
 <h1>Classificação · NF {{ item.purchase.document }}{% if item.purchase.series %} / {{ item.purchase.series }}{% endif %}</h1>
 <p>{{ item.name_snapshot }} · R$ {{ item.nonstock_total|floatformat:2 }}</p>
-<form method="post" class="panel">{% csrf_token %}{{ form.as_p }}<button>Salvar correção</button></form>
+<form method="post" class="panel">{% csrf_token %}{% if agro %}<input type="hidden" name="company" value="2">{% endif %}{{ form.as_p }}<button>Salvar correção</button></form>
 {% if history %}<section class="panel"><h2>Histórico de correções</h2>
 {% for entry in history %}<p>{{ entry.occurred_at|date:'d/m/Y H:i' }} · {{ entry.actor }} · {{ entry.after.reason }}<br>
 {% with old=entry.before.snapshot.path|last new=entry.after.snapshot.path|last %}{{ old.code }} {{ old.name|default:'A classificar' }} ({{ entry.before.competence }}) → {{ new.code }} {{ new.name|default:'A classificar' }} ({{ entry.after.competence }}){% endwith %}</p>{% endfor %}</section>{% endif %}

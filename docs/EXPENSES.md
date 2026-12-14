@@ -1,3 +1,7 @@
+## Corrigir a competência de uma compra da Agro
+
+O administrador pode abrir **Corrigir classificação** na linha da NF ou em Despesas de compras da Agro. Confira a categoria da Agro, a competência e o motivo. O relatório passa a usar a classificação corrigida, mesmo quando a parcela já foi paga. A NF exibe a indicação de correção e o formulário mantém o histórico. Rascunhos e documentos cancelados ficam fora dessa ação. Consulte a ADR 0114.
+
 ## Despesas de compras da Agro
 
 No contexto da Agro, abra **Despesas de compras da Agro**. A tela inicia nas pendências da competência atual. Selecione **Todas** para conferir também os itens pagos. O relatório mostra a parcela do valor pago e pendente que corresponde ao item sem estoque. Use o link da NF-e para voltar à compra quando tiver permissão. Rascunhos e compras canceladas ficam fora dos totais.
