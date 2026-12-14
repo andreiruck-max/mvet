@@ -221,7 +221,7 @@ def review(request, kind, pk):
     else:
         products = {code: services.resolve(invoice.connection, {'code': code}) for code in codes}
     linked = purchase and invoice.purchase_id and not invoice.discrepancy
-    saved = list(invoice.purchase.items.select_related('product').order_by('pk')) if linked else []
+    saved = list(invoice.purchase.items.select_related('product','expense_override').order_by('pk')) if linked else []
     categories = []
     if (purchase and not invoice.purchase_id and not offer_bonus and can_classify and invoice.buyer_check == 'MATCH'
             and not invoice.error and not invoice.rejected and not invoice.discrepancy):

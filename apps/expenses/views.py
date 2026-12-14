@@ -216,23 +216,35 @@ def expense_bulk_payment(request):
 
 
 @login_required
-def purchase_allocation(request, pk):
+def purchase_allocation(request, pk, company_id=1):
     from apps.purchases import expense_classification
     from apps.core.models import AuditLog
     master(request.user)
-    item = get_object_or_404(expense_classification.editable_items(), pk=pk)
-    form = forms.PurchaseAllocationForm(request.POST or None, initial=expense_classification.classification(item))
+    agro = company_id == 2
+    if agro:
+        scope = getattr(request,'company_scope',None)
+        if not scope or scope.group or scope.company_ids != (2,):
+            raise PermissionDenied
+        if request.method == 'POST' and request.POST.getlist('company') != ['2']:
+            from django.http import HttpResponse
+            return HttpResponse('Reabra a despesa no contexto da Agro.',status=409)
+    item = get_object_or_404(expense_classification.editable_items(company_id), pk=pk)
+    form_class = forms.AgroAllocationForm if agro else forms.PurchaseAllocationForm
+    form = form_class(request.POST or None, initial=expense_classification.classification(item))
     if request.method == 'POST' and form.is_valid():
         try:
-            expense_classification.correct(actor=request.user,item_id=pk,**form.cleaned_data)
+            expense_classification.correct(actor=request.user,item_id=pk,company_id=company_id,**form.cleaned_data)
         except ValidationError as exc:
             form_error(form,exc)
         else:
             messages.success(request,'Categoria e competência atualizadas.')
+            if agro:
+                from django.urls import reverse
+                return redirect(reverse('agro_expenses') + f'?invoice={item.purchase_id}&period=&status=all')
             return redirect('purchase_detail',pk=item.purchase_id)
     history = AuditLog.objects.filter(entity=item._meta.label,entity_id=str(pk),
         operation='purchase_expense_classification').select_related('actor')
-    return render(request,'expenses/purchase_classification.html',dict(form=form, item=item, history=history))
+    return render(request,'expenses/purchase_classification.html',dict(form=form, item=item, history=history, agro=agro))
 
 
 @login_required

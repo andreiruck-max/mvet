@@ -166,3 +166,8 @@ class AgroExpenseFilter(FilterForm):
         ('pending','Pendentes'), ('overdue','Vencidas'), ('paid','Pagas'),
         ('unclassified','A classificar'), ('all','Todas')])
     q = forms.CharField(label='NF, fornecedor ou item', required=False, max_length=240)
+
+
+class AgroAllocationForm(PurchaseAllocationForm):
+    category = forms.ModelChoiceField(label='Categoria da Agro', queryset=ChartOfAccount.objects.filter(
+        company_id=2, active=True, postable=True, nature__in=['OPERATING','FINANCIAL','UNCLASSIFIED']))

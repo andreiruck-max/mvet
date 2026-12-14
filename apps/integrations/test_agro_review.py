@@ -818,3 +818,76 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertNotContains(self.client.get(report,{'invoice':order.pk+1}),'Caixas')
         self.select('1')
         self.assertEqual(self.client.get(report).status_code,403)
+
+    def test_audited_agro_expense_correction_preserves_payment_and_original(self):
+        from datetime import timedelta
+        from uuid import uuid4
+        from apps.core.models import AuditLog
+        from apps.expenses.models import ChartOfAccount
+        from apps.finance.models import FinancialAccount, FinancialEntry
+        url, data = self.consumption()
+        self.client.post(url,data)
+        order = Purchase.objects.get()
+        self.buy.refresh_from_db()
+        self.client.post(url,dict(data,action='confirm',revision=self.buy.revision,purchase_revision=order.revision))
+        order.refresh_from_db()
+        self.client.post(url,dict(data,action='receive',revision=self.buy.revision,
+                                  purchase_revision=order.revision,date=order.date))
+        title = FinancialTitle.objects.get()
+        account = FinancialAccount.objects.create(company_id=2,name='Banco Agro',kind='BANK',opening_date=title.date)
+        self.client.post(reverse('agro_payment',args=[title.pk]),dict(key=uuid4(),revision=title.revision,
+                         account=account.pk,date=title.date,principal='60',actual='60',discount='0',interest='0'))
+        self.assertEqual(FinancialEntry.objects.get().amount,-60)
+        def snapshot():
+            return [list(model.objects.order_by('pk').values()) for model in (
+                StockMovement, FinancialTitle, FinancialEntry, Purchase, PurchaseInvoiceImport)]
+        before = snapshot()
+        item = order.items.get(moves_stock=False)
+        edit = reverse('agro_expense_edit',args=[item.pk])
+        new = ChartOfAccount.objects.create(company_id=2,code='04.05',name='Material de uso',nature='OPERATING')
+        original = item.category_id
+        other = ChartOfAccount.objects.create(company_id=1,code='04.05',name='Inacessível',nature='OPERATING')
+        post = dict(company='2',category=new.pk,reason='Consumo no mês seguinte',revision=0,
+                    competence=order.date+timedelta(days=32))
+        self.assertNotContains(self.client.get(edit), 'Inacessível')
+        self.assertEqual(self.client.post(edit,dict(post,company='1')).status_code,409)
+        self.client.post(edit,dict(post,category=other.pk))
+        self.client.post(edit,dict(post,reason=' '))
+        self.assertNotContains(self.client.get(url),'(corrigida)')
+        result = self.client.post(edit,post,follow=True)
+        self.assertContains(result,'Material de uso')
+        self.assertEqual(result.context['paid'],20)
+        self.assertContains(self.client.get(url),'(corrigida)')
+        self.assertContains(self.client.post(edit,post),'outra sessão')
+        self.assertContains(self.client.get(edit),post['reason'])
+        self.assertEqual(self.client.get(reverse('agro_expenses')).context['amount'],0)
+        item.refresh_from_db()
+        self.assertEqual((item.category_id,item.expense_override.category_id),(original,new.pk))
+        log = AuditLog.objects.get(operation='purchase_expense_classification')
+        self.assertEqual((log.actor_id,log.after['reason'],log.before['category']),(self.actor.pk,post['reason'],original))
+        self.assertEqual(before,snapshot())
+        self.select('1')
+        self.assertEqual(self.client.get(edit).status_code,403)
+        self.assertEqual(self.client.get(reverse('purchase_expense_edit',args=[item.pk])).status_code,404)
+
+    def test_operator_cannot_reclassify_agro_and_cancelled_items_are_locked(self):
+        from django.contrib.auth.models import User
+        from apps.accounts.models import UserCompanyAccess
+        url, data = self.consumption(False)
+        self.client.post(url,data)
+        order = Purchase.objects.get()
+        self.buy.refresh_from_db()
+        self.client.post(url,dict(data,action='confirm',revision=self.buy.revision,purchase_revision=order.revision))
+        order.refresh_from_db()
+        edit = reverse('agro_expense_edit', args=[order.items.get().pk])
+        user = User.objects.create_user('agro-expense-operator')
+        UserCompanyAccess.objects.create(user=user,company_id=2,rules={'core.operate_expenses':True})
+        self.client.force_login(user)
+        self.select('2')
+        self.assertNotContains(self.client.get(reverse('agro_expenses')), 'Corrigir classificação')
+        self.assertEqual(self.client.get(edit).status_code,403)
+        self.client.force_login(self.actor)
+        self.select('2')
+        self.client.post(url,dict(data,action='cancel',revision=self.buy.revision,
+                                  purchase_revision=order.revision,reason='Teste'))
+        self.assertEqual(self.client.get(edit).status_code,404)

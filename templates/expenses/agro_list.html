@@ -19,7 +19,7 @@
 {% else %}NF {{ row.purchase.document }} / {{ row.purchase.series }}{% endif %}</td>
 <td>{{ row.description }}<br>{% with category=row.category_snapshot.path|last %}{{ category.code }} · {{ category.name|default:'A classificar' }}{% endwith %}</td>
 <td>R$ {{ row.amount|floatformat:2 }}</td><td>R$ {{ row.paid|floatformat:2 }}</td><td>R$ {{ row.pending|floatformat:2 }}</td>
-<td>{{ row.due|date:'d/m/Y'|default:'—' }}</td><td>{{ row.situation }}</td></tr>
+<td>{{ row.due|date:'d/m/Y'|default:'—' }}</td><td>{{ row.situation }}{% if user.is_superuser %}<br><a href="{% url 'agro_expense_edit' row.pk %}">Corrigir classificação</a>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="8">Nenhuma despesa encontrada para os filtros selecionados.</td></tr>{% endfor %}</tbody></table></div>
 {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Anterior</a>{% endif %}
 Página {{ page.number }} de {{ page.paginator.num_pages }}

@@ -27,8 +27,11 @@
 <tr><td>{{ row.code|default:"Sem SKU" }} · {{ row.name }}</td><td>{{ row.cfop }}</td><td>{{ row.quantity }} {{ row.unit }}</td>
 <td>{{ row.fiscal_price|default:row.price }}</td><td>{{ row.price }}</td>
 <td>{% if saved and not saved.moves_stock %}
-<strong>Uso e consumo</strong> · {{ saved.expense_date|date:"d/m/Y" }} · R$ {{ saved.nonstock_total|floatformat:2 }}
-{% with category=saved.category_snapshot.path|last %}<br>{{ category.code }} · {{ category.name }}{% endwith %}
+<strong>Uso e consumo</strong> · R$ {{ saved.nonstock_total|floatformat:2 }}<br>
+{% if saved.expense_override %}
+{% with category=saved.expense_override.snapshot.path|last %}{{ category.code }} · {{ category.name }} · {{ saved.expense_override.competence|date:"d/m/Y" }} (corrigida){% endwith %}
+{% else %}{% with category=saved.category_snapshot.path|last %}{{ category.code }} · {{ category.name }} · {{ saved.expense_date|date:"d/m/Y" }}{% endwith %}{% endif %}
+{% if user.is_superuser and invoice.purchase.status != 'DRAFT' and invoice.purchase.status != 'CANCELLED' %}<br><a href="{% url 'agro_expense_edit' saved.pk %}">Corrigir classificação</a>{% endif %}
 {% elif product %}{{ product.sku }} · {{ product.name }}{% if not compatible %} · Unidade divergente ({{ product.unit }}){% endif %}{% else %}Sem correspondência{% endif %}
 {% if options != None %}
 {% if options %}<label>Vincular nesta nota
