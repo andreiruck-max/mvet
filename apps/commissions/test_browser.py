@@ -105,6 +105,7 @@ class CommissionBrowser(Fixture,StaticLiveServerTestCase):
             page.screenshot(path='artifacts/partner-statement-mobile.png', full_page=True)
             page.set_viewport_size({'width': 1440, 'height': 1000})
             expect(page.get_by_role('columnheader',name='Comissão da parcela',exact=True)).to_be_visible()
+            expect(sale.locator('summary')).to_have_css('display', 'grid')
             value_header = page.locator('.partner-head').get_by_title('Ordenar por Valor da venda')
             value_header.click()
             expect(value_header).to_have_attribute('href', re.compile('sale_order=-value'))

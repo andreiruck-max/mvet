@@ -1,6 +1,10 @@
+## Cancelamento da compra
+
+Uma parcela cancelada individualmente permanece intacta quando a compra da Mercadovet é cancelada. Somente as parcelas pendentes dessa compra são canceladas. Uma obrigação fiscal em aberto requer revisão prévia.
+
 ## Rascunho de compra pelo Bling na Agro
 
-O rascunho fica acessível pela conferência da nota. As parcelas são previsões do documento, sem títulos ou pagamentos. A importação utiliza a composição da NF e preserva os preços originais. Não há edição nesta etapa. Para notas entre empresas, use o fluxo de regularização correspondente. Consulte a ADR 0106.
+O rascunho fica acessível pela conferência da nota. As parcelas são previsões do documento, sem títulos ou pagamentos. A importação utiliza a composição da NF e preserva os preços originais. É possível ajustar o depósito, a conta prevista da Agro, as observações, o frete externo e os vencimentos e valores das parcelas. O frete da transportadora compõe o custo de aquisição. As parcelas devem fechar o valor da NF. A edição conserva as linhas fiscais aprovadas e exige a revisão atual da nota e do rascunho. Para notas entre empresas, use o fluxo de regularização correspondente. Consulte a ADR 0106.
 
 04/11/2026 — Compras manuais e Bling: frete pago à transportadora fora da nota é rateado nos itens de estoque sem modificar a NF ou as parcelas do fornecedor. O pagamento da transportadora é registrado separadamente no financeiro. ADR 0052.
 

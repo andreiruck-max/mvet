@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Conferência de NF-e · MVet Agro{% endblock %}
 {% block content %}
 <a href="{% url queue_url %}">Voltar à fila</a>
@@ -34,12 +35,30 @@
 {% if invoice.purchase_id %}
 <h2>Rascunho #{{ invoice.purchase_id }} · MVet Agro</h2>
 <p>{{ invoice.purchase.location }} · R$ {{ invoice.purchase.total }} · Confirmação e recebimento indisponíveis.</p>
+{% if editor %}
+<p>Custo de aquisição com frete externo R$ {{ invoice.purchase.acquisition_total|floatformat:2 }}</p>
+<form id="purchase-import-form" method="post">
+{% csrf_token %}{% include 'integrations/company_field.html' %}
+<input type="hidden" name="action" value="edit">
+<div class="form-grid">{{ editor.as_p }}</div>
+<h3>Parcelas do rascunho</h3>
+<p>O frete externo aumenta o custo dos produtos. As parcelas do fornecedor devem somar R$ {{ invoice.purchase.total|floatformat:2 }}.</p>
+{{ schedule.management_form }}{{ schedule.non_form_errors }}
+<div id="purchase-import-installment-rows">
+{% for part in schedule %}<div class="form-grid">{{ part.as_p }}</div>{% endfor %}
+</div>
+<template id="purchase-import-installment-empty"><div class="form-grid">{{ schedule.empty_form.as_p }}</div></template>
+<button type="button" class="quiet" id="purchase-import-add-installment">Adicionar parcela</button>
+<button class="primary">Salvar rascunho da Agro</button>
+</form>
+<script src="{% static 'purchase-import.js' %}" defer></script>
+{% endif %}
 {% if invoice.discrepancy %}<p role="alert">A nota mudou após a importação. O rascunho conserva os dados originais.</p>{% endif %}
 {% elif invoice.buyer_check != 'MATCH' %}
 <p>Reconsulte a nota para identificar a Agro como compradora no XML.</p>
 {% elif not invoice.error and not invoice.rejected and not invoice.discrepancy %}
 <h2>Rascunho de compra para estoque</h2>
-<p>Confira o fornecedor, os produtos sugeridos e as parcelas. O rascunho ficará vinculado à nota. Edição, confirmação e recebimento ainda indisponíveis.</p>
+<p>Confira o fornecedor, os produtos sugeridos e as parcelas. O rascunho ficará vinculado à nota. Confirmação e recebimento ainda indisponíveis.</p>
 <form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 {{ draft_form.as_p }}
 <button name="action" value="draft">Criar rascunho na Agro</button></form>

@@ -1,6 +1,21 @@
 # Paridade funcional do MVet 3.0
 
-Main auditada: `bb44562132a6edc14c7413b903ee62cee76a27f7`
+Main auditada: `2fe7b1a5653f5965907e0e8e7e10cf99541c034b`
+
+## Revisão da versão operacional após a PR #188
+
+Comparação com o 3.0 em `059d4c9` (#191). O levantamento encontrou 40 commits exclusivos do 2.0 e 222 do 3.0. Dos 425 caminhos alterados desde o ancestral, 63 têm conteúdo final igual, 286 mudaram só no 3.0, 65 em ambas as linhas e 11 só no 2.0. Os 11 incluem seis documentos, três migrations de compras reconhecidas por `migration_compat.py`, um teste de navegador da DRE e os estilos da apuração mensal. A contagem não mede equivalência funcional.
+
+| Área | Resultado da comparação e validação | Lacuna restante |
+|---|---|---|
+| Compras da Mercadovet | O teste de quatro parcelas da versão 2.0 reproduziu erro ao cancelar a compra após cancelar uma parcela. A rotina agora atualiza apenas parcelas pendentes da compradora. | Validar operação com cópia representativa antes da migração. |
+| Comissão sobre lucro | A compensação e o vínculo financeiro da #186 foram adaptados na #187. Os estilos de linhas, parcelas e fechamento do parceiro foram recuperados e testados no navegador. | A Agro depende da venda e da comissão próprias. |
+| DRE e extrato Bling | Restaurados testes de colunas mensais, troca de conta com período preservado e atualização do saldo ao abrir o extrato. | A conciliação por conexão da Agro permanece pendente. A #151 segue fora da main auditada. |
+| Entrada pelo Bling | A precisão fiscal da #188 consta na #189. Na Agro é possível editar depósito, frete externo, conta prevista, observações e parcelas do rascunho. | Faltam vínculo manual, notas mistas, bonificações, confirmação, títulos de fornecedores externos e recebimento da Agro. |
+| Venda e estoque | A Agro consulta a NF de saída. A regularização entre empresas tem fluxo próprio. | Faltam lançamento comercial da venda Agro e cobertura dos fluxos de estoque por CNPJ. |
+| Migração | Ensaio isolado da #188 para esta versão preservou 85 modelos e os indicadores e exportações avaliados. O CI passa a ensaiar também essa origem, mantendo a #150. | Sincronização incremental 2.0 → 3.0 com dados simultâneos da Agro e homologação com dados reais pendentes. |
+
+As seções abaixo registram etapas históricas. Em caso de mudança de situação, vale a revisão acima.
 
 Referência inicial do 3.0 em 07/12/2026: `135b67f889a49335e0305d5eb4d434ead49da0ec`. Ancestral comum: `dc18da94a32a77642174ed15a11b1939cc00894d`. O inventário inclui merges: 35 commits exclusivos da main e 180 do 3.0. Comparando os três snapshots por caminho e conteúdo, 65 caminhos mudaram somente na main, 261 somente no 3.0, 53 em ambos e dois chegaram ao mesmo conteúdo. Igualdade de arquivo não certifica o comportamento integrado.
 
@@ -29,7 +44,7 @@ A coluna de evidência aponta o teste existente ou a verificação de aceite ain
 | Consumo na página Despesas, categoria e competência | #150 | Parcialmente incorporada | Categoria, item, revisão e título da compradora | Compra 0010 da main e plano por empresa | #174 e #176 | expenses.test_purchase_expenses da main; comparar DRE, baixa conjunta e compra mista | Integrada para Mercadovet; falta aceite dos demais contextos |
 | Saldo Bling e carteiras de alto volume | #151 | Pendente | Cursor, conta e execução por conexão | Merge e validação na main | — | PR aberta em 07/12; validar histórico de alto volume com transporte simulado | Aguardar origem |
 
-## Migrations e histórico
+## Migrations e histórico na revisão inicial
 
 Cinco arquivos da main estão ausentes pelo nome completo. Os dois de Financeiro alteram escolhas e a função PostgreSQL que protege o título. Em Compras, a 0008 adiciona componentes fiscais por item e cria o vínculo da obrigação fiscal; a 0009 introduz a conferência tributária e uma constraint; a 0010 acrescenta competência por item e classificação revisada. No 3.0 a 0011 de Compras já cria componentes e a constraint, e a 0012 fiscal cria o vínculo com titularidade e chaves compostas. Aplicar as duas sequências de DDL em série duplicaria colunas e tabelas. A numeração sozinha não identifica equivalência.
 
@@ -99,4 +114,4 @@ A migração compartilhada 0006_titlelink preserva vínculos preexistentes do 2.
 
 ### Conferência de notas da Agro
 
-Compras e vendas têm consulta individual, filtro por número e atualização por ID na conexão Agro. A divergência de compradora oculta itens, parcelas e contraparte. A fila de vendas inclui erros por padrão. A compra normal para estoque admite rascunho vinculado à nota se o XML identifica a Agro e o fornecedor é externo. A suíte integrations.test_agro_review cobre reenvio, divergência posterior, conciliação, unidade, troca de empresa e bloqueio de confirmação. Permanecem pendentes edição, confirmação, recebimento e o lançamento de vendas.
+Compras e vendas têm consulta individual, filtro por número e atualização por ID na conexão Agro. A divergência de compradora oculta itens, parcelas e contraparte. A fila de vendas inclui erros por padrão. A compra normal para estoque admite rascunho vinculado à nota se o XML identifica a Agro e o fornecedor é externo. A suíte integrations.test_agro_review cobre reenvio, divergência posterior, conciliação, unidade, troca de empresa e bloqueio de confirmação. O rascunho permite edição gerencial. Permanecem pendentes confirmação, recebimento e lançamento de vendas.
