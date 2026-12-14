@@ -33,8 +33,13 @@
 {% if purchase and source %}
 <section class="panel">
 {% if invoice.purchase_id %}
+{% if invoice.purchase.status == 'ORDERED' %}
+<h2>Compra #{{ invoice.purchase_id }} confirmada · MVet Agro</h2>
+<p>Parcelas lançadas a pagar. Recebimento físico pendente.</p>
+{% if perms.core.view_finance %}<a href="{% url 'company_payables' %}">Contas a pagar da Agro</a>{% endif %}
+{% else %}
 <h2>Rascunho #{{ invoice.purchase_id }} · MVet Agro</h2>
-<p>{{ invoice.purchase.location }} · R$ {{ invoice.purchase.total }} · Confirmação e recebimento indisponíveis.</p>
+<p>{{ invoice.purchase.location }} · R$ {{ invoice.purchase.total }} · Recebimento físico indisponível.</p>
 {% if editor %}
 <p>Custo de aquisição com frete externo R$ {{ invoice.purchase.acquisition_total|floatformat:2 }}</p>
 <form id="purchase-import-form" method="post">
@@ -53,12 +58,23 @@
 </form>
 <script src="{% static 'purchase-import.js' %}" defer></script>
 {% endif %}
-{% if invoice.discrepancy %}<p role="alert">A nota mudou após a importação. O rascunho conserva os dados originais.</p>{% endif %}
+{% if editor and perms.core.confirm_purchases %}
+<form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
+<input type="hidden" name="revision" value="{{ invoice.revision|stringformat:'d' }}">
+<input type="hidden" name="purchase_revision" value="{{ invoice.purchase.revision|stringformat:'d' }}">
+<h3>Confirmar dados salvos</h3>
+<p>Salve as alterações antes de confirmar. A confirmação bloqueia a edição e gera títulos sem movimentar estoque ou banco.</p>
+{% for term in invoice.purchase.installments.all %}<p>Parcela {{ term.number }} · {{ term.due_date|date:'d/m/Y' }} · R$ {{ term.amount|floatformat:2 }}</p>{% endfor %}
+<button name="action" value="confirm">Confirmar compra e gerar títulos</button>
+</form>
+{% endif %}
+{% endif %}
+{% if invoice.discrepancy %}<p role="alert">A nota mudou após a importação. A compra conserva os dados originais.</p>{% endif %}
 {% elif invoice.buyer_check != 'MATCH' %}
 <p>Reconsulte a nota para identificar a Agro como compradora no XML.</p>
 {% elif not invoice.error and not invoice.rejected and not invoice.discrepancy %}
 <h2>Rascunho de compra para estoque</h2>
-<p>Confira o fornecedor, os produtos sugeridos e as parcelas. O rascunho ficará vinculado à nota. Confirmação e recebimento ainda indisponíveis.</p>
+<p>Confira o fornecedor, os produtos sugeridos e as parcelas. O rascunho ficará vinculado à nota. Confira as parcelas antes de confirmar.</p>
 <form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 {{ draft_form.as_p }}
 <button name="action" value="draft">Criar rascunho na Agro</button></form>

@@ -69,7 +69,10 @@ class FinancialTitle(models.Model):
     class Meta:
         ordering = ['due_date','pk']
         constraints = [models.CheckConstraint(
-            condition=models.Q(company_id=1, group_transfer__isnull=True) | models.Q(source='purchase', direction='PAY', group_transfer__isnull=True,
+            condition=models.Q(company_id=1, group_transfer__isnull=True) | models.Q(
+                company_id=2, source='purchase', direction='PAY', group_transfer__isnull=True,
+                category='PRINCIPAL', purchase_installment__isnull=False, sale__isnull=True, opening=False
+            ) | models.Q(source='purchase', direction='PAY', group_transfer__isnull=True,
                 category='PRINCIPAL', purchase_installment__isnull=False, account__isnull=True,
                 sale__isnull=True, opening=False, settled=0) | models.Q(company_id=2, group_transfer__isnull=False,
                 source='group_invoice', direction='PAY', category='PRINCIPAL', purchase_installment__isnull=True,

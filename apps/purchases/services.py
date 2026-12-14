@@ -280,6 +280,10 @@ def confirm(*,actor,purchase_id,revision):
     require(actor,'core.confirm_purchases')
     require(actor,'core.operate_purchases');domain_lock()
     p=Purchase.objects.select_for_update().get(company_id=_require_owner(1, actor),pk=purchase_id)
+    return _confirm_locked(p, actor, revision)
+
+
+def _confirm_locked(p, actor, revision):
     if p.status in {'ORDERED','RECEIVED'}:return p
     if p.status!='DRAFT':raise ValidationError('Compra cancelada não pode ser confirmada.')
     if p.revision!=revision:raise ValidationError('A compra mudou. Revise antes de confirmar.')
@@ -291,8 +295,12 @@ def confirm(*,actor,purchase_id,revision):
     credit_references = list(p.items.filter(recoverable_tax__gt=0).values_list('credit_evidence', flat=True))
     credit_policy = validate_credit_policy(p.company_id, credit_references)
     p.status='ORDERED';p.confirmed_by=actor;p.confirmed_at=timezone.now();p.revision+=1;p.save()
-    from apps.finance.services import create_purchase_titles
-    create_purchase_titles(p,actor)
+    from apps.finance.services import _book_purchase_installments, create_purchase_titles
+    if p.company_id == 2:
+        if len(_book_purchase_installments(p, actor)) != p.installments.count():
+            raise ValidationError('Já existe título associado à parcela deste rascunho.')
+    else:
+        create_purchase_titles(p,actor)
     confirmed = {'status': p.status, 'total': str(p.total), 'installments': p.installments.count()}
     if credit_policy:
         confirmed['purchase_credit_policy'] = credit_policy

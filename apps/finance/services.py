@@ -166,9 +166,16 @@ def settle(*, actor, key, title_id, account_id, date, principal, interest, disco
     require(actor,'core.operate_finance'); domain_lock()
     title = Title.objects.select_for_update().get(company_id=company_id,pk=title_id)
     require(actor, 'core.pay_titles' if title.direction=='PAY' else 'core.receive_titles')
-    if company_id == 2 and (title.source != 'group_invoice' or not title.group_transfer_id or
-            hasattr(title.group_transfer.incoming, 'reversal')):
-        raise ValidationError('O pagamento exige uma NF interempresa com transferência ativa.')
+    if company_id == 2:
+        if title.source == 'purchase' and title.purchase_installment_id:
+            term = title.purchase_installment
+            order = term.purchase
+            if (term.status != 'PENDING' or order.status != 'ORDERED' or order.source != 'bling'
+                    or order.company_id != 2 or term.amount != title.amount or not hasattr(order, 'bling_import')):
+                raise ValidationError('O pagamento exige uma parcela de compra confirmada da Agro.')
+        elif (title.source != 'group_invoice' or not title.group_transfer_id or
+              hasattr(title.group_transfer.incoming, 'reversal')):
+            raise ValidationError('O pagamento exige uma NF interempresa com transferência ativa.')
     principal=number(principal,CENT)
     interest,discount,actual=[number(v,CENT,zero=True) for v in [interest,discount,actual]]
     key, fingerprint, existing = repeat(Operation,key,[actor.pk,title_id,account_id,date,principal,interest,discount,actual,notes,revision])
