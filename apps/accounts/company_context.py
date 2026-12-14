@@ -72,7 +72,7 @@ class CompanyContextMiddleware:
         elif name == 'group_stock':
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
-        elif name in {'agro_invoice_intake', 'agro_invoice_reconcile', 'agro_transfer', 'agro_payables', 'agro_accounts', 'agro_account_edit', 'agro_payment', 'agro_payment_reverse', 'agro_statement'}:
+        elif name in {'agro_chart', 'agro_chart_edit', 'agro_invoice_intake', 'agro_invoice_reconcile', 'agro_transfer', 'agro_payables', 'agro_accounts', 'agro_account_edit', 'agro_payment', 'agro_payment_reverse', 'agro_statement'}:
             if scope.group or scope.company_ids != (2,):
                 raise PermissionDenied
         elif name == 'company_payables':
@@ -117,6 +117,7 @@ def context_view(request):
                         has_company_permission(request.user, company.pk, 'core.view_finance')
                         for company in companies)
     return render(request, 'accounts/company_context.html', {'scope_companies':companies,'show_group_stock':show_stock, 'show_payables':show_payables, 'show_agro_accounts': selection == '2' and show_payables,
+        'show_agro_chart': selection == '2' and has_company_permission(request.user, 2, 'core.manage_expense_rules'),
         'show_agro_intake': selection == '2' and has_company_permission(request.user, 2, 'core.operate_purchases'),
         'group_allowed':group_allowed,'selection':selection})
 

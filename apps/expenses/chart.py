@@ -45,25 +45,47 @@ GROUPS = [
 
 @transaction.atomic
 def install_chart():
+    return _install_chart(1, 'mercadovet-2026:')
+
+
+@transaction.atomic
+def install_agro_chart(actor):
+    from apps.core.services import require, audit
+    from apps.core.models import Company
+    from django.core.exceptions import PermissionDenied
+    require(actor, 'core.manage_expense_rules')
+    scope = getattr(actor, '_mvet_company_scope', None)
+    if not scope or scope.group or scope.company_ids != (2,):
+        raise PermissionDenied
+    company = Company.objects.get(pk=2, active=True)
+    count = _install_chart(2, 'agro-2026:')
+    if count:
+        audit(actor, company, 'install_agro_chart', after={'created':count})
+    return count
+
+
+def _install_chart(company_id, namespace):
     domain_lock()
+    accounts = ChartOfAccount.objects.filter(company_id=company_id)
     created = 0
     def ensure(key, code, name, nature, parent=None, postable=True):
         nonlocal created
-        existing = ChartOfAccount.objects.filter(seed_key=key).first()
+        existing = accounts.filter(seed_key=key).first()
         if existing: return existing
-        equivalent = ChartOfAccount.objects.filter(code=code, name=name, nature=nature, parent=parent, postable=postable).first()
+        equivalent = accounts.filter(code=code, name=name, nature=nature, parent=parent, postable=postable).first()
         if equivalent:
             equivalent.seed_key=key; equivalent.save(update_fields=['seed_key']); return equivalent
-        used=set(ChartOfAccount.objects.values_list('code',flat=True))
+        used=set(accounts.values_list('code',flat=True))
         if code in used:
             prefix=parent.code+'.' if parent else ''
             code=next((prefix+f'{n:02d}' for n in range(1,100) if prefix+f'{n:02d}' not in used), None)
             if code is None: raise ValueError('Sem códigos livres para instalar o plano; nenhum cadastro foi alterado.')
         created += 1
-        return ChartOfAccount.objects.create(seed_key=key, code=code, name=name, nature=nature, parent=parent, postable=postable)
+        return ChartOfAccount.objects.create(company_id=company_id, seed_key=key, code=code, name=name, nature=nature, parent=parent, postable=postable)
     for root, name, nature, children in GROUPS:
-        parent=ensure('mercadovet-2026:'+root,root,name,nature,postable=False)
+        parent=ensure(namespace+root,root,name,nature,postable=False)
         for item in children:
             suffix,label,*specific=item
-            ensure('mercadovet-2026:'+root+'.'+suffix,parent.code+'.'+suffix,label,specific[0] if specific else nature,parent)
+            if company_id == 2 and label == 'ADS Mercadovet': label = 'ADS MVet Agro'
+            ensure(namespace+root+'.'+suffix,parent.code+'.'+suffix,label,specific[0] if specific else nature,parent)
     return created

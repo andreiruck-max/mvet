@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Plano de contas · MVet Agro{% endblock %}
+{% block content %}
+<a href="{% url 'company_context' %}">Voltar às empresas</a>
+<h1>Plano de contas · MVet Agro</h1>
+{% if not editing %}
+<form method="post" class="panel">{% csrf_token %}<input type="hidden" name="company" value="2">
+<p>O plano padrão inclui embalagens, material de consumo e outras despesas. Categorias existentes e lançamentos anteriores serão preservados.</p>
+<button name="action" value="install">Adicionar categorias padrão da Agro</button>
+</form>
+{% endif %}
+<details class="panel" {% if editing or form.errors %}open{% endif %}>
+<summary>{% if editing %}Editar categoria{% else %}Nova categoria{% endif %}</summary>
+<form method="post">{% csrf_token %}<input type="hidden" name="company" value="2">
+<p>Use dois dígitos por nível, como 02 ou 02.06. Categorias superiores devem ser agrupadoras.</p>
+<div class="form-grid">{{ form.as_p }}</div>
+<button>Salvar categoria</button> <a href="{% url 'agro_chart' %}">Cancelar</a>
+</form></details>
+<section class="panel">
+<table><thead><tr><th>Código</th><th>Categoria</th><th>Natureza</th><th>Uso</th><th>Situação</th></tr></thead>
+<tbody>{% for row in accounts %}<tr><td>{{ row.code }}</td><td><a href="{% url 'agro_chart_edit' row.pk %}">{{ row.name }}</a></td>
+<td>{{ row.get_nature_display }}</td><td>{{ row.postable|yesno:"Lançamento,Grupo" }}</td><td>{{ row.active|yesno:"Ativa,Inativa" }}</td></tr>
+{% empty %}<tr><td colspan="5">A Agro ainda não tem categorias cadastradas.</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endblock %}

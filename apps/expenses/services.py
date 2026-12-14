@@ -17,11 +17,12 @@ CENT=Decimal('0.01')
 EXPENSE_NATURES={'OPERATING','FINANCIAL','DEPRECIATION','UNCLASSIFIED'}
 
 
-def category_path(category, *, expense=True):
+def category_path(category, *, expense=True, company_id=1):
     path=[];seen=set()
     node=Category.objects.get(pk=category.pk)
     leaf=node
     while node:
+        if node.company_id != company_id: raise ValidationError('Categoria de outra empresa.')
         if node.pk in seen or len(path)>=8: raise ValidationError('Hierarquia inválida ou acima de oito níveis.')
         if not node.active: raise ValidationError('Categoria ou ancestral inativo.')
         seen.add(node.pk);path.append({'id':node.pk,'code':node.code,'name':node.name,'nature':node.nature})
@@ -32,9 +33,12 @@ def category_path(category, *, expense=True):
 
 
 @transaction.atomic
-def save_category(*,actor,data,pk=None):
+def save_category(*,actor,data,pk=None,company_id=1):
     require(actor,'core.manage_expense_rules');domain_lock()
-    obj=Category.objects.select_for_update().get(pk=pk) if pk else Category()
+    scope=getattr(actor, '_mvet_company_scope', None)
+    if company_id not in (1,2) or (scope and (scope.group or scope.company_ids != (company_id,))) or (company_id == 2 and not scope):
+        raise ValidationError('Confira a empresa ativa antes de editar o plano de contas.')
+    obj=Category.objects.select_for_update().get(company_id=company_id, pk=pk) if pk else Category(company_id=company_id)
     allowed={'code','name','parent','nature','postable','active'}
     if set(data)-allowed: raise ValidationError('Campo de categoria inválido.')
     before={k:str(getattr(obj,k)) for k in allowed}
@@ -42,7 +46,7 @@ def save_category(*,actor,data,pk=None):
     if not re.fullmatch(r'[0-9]{2}(\.[0-9]{2}){0,7}',obj.code): raise ValidationError('Use códigos com dois dígitos por nível, como 04.01, até oito níveis.')
     if obj.parent:
         if obj.parent_id==obj.pk: raise ValidationError('Categoria não pode ser superior a si mesma.')
-        path=category_path(obj.parent,expense=False)
+        path=category_path(obj.parent,expense=False,company_id=company_id)
         if any(n['id']==obj.pk for n in path['path']):raise ValidationError('Ciclo na hierarquia.')
         if obj.parent.postable or (obj.parent.nature != 'GROUP' and obj.nature!=obj.parent.nature):raise ValidationError('Categoria superior deve ser agrupadora e possuir a mesma natureza.')
         if obj.code.rsplit('.',1)[0]!=obj.parent.code or '.' not in obj.code:raise ValidationError('Código deve ser filho direto do código superior.')
@@ -65,6 +69,7 @@ def save_rule(*,actor,data,pk=None):
     for k,v in data.items():setattr(obj,k,v)
     obj.value=obj.value.strip()
     if not obj.value:raise ValidationError('Regra exige um valor não vazio.')
+    if obj.category.company_id != 1:raise ValidationError('Categoria de outra empresa.')
     if obj.active:category_path(obj.category)
     obj.full_clean();obj.save();audit(actor,obj,'save_classification_rule',before,{k:str(getattr(obj,k)) for k in allowed});return obj
 

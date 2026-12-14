@@ -7,7 +7,7 @@ class ChartOfAccount(models.Model):
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
     NATURES = [('OPERATING','Despesa operacional'),('FINANCIAL','Despesa financeira'),('ASSET','Ativo'),('LIABILITY','Passivo'),('EQUITY','Patrimônio'),('REVENUE','Receita'),('DEPRECIATION','Depreciação / amortização'),('UNCLASSIFIED','A classificar'),('GROUP','Grupo de naturezas diversas')]
     seed_key = models.CharField(max_length=80, null=True, blank=True, unique=True, editable=False)
-    code = models.CharField('Código', max_length=47, unique=True)
+    code = models.CharField('Código', max_length=47)
     name = models.CharField('Nome', max_length=180)
     parent = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='children', verbose_name='Categoria superior')
     nature = models.CharField('Natureza', max_length=12, choices=NATURES)
@@ -15,7 +15,7 @@ class ChartOfAccount(models.Model):
     active = models.BooleanField('Ativa', default=True)
     class Meta:
         ordering=['code','pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='expense_chart_primary_transition')]
+        constraints = [models.UniqueConstraint(fields=['company','code'], name='expense_chart_owner_code')]
     def __str__(self): return f'{self.code} · {self.name}'
 
 

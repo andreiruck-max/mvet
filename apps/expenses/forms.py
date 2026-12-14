@@ -9,9 +9,9 @@ from apps.purchases.models import Supplier
 from .models import ChartOfAccount, ClassificationRule, Expense
 
 
-def chart_options():
+def chart_options(company_id=1):
     """One snapshot for paths and suggestions; inactive codes remain reserved."""
-    rows=list(ChartOfAccount.objects.filter(company_id=1));by_id={row.pk:row for row in rows};paths={}
+    rows=list(ChartOfAccount.objects.filter(company_id=company_id));by_id={row.pk:row for row in rows};paths={}
     for row in rows:
         chain=[];seen=set();current=row
         while current:
@@ -35,11 +35,11 @@ class CategoryForm(forms.ModelForm):
     class Meta:
         model=ChartOfAccount
         fields=['code','name','parent','nature','postable','active']
-    def __init__(self,*args,**kwargs):
+    def __init__(self,*args,company_id=1,**kwargs):
         super().__init__(*args,**kwargs)
-        self.fields['parent'].queryset=ChartOfAccount.objects.filter(postable=False,active=True).exclude(pk=self.instance.pk)
+        self.fields['parent'].queryset=ChartOfAccount.objects.filter(company_id=company_id,postable=False,active=True).exclude(pk=self.instance.pk)
         if not self.instance.pk:
-            paths,self.code_suggestions=chart_options()
+            paths,self.code_suggestions=chart_options(company_id)
             self.fields['parent'].queryset=self.fields['parent'].queryset.filter(pk__in=paths)
             parent=self.initial.get('parent');parent=str(getattr(parent,'pk',parent) or '')
             self.initial.setdefault('code',self.code_suggestions.get(parent,{}).get('code',''))
@@ -47,6 +47,10 @@ class CategoryForm(forms.ModelForm):
 
 
 class RuleForm(forms.ModelForm):
+    def __init__(self,*args,**kwargs):
+        super().__init__(*args,**kwargs)
+        self.fields['category'].queryset=ChartOfAccount.objects.filter(company_id=1)
+
     class Meta:
         model=ClassificationRule
         fields=['name','priority','field','operator','value','category','active']
