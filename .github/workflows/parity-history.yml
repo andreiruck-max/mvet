@@ -6,6 +6,12 @@ permissions:
   contents: read
 jobs:
   history:
+    strategy:
+      fail-fast: false
+      matrix:
+        source_ref:
+          - bb44562132a6edc14c7413b903ee62cee76a27f7
+          - 2fe7b1a5653f5965907e0e8e7e10cf99541c034b
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -30,7 +36,7 @@ jobs:
           path: target
       - uses: actions/checkout@v4
         with:
-          ref: bb44562132a6edc14c7413b903ee62cee76a27f7
+          ref: ${{ matrix.source_ref }}
           path: source
       - uses: actions/setup-python@v5
         with:

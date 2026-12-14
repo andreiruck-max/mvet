@@ -188,3 +188,58 @@ class AgroReviewTests(Fixture, TestCase):
         self.buy.refresh_from_db()
         self.assertEqual(self.buy.purchase.total,100)
         self.assertNotEqual(self.buy.approved_source,self.buy.source)
+
+    def edit_data(self):
+        url, create = self.draft_data()
+        self.client.post(url, create)
+        self.buy.refresh_from_db()
+        order = self.buy.purchase
+        due = order.installments.get().due_date.isoformat()
+        return url, dict(create, action='edit', revision=self.buy.revision, purchase_revision=order.revision,
+                         external_freight='12.50', notes='Entrega no depósito', **{
+            'installments-TOTAL_FORMS': '2', 'installments-INITIAL_FORMS': '1',
+            'installments-0-amount': '60', 'installments-0-due_date': due,
+            'installments-1-amount': '40', 'installments-1-due_date': due})
+
+    def test_edit_preserves_fiscal_totals_and_apportions_external_freight(self):
+        from decimal import Decimal
+        from apps.finance.models import FinancialAccount
+        from apps.inventory.models import StockLocation
+        count = StockMovement.objects.count()
+        url, data = self.edit_data()
+        account = FinancialAccount.objects.create(company_id=2, name='Banco Agro', kind='BANK',
+                                                  opening_date=self.buy.issued_on)
+        location = StockLocation.objects.create(name='Depósito novo')
+        data.update(location=location.pk, account=account.pk, total='999', unit_cost='1', company_id=1)
+        self.assertRedirects(self.client.post(url, data), url)
+        order = Purchase.objects.get()
+        self.assertEqual((order.company_id, order.location, order.account, order.notes),
+                         (2, location, account, 'Entrega no depósito'))
+        self.assertEqual((order.total, order.acquisition_total), (100, Decimal('112.50')))
+        self.assertEqual(order.items.get().landed_unit_cost, Decimal('56.25'))
+        self.assertEqual(list(order.installments.values_list('company_id', 'amount')), [(2, 60), (2, 40)])
+        self.assertContains(self.client.post(url, dict(data, notes='antiga')), 'O rascunho mudou')
+        order.refresh_from_db()
+        self.assertEqual(order.notes, 'Entrega no depósito')
+        self.buy.refresh_from_db()
+        self.assertEqual(self.buy.approved_source, self.buy.source)
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.assertEqual(StockMovement.objects.count(), count)
+
+    def test_edit_rejects_wrong_bank_invalid_total_discrepancy_and_stale_context(self):
+        from apps.finance.models import FinancialAccount
+        url, data = self.edit_data()
+        other = FinancialAccount.objects.create(company_id=1, name='Conta exclusiva Mercadovet',
+                                               kind='BANK', opening_date=self.buy.issued_on)
+        page = self.client.post(url, dict(data, account=other.pk))
+        self.assertNotContains(page, other.name)
+        self.assertIn('account', page.context['editor'].errors)
+        self.assertContains(self.client.post(url, {**data, 'installments-0-amount': '59.99'}), 'Divergência')
+        self.assertContains(self.client.post(url, {**data, 'installments-TOTAL_FORMS': '0'}), 'ao menos uma parcela')
+        self.buy.discrepancy = True
+        self.buy.save()
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.select('1')
+        self.assertEqual(self.client.post(url, data).status_code, 409)
+        order = Purchase.objects.get()
+        self.assertEqual((order.revision, order.external_freight, order.installments.get().amount), (1, 0, 100))

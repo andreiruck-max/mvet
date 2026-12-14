@@ -254,9 +254,15 @@ def create_draft(*, actor, invoice_id, revision, supplier, location, products, d
 
 @transaction.atomic
 def agro_draft(*, actor, invoice_id, revision, location):
+    invoice = _lock_agro_invoice(actor, invoice_id)
+    if invoice.purchase_id:
+        return invoice.purchase
+    _check_agro_source(invoice, revision)
+    return _import_agro_invoice(actor, invoice, location)
+
+
+def _lock_agro_invoice(actor, invoice_id):
     from .bling import connection_owner
-    from .services import compatible_units
-    from apps.purchases.models import Supplier
     from django.core.exceptions import PermissionDenied
     require(actor, 'core.operate_purchases')
     if connection_owner(actor) != 2:
@@ -269,8 +275,10 @@ def agro_draft(*, actor, invoice_id, revision, location):
         raise PermissionDenied
     if invoice.buyer_check != PurchaseInvoiceImport.BuyerCheck.MATCH:
         raise ValidationError('Reconsulte a nota para identificar a Agro como compradora no XML.')
-    if invoice.purchase_id:
-        return invoice.purchase
+    return invoice
+
+
+def _check_agro_source(invoice, revision):
     if invoice.revision != revision or invoice.error or invoice.rejected or invoice.discrepancy:
         raise ValidationError('Nota alterada ou com pendências. Confira novamente.')
     source = invoice.source
@@ -279,6 +287,14 @@ def agro_draft(*, actor, invoice_id, revision, location):
     seller = source.get('xml_supplier_cnpj') if invoice.access_key[6:20] == invoice.connection.issuer else invoice.access_key[6:20]
     if not document or seller != document or Company.objects.filter(cnpj=document).exists():
         raise ValidationError('Confira a contraparte. Notas do grupo exigem regularização interempresa.')
+    return document
+
+
+def _import_agro_invoice(actor, invoice, location):
+    from .services import compatible_units
+    from apps.purchases.models import Supplier
+    source = invoice.source
+    document = source['supplier_document']
     supplier = Supplier.objects.select_for_update().filter(active=True,document=document).first()
     if not supplier:
         raise ValidationError('Cadastre o fornecedor da nota antes de criar o rascunho.')
@@ -295,6 +311,43 @@ def agro_draft(*, actor, invoice_id, revision, location):
         discount=Decimal(source.get('discount','0'))-sum(Decimal(r.get('discount','0')) for r in rows),
         freight=Decimal(source.get('freight','0')),other_costs=Decimal(source.get('other_costs','0')),
         installments=[(date.fromisoformat(i['date']),Decimal(i['amount']),'') for i in source.get('installments',[])])
+
+
+@transaction.atomic
+def edit_agro_draft(*, actor, invoice_id, revision, purchase_revision, location, account,
+                    external_freight, notes, installments):
+    from apps.purchases.models import Purchase, Supplier
+    from .services import compatible_units
+
+    invoice = _lock_agro_invoice(actor, invoice_id)
+    document = _check_agro_source(invoice, revision)
+    order = Purchase.objects.select_for_update().filter(
+        company_id=2, pk=invoice.purchase_id, source='bling', external_id=invoice.external_id,
+        acquisition_kind='NORMAL', status='DRAFT').first()
+    if not order or invoice.approved_source != invoice.source or order.revision != purchase_revision:
+        raise ValidationError('O rascunho mudou. Recarregue a página antes de editar.')
+    if not Supplier.objects.select_for_update().filter(pk=order.supplier_id, active=True, document=document).exists():
+        raise ValidationError('O cadastro do fornecedor diverge da nota.')
+    if not installments and order.total:
+        raise ValidationError('Mantenha ao menos uma parcela para o total da nota.')
+    # Read the fiscal fields only from the locked purchase, never the edit form.
+    rows = invoice.approved_source['items']
+    lines = list(order.items.select_for_update().order_by('pk'))
+    if len(rows) != len(lines):
+        raise ValidationError('As linhas da compra divergem da nota.')
+    items = []
+    for line, row in zip(lines, rows):
+        if (not line.moves_stock or not line.product_id or line.product.sku != row['code']
+                or not compatible_units(line.product.unit, row['unit'])):
+            raise ValidationError('Confira o SKU e a unidade de ' + row['name'] + '.')
+        item = {key: getattr(line, key) for key in (
+            'product_id', 'quantity', 'unit_cost', 'discount', 'ncm', 'ipi', 'st', 'difal',
+            'invoice_st', 'invoice_other_tax', 'recoverable_tax', 'credit_evidence', 'fiscal_components')}
+        items.append(dict(item, original_line=line.pk))
+    data = {field: getattr(order, field) for field in purchases.FIELDS}
+    data.update(location=location, account=account, external_freight=external_freight, notes=notes)
+    return purchases._save_draft(actor=actor, company_id=2, key=order.key, data=data, items=items,
+                                 installments=installments, purchase_id=order.pk, revision=purchase_revision)
 
 
 def _build_draft(*,actor,invoice,supplier,location,products,discount,freight,other_costs,installments,

@@ -131,6 +131,34 @@ class PurchaseEntryTaxTests(Fixture, TestCase):
         self.assertEqual(p.acquisition_total,D('4295.78'))
         purchases.confirm(actor=self.actor,purchase_id=p.pk,revision=p.revision)
 
+    def test_fiscal_payables_and_individual_cancellation_do_not_touch_siblings_or_stock(self):
+        from apps.finance import services as finance
+        p=self.import_note(self.stage_invoice())
+        p=purchases.confirm(actor=self.actor,purchase_id=p.pk,revision=p.revision)
+        title=purchases.create_tax_obligation(actor=self.actor,purchase_id=p.pk,kind='ST',counterparty='Fisco de teste',due_date=timezone.localdate())
+        same=purchases.create_tax_obligation(actor=self.actor,purchase_id=p.pk,kind='ST',counterparty='Fisco de teste',due_date=timezone.localdate())
+        self.assertEqual(title.pk,same.pk)
+        self.assertEqual(title.company_id, 1)
+        self.assertEqual(title.amount,D('534.34'))
+        self.assertIsNone(title.purchase_installment_id)
+        self.assertEqual(title.category,'PRINCIPAL')
+        supplier_titles=FinancialTitle.objects.filter(purchase_installment__purchase=p)
+        self.assertEqual(sum(t.amount for t in supplier_titles),D('3760.24'))
+        first=supplier_titles.first()
+        before=StockMovement.objects.count()
+        finance.cancel_title(actor=self.actor,pk=first.pk,reason='Parcela dispensada')
+        finance.cancel_title(actor=self.actor,pk=first.pk,reason='Reenvio')
+        self.assertEqual(supplier_titles.filter(status='OPEN').count(),3)
+        self.assertEqual(p.installments.filter(status='CANCELLED').count(),1)
+        self.assertEqual(StockMovement.objects.count(),before)
+        self.assertFalse(FinancialEntry.objects.exists())
+        # Whole purchase cancellation remains possible after separate fiscal review.
+        finance.cancel_title(actor=self.actor,pk=title.pk,reason='Obrigação fiscal cancelada')
+        purchases.cancel(actor=self.actor,purchase_id=p.pk,reason='Compra cancelada')
+        self.assertFalse(FinancialEntry.objects.exists())
+        self.assertEqual(StockMovement.objects.count(),before)
+        self.assertEqual(p.installments.filter(status='CANCELLED').count(),4)
+
     def test_xml_fields_and_unresolved_2374_difference_block_import(self):
         from .xml_discounts import extract
         items=[];details=[]

@@ -367,7 +367,7 @@ def cancel(*,actor,purchase_id,reason):
         for move in moves:_apply(op,products[move.product_id],move.location,-move.quantity,-(move.value+move.cost_variance),variance_override=-move.cost_variance,average_override=move.before_average,unit_cost=move.unit_cost,local_average_override=prior_local_average(move))
         p.reversal=op
     # Payment services in Phase 5 must block/reverse settled installments first.
-    p.installments.update(status='CANCELLED')
+    p.installments.filter(company_id=p.company_id, status='PENDING').update(status='CANCELLED')
     p.status='CANCELLED';p.cancelled_by=actor;p.cancelled_at=timezone.now();p.cancellation_reason=reason;p.revision+=1;p.save()
     audit(actor,p,'cancel_purchase',{'status':previous},{'status':p.status,'reason':reason,'reversal':p.reversal_id});return p
 

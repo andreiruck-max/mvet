@@ -1,6 +1,7 @@
 (() => {
  const form=document.getElementById('purchase-import-form');if(!form)return;
  function render(){
+  if (!form.elements.namedItem('acquisition_kind')) return;
   const supplierBox=document.getElementById('new-supplier-fields');
   const creating=form.elements.namedItem('create_supplier')?.checked;
   if(supplierBox){supplierBox.hidden=!creating;supplierBox.querySelectorAll('input,select,textarea').forEach(input=>input.disabled=!creating);}

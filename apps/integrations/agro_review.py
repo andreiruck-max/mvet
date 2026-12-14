@@ -1,8 +1,6 @@
 """Conferência fiscal da Agro, sem acionar lançamentos comerciais."""
 from django import forms
 from django.db import IntegrityError
-from apps.inventory.models import StockLocation
-from .purchase_services import agro_draft
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -13,7 +11,11 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from apps.core.services import require
+from apps.finance.models import FinancialAccount
+from apps.inventory.models import StockLocation
 from apps.products.models import Product
+from apps.purchases.forms import Installments
+from .purchase_services import agro_draft, edit_agro_draft
 from . import bling, services
 from .models import InvoiceImport, PurchaseInvoiceImport
 
@@ -21,6 +23,16 @@ from .models import InvoiceImport, PurchaseInvoiceImport
 class DraftForm(forms.Form):
     location = forms.ModelChoiceField(label='Depósito de destino', queryset=StockLocation.objects.filter(active=True))
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
+
+
+class DraftEditForm(DraftForm):
+    purchase_revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
+    account = forms.ModelChoiceField(label='Conta prevista da Agro', required=False,
+                                    queryset=FinancialAccount.objects.filter(company_id=2, active=True))
+    external_freight = forms.DecimalField(label='Frete fora da NF (R$)', min_value=0,
+                                          max_digits=18, decimal_places=2)
+    notes = forms.CharField(label='Observações', required=False, max_length=3000,
+                            widget=forms.Textarea(attrs={'rows': 2}))
 
 
 def refresh(actor, invoice, purchase):
@@ -51,10 +63,35 @@ def review(request, kind, pk):
     invoice = get_object_or_404(model.objects.select_related('connection', 'connection__company'),
                                 pk=pk, connection__company_id=2)
     draft = request.method == 'POST' and request.POST.get('action') == 'draft'
-    if draft and not purchase:
+    editing = request.method == 'POST' and request.POST.get('action') == 'edit'
+    editable = (purchase and invoice.purchase_id and not invoice.discrepancy and not invoice.error
+                and not invoice.rejected and invoice.buyer_check == PurchaseInvoiceImport.BuyerCheck.MATCH
+                and invoice.purchase.status == 'DRAFT')
+    if (draft and not purchase) or (editing and not editable):
         raise PermissionDenied
     form = DraftForm(request.POST if draft else None, initial={'revision': invoice.revision})
-    if draft:
+    editor = schedule = None
+    if editable:
+        order = invoice.purchase
+        post = request.POST if editing else None
+        editor = DraftEditForm(post, initial={
+            'location': order.location_id, 'account': order.account_id, 'notes': order.notes,
+            'external_freight': order.external_freight, 'revision': invoice.revision,
+            'purchase_revision': order.revision})
+        schedule = Installments(post, prefix='installments', initial=list(
+            order.installments.order_by('number').values('due_date', 'amount', 'notes')))
+    if editing:
+        if editor.is_valid() and schedule.is_valid():
+            parts = [(part['due_date'], part['amount'], part['notes'])
+                     for part in schedule.cleaned_data if part and not part.get('DELETE')]
+            try:
+                edit_agro_draft(actor=request.user, invoice_id=pk, installments=parts, **editor.cleaned_data)
+            except ValidationError as exc:
+                editor.add_error(None, exc)
+            else:
+                messages.success(request, 'Rascunho da Agro atualizado.')
+                return redirect('bling_agro_review', kind=kind, pk=pk)
+    elif draft:
         if form.is_valid():
             try:
                 order = agro_draft(actor=request.user, invoice_id=pk, **form.cleaned_data)
@@ -88,7 +125,7 @@ def review(request, kind, pk):
         compatible = product and services.compatible_units(product.unit, row['unit'])
         lines.append((row, product, compatible))
     return render(request, 'integrations/agro_review.html', {
-        'draft_form': form, 'invoice': invoice, 'purchase': purchase, 'source': source, 'lines': lines,
+        'editor': editor, 'schedule': schedule, 'draft_form': form, 'invoice': invoice, 'purchase': purchase, 'source': source, 'lines': lines,
         'installments': source.get('installments' if purchase else 'commission_installments', []),
         'queue_url': 'bling_purchase_queue' if purchase else 'bling_queue',
     })
