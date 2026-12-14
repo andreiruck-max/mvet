@@ -115,3 +115,76 @@ class AgroReviewTests(Fixture, TestCase):
         self.sale.refresh_from_db()
         self.assertEqual(self.sale.error, 'Revisão necessária')
         self.assertEqual(type(self.sale).objects.count(), 2)
+
+    def draft_data(self):
+        from apps.purchases.models import Supplier
+        from .test_purchase_import import SUPPLIER
+        Supplier.objects.create(legal_name='Fornecedor sintético', document=SUPPLIER)
+        data = incoming(_xml_buyer={'issuer': SUPPLIER, 'direction': '1', 'recipient': self.buy.connection.issuer})
+        self.buy = purchase_services.stage(actor=self.actor, connection=self.buy.connection, payload=data)
+        return reverse('bling_agro_review', args=['compra', self.buy.pk]), {
+            'action':'draft', 'location':self.location.pk, 'revision':self.buy.revision, 'bling_company':'2'}
+
+    def test_purchase_draft_is_scoped_idempotent_and_has_no_posting(self):
+        from django.db import transaction, IntegrityError
+        url, data = self.draft_data()
+        count = StockMovement.objects.count()
+        self.assertContains(self.client.get(url), 'Criar rascunho na Agro')
+        for _ in range(2):
+            self.assertRedirects(self.client.post(url, data), url)
+        self.buy.refresh_from_db()
+        order = Purchase.objects.get()
+        self.assertEqual(self.buy.purchase_id, order.pk)
+        self.assertEqual(self.buy.approved_source, self.buy.source)
+        self.assertEqual((order.company_id,order.source,order.status,order.total), (2,'bling','DRAFT',100))
+        self.assertEqual(order.items.get().company_id,2)
+        self.assertEqual(order.installments.get().company_id,2)
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.assertEqual(StockMovement.objects.count(),count)
+        self.assertNotContains(self.client.get(url), 'Criar rascunho na Agro')
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Purchase.objects.filter(pk=order.pk).update(status='ORDERED')
+
+    def test_draft_guardrails(self):
+        url, data = self.draft_data()
+        self.assertEqual(self.client.post(reverse('bling_agro_review',args=['venda',self.sale.pk]),data).status_code,403)
+        self.client.post(url,dict(data,revision=self.buy.revision+1))
+        self.assertFalse(Purchase.objects.exists())
+        self.product.unit='KG'
+        self.product.save()
+        self.assertContains(self.client.post(url,data,follow=True),'Confira o SKU')
+        self.product.unit='UN'
+        self.product.save()
+        self.buy.buyer_check='UNKNOWN'
+        self.buy.save()
+        self.client.post(url,data)
+        self.select('1')
+        self.assertEqual(self.client.post(url,data).status_code,409)
+        self.assertFalse(Purchase.objects.exists())
+
+    def test_reconciliation_failure_rolls_back_and_group_supplier_is_blocked(self):
+        from .test_purchase_import import SUPPLIER
+        url, data = self.draft_data()
+        self.buy.source['total'] = '101.00'
+        self.buy.save()
+        self.assertContains(self.client.post(url,data,follow=True), 'Divergência')
+        self.assertFalse(Purchase.objects.exists())
+        self.buy.refresh_from_db()
+        self.assertIsNone(self.buy.purchase_id)
+        self.buy.source['total'] = '100.00'
+        self.buy.save()
+        Company.objects.filter(pk=1).update(cnpj=SUPPLIER)
+        self.assertContains(self.client.post(url,data,follow=True), 'regularização interempresa')
+        self.assertFalse(Purchase.objects.exists())
+
+    def test_refresh_keeps_the_approved_draft_and_warns_about_difference(self):
+        from .test_purchase_import import SUPPLIER
+        url, data = self.draft_data()
+        self.client.post(url,data)
+        changed = incoming(_xml_buyer={'issuer':SUPPLIER, 'direction':'1', 'recipient':self.buy.connection.issuer})
+        changed['itens'][0]['valor']='51'
+        purchase_services.stage(actor=self.actor, connection=self.buy.connection, payload=changed)
+        self.assertContains(self.client.get(url), 'A nota mudou após a importação')
+        self.buy.refresh_from_db()
+        self.assertEqual(self.buy.purchase.total,100)
+        self.assertNotEqual(self.buy.approved_source,self.buy.source)

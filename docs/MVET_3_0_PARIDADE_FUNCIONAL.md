@@ -99,4 +99,4 @@ A migração compartilhada 0006_titlelink preserva vínculos preexistentes do 2.
 
 ### Conferência de notas da Agro
 
-Compras e vendas têm consulta individual, filtro por número e atualização por ID na conexão Agro. A divergência de compradora oculta itens, parcelas e contraparte. A fila de vendas inclui erros por padrão. A conferência é informativa. Permanecem pendentes geração de rascunhos e confirmação comercial pelo Bling na Agro.
+Compras e vendas têm consulta individual, filtro por número e atualização por ID na conexão Agro. A divergência de compradora oculta itens, parcelas e contraparte. A fila de vendas inclui erros por padrão. A compra normal para estoque admite rascunho vinculado à nota se o XML identifica a Agro e o fornecedor é externo. A suíte integrations.test_agro_review cobre reenvio, divergência posterior, conciliação, unidade, troca de empresa e bloqueio de confirmação. Permanecem pendentes edição, confirmação, recebimento e o lançamento de vendas.

@@ -81,6 +81,12 @@ def save_supplier(*,actor,data,pk=None):
 @transaction.atomic
 def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0,company_id=1):
     _require_owner(company_id, actor)
+    return _save_draft(actor=actor,key=key,data=data,items=items,installments=installments,
+                       purchase_id=purchase_id,revision=revision,company_id=company_id)
+
+
+def _save_draft(*,actor,key,data,items,installments,company_id,purchase_id=None,revision=0):
+    # Called inside the manual or fiscal entry point's atomic transaction.
     require(actor,'core.operate_purchases');domain_lock()
     try:key=UUID(str(key))
     except (ValueError,TypeError):raise ValidationError('Identificador de envio inválido.')

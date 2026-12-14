@@ -1,3 +1,5 @@
+MVet 3.0 — A Agro pode gerar um rascunho de compra por NF-e de fornecedor externo, com identificação da compradora no XML e sem movimentação de estoque ou financeiro.
+
 MVet 3.0 — Conferência das notas da Agro com preços fiscal e gerencial, sugestão de produtos, divergências de unidade e reconsulta individual.
 
 12/12/2026 — Apuração de parceiros detalha correções retroativas e saldos transportados em tela, PDF e Excel. O administrador pode vincular o título consolidado existente e conferir suas baixas pelo Financeiro.
