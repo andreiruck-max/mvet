@@ -68,6 +68,15 @@ class Purchase(models.Model):
         constraints=[
             models.CheckConstraint(
                 condition=models.Q(company_id=1) | (
+                    models.Q(company_id=2, source='bling', acquisition_kind='NORMAL', status='CANCELLED',
+                             cancelled_by__isnull=False, cancelled_at__isnull=False,
+                             confirmed_by__isnull=False, confirmed_at__isnull=False)
+                    & ~models.Q(external_id='') & ~models.Q(cancellation_reason='')
+                    & (models.Q(receipt__isnull=True, reversal__isnull=True, received_date__isnull=True,
+                                received_by__isnull=True, received_at__isnull=True)
+                       | models.Q(receipt__isnull=False, reversal__isnull=False, received_date__isnull=False,
+                                  received_by__isnull=False, received_at__isnull=False))
+                ) | (
                     models.Q(company_id=2, source='bling', acquisition_kind='NORMAL', status='RECEIVED',
                              confirmed_by__isnull=False, confirmed_at__isnull=False,
                              received_by__isnull=False, received_at__isnull=False, received_date__isnull=False,
@@ -82,7 +91,7 @@ class Purchase(models.Model):
                             models.Q(status='DRAFT', confirmed_by__isnull=True, confirmed_at__isnull=True)
                             | models.Q(status='ORDERED', acquisition_kind='NORMAL',
                                        confirmed_by__isnull=False, confirmed_at__isnull=False))))),
-                name='purchase_secondary_receipt'),
+                name='purchase_secondary_cancellation'),
             models.UniqueConstraint(fields=['company','key'],name='purchase_owner_request_key'),
             models.UniqueConstraint(fields=['company','supplier','document','series'],name='purchase_owner_document'),
             models.CheckConstraint(condition=models.Q(discount__gte=0,freight__gte=0,other_costs__gte=0,products_total__gte=0,total__gte=0),name='purchase_nonnegative'),models.CheckConstraint(condition=models.Q(discount__lte=models.F('products_total')),name='purchase_discount_limit')]
@@ -148,7 +157,7 @@ class PurchaseInstallment(models.Model):
     notes=models.CharField('Observação',max_length=500,blank=True)
     class Meta:
         ordering=['number','pk']
-        constraints=[models.CheckConstraint(condition=models.Q(company_id=1) | models.Q(status='PENDING'),name='purchase_secondary_installment_pending'),models.UniqueConstraint(fields=['purchase','number'],name='purchase_installment_number'),models.CheckConstraint(condition=models.Q(amount__gt=0),name='purchase_installment_positive')]
+        constraints=[models.CheckConstraint(condition=models.Q(company_id=1) | models.Q(status='PENDING') | models.Q(company_id=2, status='CANCELLED'),name='purchase_secondary_installment_status'),models.UniqueConstraint(fields=['purchase','number'],name='purchase_installment_number'),models.CheckConstraint(condition=models.Q(amount__gt=0),name='purchase_installment_positive')]
     @property
     def effective_amount(self):
         return self.financial_title.amount if hasattr(self, 'financial_title') else self.amount

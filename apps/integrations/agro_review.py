@@ -1,4 +1,4 @@
-"""Conferência fiscal da Agro, sem acionar lançamentos comerciais."""
+"""Conferência fiscal e compras externas da Agro."""
 from django import forms
 from django.db import IntegrityError
 from django.contrib import messages
@@ -15,7 +15,7 @@ from apps.finance.models import FinancialAccount
 from apps.inventory.models import StockLocation
 from apps.products.models import Product
 from apps.purchases.forms import Installments
-from .purchase_services import agro_draft, edit_agro_draft, confirm_agro_draft, receive_agro_purchase
+from .purchase_services import agro_draft, edit_agro_draft, confirm_agro_draft, receive_agro_purchase, cancel_agro_purchase
 from . import bling, services
 from .models import InvoiceImport, PurchaseInvoiceImport
 
@@ -28,6 +28,11 @@ class DraftForm(forms.Form):
 class ConfirmForm(forms.Form):
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
     purchase_revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
+
+
+class CancelForm(ConfirmForm):
+    reason = forms.CharField(label='Motivo do cancelamento', max_length=500,
+                             widget=forms.Textarea(attrs={'rows': 2}))
 
 
 class ReceiptForm(ConfirmForm):
@@ -72,6 +77,25 @@ def review(request, kind, pk):
     model = PurchaseInvoiceImport if purchase else InvoiceImport
     invoice = get_object_or_404(model.objects.select_related('connection', 'connection__company'),
                                 pk=pk, connection__company_id=2)
+    cancel_form = None
+    if request.method == 'POST' and request.POST.get('action') == 'cancel':
+        if not purchase:
+            raise PermissionDenied
+        require(request.user, 'core.cancel_purchases')
+        cancel_form = CancelForm(request.POST)
+        if cancel_form.is_valid():
+            try:
+                cancel_agro_purchase(actor=request.user, invoice_id=pk, **cancel_form.cleaned_data)
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
+            else:
+                messages.success(request, 'Compra cancelada na Agro. A NF-e no Bling permanece inalterada.')
+        else:
+            messages.error(request, 'Confira a versão da compra e informe o motivo em até 500 caracteres.')
+        return redirect('bling_agro_review', kind=kind, pk=pk)
+    if (purchase and invoice.purchase_id and invoice.purchase.status in ('ORDERED', 'RECEIVED')
+            and invoice.buyer_check == 'MATCH' and request.user.has_perm('core.cancel_purchases')):
+        cancel_form = CancelForm(initial={'revision': invoice.revision, 'purchase_revision': invoice.purchase.revision})
     receiving = request.method == 'POST' and request.POST.get('action') == 'receive'
     receipt_form = None
     if receiving:
@@ -182,7 +206,7 @@ def review(request, kind, pk):
             options = [item for item in choices if services.compatible_units(item.unit, row['unit'])]
         lines.append((row, product, compatible, options))
     return render(request, 'integrations/agro_review.html', {
-        'linked': linked, 'receipt_form': receipt_form, 'editor': editor, 'schedule': schedule, 'draft_form': form, 'invoice': invoice, 'purchase': purchase, 'source': source, 'lines': lines,
+        'cancel_form': cancel_form, 'linked': linked, 'receipt_form': receipt_form, 'editor': editor, 'schedule': schedule, 'draft_form': form, 'invoice': invoice, 'purchase': purchase, 'source': source, 'lines': lines,
         'installments': source.get('installments' if purchase else 'commission_installments', []),
         'queue_url': 'bling_purchase_queue' if purchase else 'bling_queue',
     })

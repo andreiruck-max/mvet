@@ -1,6 +1,6 @@
 ## Compra externa da Agro
 
-O recebimento aumenta a quantidade física e o saldo da Agro no depósito. A avaliação da Mercadovet permanece separada. Consulte a ADR 0108.
+O recebimento aumenta a quantidade física e o saldo da Agro no depósito. A avaliação da Mercadovet permanece separada. Ao cancelar uma compra recebida, o MVet registra o movimento inverso na data atual no depósito original. Movimentos posteriores ativos do mesmo produto na Agro bloqueiam o cancelamento, inclusive em outro depósito. Consulte as ADRs 0108 e 0110.
 
 09/11/2026 — Planejamento permite filtrar pelo fornecedor da última compra recebida ou sem histórico e agrupar por fornecedor, com SKU dentro de cada grupo. Filtros salvos e aplicados antes da paginação; cotação segue filtro e ordem e inclui fornecedor quando agrupada.
 

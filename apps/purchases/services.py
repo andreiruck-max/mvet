@@ -415,3 +415,63 @@ def create_tax_obligation(*,actor,purchase_id,kind,counterparty,due_date,account
     PurchaseTaxObligation.objects.create(company_id=owner,purchase=purchase,kind=kind,title=title)
     audit(actor,purchase,'create_purchase_tax_obligation',{},dict(kind=kind,title=title.pk,amount=str(amount),company=owner))
     return title
+
+
+def _cancel_agro_locked(order, actor, reason):
+    """The caller locks the Bling origin and the linked Agro purchase."""
+    from apps.finance.models import FinancialTitle
+    from apps.finance.services import _cancel_titles
+    from apps.sales.supply_postings import require_unposted
+
+    reason = reason.strip()
+    if not reason or len(reason) > 500:
+        raise ValidationError('Informe o motivo do cancelamento em até 500 caracteres.')
+    require_unposted(match__purchase=order)
+    if order.tax_obligations.filter(title__status='OPEN').exists():
+        raise ValidationError('Revise as obrigações fiscais antes de cancelar a compra.')
+    terms = list(order.installments.select_for_update().order_by('pk'))
+    titles = FinancialTitle.objects.filter(company_id=2, source='purchase',
+                                           purchase_installment__purchase=order)
+    if (not terms or any(t.company_id != 2 for t in terms) or titles.count() != len(terms)):
+        raise ValidationError('Confira o vínculo das parcelas e dos títulos da Agro.')
+    _cancel_titles(actor, titles, reason)
+    previous = order.status
+    if previous == 'RECEIVED':
+        order.reversal = _reverse_agro_receipt(order, actor, reason)
+    order.installments.filter(company_id=2, status='PENDING').update(status='CANCELLED')
+    order.status = 'CANCELLED'
+    order.cancelled_by = actor
+    order.cancelled_at = timezone.now()
+    order.cancellation_reason = reason
+    order.revision += 1
+    order.save()
+    audit(actor, order, 'cancel_purchase', {'status': previous},
+          {'status': order.status, 'reason': reason, 'reversal': order.reversal_id, 'company': 2})
+    return order
+
+
+def _reverse_agro_receipt(order, actor, reason):
+    from apps.inventory.services import _check_stock_date
+    receipt = order.receipt
+    moves = list(receipt.movements.select_related('location').order_by('-pk'))
+    if (receipt.company_id != 2 or receipt.kind != 'PUR_RECEIPT' or hasattr(receipt, 'reversal')
+            or not moves or any(m.company_id != 2 or m.before_local_average is None for m in moves)
+            or {m.pk for m in moves} != set(order.items.values_list('movement_id', flat=True))):
+        raise ValidationError('Confira a entrada original da Agro antes de cancelar.')
+    products = {p.pk: p for p in Product.objects.select_for_update().filter(
+        pk__in=[m.product_id for m in moves]).order_by('pk')}
+    for product in products.values():
+        latest = product.movements.filter(company_id=2, operation__reversal__isnull=True,
+                                          operation__reversal_of__isnull=True).order_by('-pk').first()
+        if not latest or latest.operation_id != receipt.pk:
+            raise ValidationError(f'{product.sku} tem movimento posterior na Agro. Revise o estoque antes de cancelar.')
+    today = timezone.localdate()
+    _check_stock_date(today, products.values(), company_id=2)
+    reversal = StockOperation.objects.create(company_id=2, kind='PUR_RETURN', date=today, actor=actor,
+        reason=reason, fingerprint=_fingerprint(['cancel_purchase', order.pk]), reversal_of=receipt)
+    for move in moves:
+        _apply(reversal, products[move.product_id], move.location, -move.quantity,
+               -(move.value + move.cost_variance), variance_override=-move.cost_variance,
+               average_override=move.before_average, unit_cost=move.unit_cost,
+               local_average_override=move.before_local_average)
+    return reversal

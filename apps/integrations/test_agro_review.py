@@ -395,11 +395,7 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertFalse(StockMovement.objects.filter(company_id=2).exists())
         self.assertEqual(Purchase.objects.get().status,'ORDERED')
 
-    def test_weighted_cost_for_two_receipts_in_shared_depot(self):
-        from decimal import Decimal
-        from django.core.management import call_command
-        from django.db import connection
-        from apps.inventory.models import StockBalance
+    def two_receipts(self):
         from .test_purchase_import import SUPPLIER
         url, data = self.receipt_data()
         self.client.post(url, data)
@@ -416,6 +412,33 @@ class AgroReviewTests(Fixture, TestCase):
         args = dict(actor=self.actor, invoice_id=invoice.pk, revision=invoice.revision)
         order = purchase_services.confirm_agro_draft(**args, purchase_revision=order.revision)
         purchase_services.receive_agro_purchase(**args, purchase_revision=order.revision, date=order.date)
+        return url, invoice
+
+    def test_cancel_later_receipt_first_restores_prior_cost(self):
+        from decimal import Decimal
+        from apps.inventory.models import StockBalance
+        url, invoice = self.two_receipts()
+        first = Purchase.objects.get(pk=self.buy.purchase_id)
+        data = dict(action='cancel', bling_company='2', reason='Conferência', revision=self.buy.revision,
+                    purchase_revision=first.revision)
+        self.assertContains(self.client.post(url, data, follow=True), 'movimento posterior')
+        self.assertEqual(FinancialTitle.objects.filter(status='OPEN').count(), 3)
+        second = Purchase.objects.get(pk=invoice.purchase_id)
+        purchase_services.cancel_agro_purchase(actor=self.actor, invoice_id=invoice.pk, revision=invoice.revision,
+                                              purchase_revision=second.revision, reason='Segunda compra')
+        balance = StockBalance.objects.get(company_id=2)
+        self.assertEqual((balance.quantity, balance.value, balance.average_cost),
+                         (2, Decimal('112.50'), Decimal('56.25')))
+        self.client.post(url, data)
+        balance.refresh_from_db()
+        self.assertEqual((balance.quantity, balance.value, balance.average_cost), (0, 0, 0))
+
+    def test_weighted_cost_for_two_receipts_in_shared_depot(self):
+        from decimal import Decimal
+        from django.core.management import call_command
+        from django.db import connection
+        from apps.inventory.models import StockBalance
+        self.two_receipts()
         with connection.cursor() as cursor:
             cursor.execute('SET CONSTRAINTS agro_item_receipt IMMEDIATE')
         balance = StockBalance.objects.get(company_id=2)
@@ -477,3 +500,119 @@ class AgroReviewTests(Fixture, TestCase):
         self.product.save()
         self.client.post(url, dict(data, sku_0=self.product.sku))
         self.assertFalse(Purchase.objects.exists())
+
+    def cancel_data(self, received=False):
+        url, data = self.receipt_data()
+        if received:
+            self.client.post(url, data)
+        order = Purchase.objects.get()
+        return url, dict(data, action='cancel', purchase_revision=order.revision, reason='Entrada indevida')
+
+    def test_cancel_before_receipt_keeps_origin_and_cancels_both_titles(self):
+        from apps.core.models import AuditLog
+        url, data = self.cancel_data()
+        self.assertContains(self.client.get(url), 'Cancelar compra da Agro')
+        for _ in range(2):
+            response = self.client.post(url, data, follow=True)
+            self.assertContains(response, 'Entrada indevida')
+            self.assertNotContains(response, 'Cancelar compra da Agro')
+        order = Purchase.objects.get()
+        self.assertEqual((order.status, order.cancelled_by, order.reversal_id), ('CANCELLED', self.actor, None))
+        self.assertEqual(order.installments.filter(status='CANCELLED').count(), 2)
+        self.assertEqual(FinancialTitle.objects.filter(company_id=2, status='CANCELLED').count(), 2)
+        self.assertFalse(StockMovement.objects.filter(company_id=2).exists())
+        self.assertEqual(AuditLog.objects.filter(operation='cancel_purchase').count(), 1)
+        self.buy.refresh_from_db()
+        self.assertEqual(self.buy.purchase_id, order.pk)
+        self.assertNotContains(self.client.get(reverse('company_payables')), 'Compra 123')
+        self.client.post(url, dict(data, action='receive', purchase_revision=order.revision))
+        self.assertFalse(StockMovement.objects.filter(company_id=2).exists())
+
+    def test_cancel_after_receipt_reverses_the_exact_agro_cost_once(self):
+        from django.core.management import call_command
+        from apps.inventory.models import StockBalance
+        url, data = self.cancel_data(received=True)
+        primary = StockBalance.objects.filter(company_id=1)
+        before = list(primary.values())
+        for _ in range(2):
+            self.assertContains(self.client.post(url, data, follow=True), 'estornada pelo movimento')
+        order = Purchase.objects.get()
+        self.assertEqual(order.reversal.reversal_of_id, order.receipt_id)
+        original, undo = order.receipt.movements.get(), order.reversal.movements.get()
+        self.assertEqual((undo.quantity, undo.value, undo.cost_variance, undo.company_id),
+                         (-original.quantity, -original.value, -original.cost_variance, 2))
+        self.assertEqual(StockMovement.objects.filter(company_id=2).count(), 2)
+        balance = StockBalance.objects.get(company_id=2)
+        self.assertEqual((balance.quantity, balance.value, balance.average_cost), (0, 0, 0))
+        self.assertEqual(before, list(primary.values()))
+        self.product.refresh_from_db()
+        self.assertEqual((self.product.quantity, self.product.average_cost), (10, 5))
+        call_command('check_inventory')
+
+    def test_cancel_validates_permissions_reason_revisions_and_company(self):
+        from django.contrib.auth.models import User
+        from apps.accounts.models import UserCompanyAccess
+        url, data = self.cancel_data()
+        for changes in ({'reason':'  '}, {'reason':'x'*501}, {'revision':999}, {'purchase_revision':999}):
+            self.client.post(url, dict(data, **changes))
+        self.assertEqual(self.client.post(reverse('bling_agro_review', args=['venda', self.sale.pk]), data).status_code, 403)
+        self.select('1')
+        self.assertEqual(self.client.post(url, data).status_code, 409)
+        user = User.objects.create_user('no-cancel')
+        UserCompanyAccess.objects.create(user=user, company_id=2, rules={'core.operate_purchases': True})
+        self.client.force_login(user)
+        self.select('2')
+        self.assertNotContains(self.client.get(url), 'Cancelar compra da Agro')
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.assertEqual(Purchase.objects.get().status, 'ORDERED')
+        self.assertEqual(FinancialTitle.objects.filter(status='OPEN').count(), 2)
+
+    def test_cancel_requires_reversal_of_partial_payment(self):
+        from uuid import uuid4
+        from apps.finance.models import FinancialAccount, FinancialEntry
+        url, data = self.cancel_data(received=True)
+        title = FinancialTitle.objects.get(amount=40)
+        account = FinancialAccount.objects.create(company_id=2, name='Banco', kind='BANK', opening_date=title.date)
+        pay = reverse('agro_payment', args=[title.pk])
+        self.client.post(pay, dict(key=uuid4(), revision=title.revision, account=account.pk, date=title.date,
+                                  principal='25', actual='25', discount='0', interest='0'))
+        self.assertContains(self.client.post(url, data, follow=True), 'estorne pagamentos')
+        self.assertEqual(FinancialTitle.objects.filter(status='OPEN').count(), 2)
+        self.assertEqual(Purchase.objects.get().status, 'RECEIVED')
+        entry = FinancialEntry.objects.get()
+        self.client.post(reverse('agro_payment_reverse', args=[title.pk, entry.operation_id]),
+                         dict(date=title.date, reason='Pagamento indevido'))
+        self.client.post(url, data)
+        self.assertEqual(Purchase.objects.get().status, 'CANCELLED')
+        self.assertEqual(sorted(FinancialEntry.objects.values_list('amount', flat=True)), [-25,25])
+
+    def test_cancel_rolls_back_after_stock_writes(self):
+        from django.core.exceptions import ValidationError
+        from apps.purchases import services as purchases
+        url, data = self.cancel_data(received=True)
+        apply = purchases._apply
+
+        def fail(*args, **kwargs):
+            apply(*args, **kwargs)
+            raise ValidationError('Falha simulada')
+
+        with patch.object(purchases, '_apply', side_effect=fail):
+            self.assertContains(self.client.post(url, data, follow=True), 'Falha simulada')
+        self.assertEqual(FinancialTitle.objects.filter(status='OPEN').count(), 2)
+        self.assertEqual(Purchase.objects.get().status, 'RECEIVED')
+        self.assertEqual(StockMovement.objects.filter(company_id=2).count(), 1)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.quantity, 12)
+
+    def test_database_rejects_unlinked_cancellation(self):
+        from django.db import IntegrityError, connection, transaction
+        from django.utils import timezone
+        self.cancel_data()
+        order = Purchase.objects.get()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Purchase.objects.filter(pk=order.pk).update(status='CANCELLED', cancelled_by=self.actor,
+                cancelled_at=timezone.now(), cancellation_reason='Teste', revision=order.revision+1)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            order.installments.update(status='CANCELLED')
+            with connection.cursor() as cursor:
+                cursor.execute('SET CONSTRAINTS agro_cancel_term IMMEDIATE')
