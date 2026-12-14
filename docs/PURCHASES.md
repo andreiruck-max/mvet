@@ -1,3 +1,7 @@
+## Confirmar compra externa da Agro
+
+Na conferência da NF, salve as alterações do rascunho. Confira a lista de parcelas salvas e clique em **Confirmar compra e gerar títulos**. A confirmação encerra a edição, sem recebimento de estoque. Nesta etapa não há cancelamento da compra confirmada pela Agro. Confira os valores antes de confirmar. Consulte a ADR 0107.
+
 ## Cancelamento da compra
 
 Uma parcela cancelada individualmente permanece intacta quando a compra da Mercadovet é cancelada. Somente as parcelas pendentes dessa compra são canceladas. Uma obrigação fiscal em aberto requer revisão prévia.

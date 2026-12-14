@@ -314,6 +314,40 @@ def _import_agro_invoice(actor, invoice, location):
 
 
 @transaction.atomic
+def confirm_agro_draft(*, actor, invoice_id, revision, purchase_revision):
+    from apps.purchases.models import Purchase, Supplier
+    from apps.finance.models import FinancialAccount
+    from .services import compatible_units
+
+    require(actor, 'core.confirm_purchases')
+    invoice = _lock_agro_invoice(actor, invoice_id)
+    document = _check_agro_source(invoice, revision)
+    order = Purchase.objects.select_for_update().filter(
+        pk=invoice.purchase_id, company_id=2, source='bling', acquisition_kind='NORMAL',
+        external_id=invoice.external_id).first()
+    if not order or invoice.approved_source != invoice.source:
+        raise ValidationError('Reabra a compra para conferir sua origem.')
+    if order.status == 'ORDERED':
+        return order
+    if order.status != 'DRAFT' or order.total <= 0 or order.total != Decimal(invoice.approved_source['total']):
+        raise ValidationError('Confira a situação e o total da nota.')
+    if not Supplier.objects.select_for_update().filter(pk=order.supplier_id, document=document).exists():
+        raise ValidationError('O fornecedor mudou após a importação.')
+    if order.account_id and not FinancialAccount.objects.select_for_update().filter(
+            pk=order.account_id, company_id=2, active=True).exists():
+        raise ValidationError('A conta prevista está indisponível.')
+    rows = invoice.approved_source['items']
+    lines = list(order.items.select_related('product').order_by('pk'))
+    if len(lines) != len(rows) or any(
+            not line.moves_stock or not line.product or line.product.sku != row['code']
+            or line.product.kind != 'SIMPLE' or not compatible_units(line.product.unit, row['unit'])
+            or line.quantity != Decimal(row['quantity']) or line.unit_cost != Decimal(row['price'])
+            for line, row in zip(lines, rows)):
+        raise ValidationError('Confira os produtos, as unidades e os valores da nota.')
+    return purchases._confirm_locked(order, actor, purchase_revision)
+
+
+@transaction.atomic
 def edit_agro_draft(*, actor, invoice_id, revision, purchase_revision, location, account,
                     external_freight, notes, installments):
     from apps.purchases.models import Purchase, Supplier

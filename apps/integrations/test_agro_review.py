@@ -243,3 +243,80 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertEqual(self.client.post(url, data).status_code, 409)
         order = Purchase.objects.get()
         self.assertEqual((order.revision, order.external_freight, order.installments.get().amount), (1, 0, 100))
+
+    def test_confirm_agro_pay_and_reverse(self):
+        from uuid import uuid4
+        from apps.finance.models import FinancialAccount, FinancialEntry
+        url, data = self.edit_data()
+        account = FinancialAccount.objects.create(company_id=2, name='Banco de teste', kind='BANK',
+                                                  opening_date=self.buy.issued_on)
+        data.update(account=account.pk)
+        count = StockMovement.objects.count()
+        self.assertRedirects(self.client.post(url, data), url)
+        data.update(action='confirm')
+        self.client.post(url, data)
+        self.assertFalse(FinancialTitle.objects.exists())
+        data['purchase_revision'] += 1
+        for _ in range(2):
+            self.assertContains(self.client.post(url, data, follow=True), 'Recebimento físico pendente')
+        self.assertEqual(list(FinancialTitle.objects.values_list('company_id','amount','account_id')),
+                         [(2,60,account.pk),(2,40,account.pk)])
+        self.assertEqual(StockMovement.objects.count(),count)
+        self.assertFalse(FinancialEntry.objects.exists())
+        title = FinancialTitle.objects.get(amount=60)
+        pay = reverse('agro_payment', args=[title.pk])
+        self.assertContains(self.client.get(reverse('company_payables')),pay)
+        post = dict(key=uuid4(),revision=title.revision,account=account.pk,date=title.date,
+                    principal='25',actual='25',discount='0',interest='0')
+        for _ in range(2):
+            self.assertRedirects(self.client.post(pay,post),pay)
+        title.refresh_from_db()
+        self.assertEqual(title.remaining,35)
+        entry = FinancialEntry.objects.get()
+        self.assertEqual((entry.company_id,entry.amount),(2,-25))
+        undo = reverse('agro_payment_reverse',args=[title.pk,entry.operation_id])
+        self.assertRedirects(self.client.post(undo,dict(date=title.date,reason='Estorno teste')),pay)
+        title.refresh_from_db()
+        self.assertEqual(title.remaining,60)
+        self.assertEqual(sum(FinancialEntry.objects.values_list('amount',flat=True)),0)
+
+    def test_confirmation_rejects_wrong_context_and_buyer(self):
+        url, data = self.edit_data()
+        data.update(action='confirm')
+        self.select('1')
+        self.assertEqual(self.client.post(url,data).status_code,409)
+        self.select('2')
+        self.buy.buyer_check='MISMATCH'
+        self.buy.save()
+        self.client.post(url,data)
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.assertEqual(Purchase.objects.get().status,'DRAFT')
+
+    def test_confirm_rolls_back_when_second_title_fails(self):
+        from django.core.exceptions import ValidationError
+        url, data = self.edit_data()
+        self.client.post(url, data)
+        data.update(action='confirm', purchase_revision=2)
+        original = FinancialTitle.objects.get_or_create
+
+        def fail_second(**kwargs):
+            if kwargs['purchase_installment'].number == 2:
+                raise ValidationError('Segunda parcela inválida')
+            return original(**kwargs)
+
+        with patch.object(FinancialTitle.objects, 'get_or_create', side_effect=fail_second):
+            self.assertContains(self.client.post(url, data, follow=True), 'Segunda parcela inválida')
+        self.assertEqual(Purchase.objects.get().status, 'DRAFT')
+        self.assertFalse(FinancialTitle.objects.exists())
+
+    def test_operator_without_confirmation_grant(self):
+        from django.contrib.auth.models import User
+        from apps.accounts.models import UserCompanyAccess
+        url, data = self.edit_data()
+        user = User.objects.create_user('agro-buyer-only')
+        UserCompanyAccess.objects.create(user=user, company_id=2, rules={'core.operate_purchases': True})
+        self.client.force_login(user)
+        self.select('2')
+        self.assertNotContains(self.client.get(url), 'Confirmar compra e gerar títulos')
+        self.assertEqual(self.client.post(url, dict(data, action='confirm')).status_code, 403)
+        self.assertFalse(FinancialTitle.objects.exists())

@@ -1,3 +1,7 @@
+## Parcelas de compras externas da Agro
+
+Abra **Contas a pagar da Agro** e selecione a parcela pelo número da compra. Informe a conta efetiva da Agro e registre a baixa parcial ou integral. O estorno reabre o principal. O registro no MVet não envia ordens ao banco. A confirmação da compra mantém o caixa inalterado.
+
 Atualização 03/11/2026: fluxo de caixa abre em Somente realizado, inclusive ao limpar filtros ou consultar sem informar visão. Realizado + previsto continua disponível por seleção explícita. Exportações usam o mesmo padrão. Nenhuma alteração em lançamentos ou cálculos.
 
 Atualização 02/11/2026: edição auditada de títulos pelo master (valor, descrição, favorecido, classificação, datas, conta e observação), com motivo e histórico antes/depois. Atalho Editar nas listas de despesas e títulos; obrigação de despesa encaminha ao editor da origem. Valores liquidados e livro bancário preservados. Parcelas de compras mostram obrigação atual e valor contratual original; relatório do fornecedor e exportação acompanham o valor atual. ADR 0050.

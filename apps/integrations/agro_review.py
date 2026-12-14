@@ -15,7 +15,7 @@ from apps.finance.models import FinancialAccount
 from apps.inventory.models import StockLocation
 from apps.products.models import Product
 from apps.purchases.forms import Installments
-from .purchase_services import agro_draft, edit_agro_draft
+from .purchase_services import agro_draft, edit_agro_draft, confirm_agro_draft
 from . import bling, services
 from .models import InvoiceImport, PurchaseInvoiceImport
 
@@ -23,6 +23,11 @@ from .models import InvoiceImport, PurchaseInvoiceImport
 class DraftForm(forms.Form):
     location = forms.ModelChoiceField(label='Depósito de destino', queryset=StockLocation.objects.filter(active=True))
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
+
+
+class ConfirmForm(forms.Form):
+    revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
+    purchase_revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
 
 
 class DraftEditForm(DraftForm):
@@ -62,6 +67,21 @@ def review(request, kind, pk):
     model = PurchaseInvoiceImport if purchase else InvoiceImport
     invoice = get_object_or_404(model.objects.select_related('connection', 'connection__company'),
                                 pk=pk, connection__company_id=2)
+    if request.method == 'POST' and request.POST.get('action') == 'confirm':
+        if not purchase:
+            raise PermissionDenied
+        require(request.user, 'core.confirm_purchases')
+        confirmation = ConfirmForm(request.POST)
+        if not confirmation.is_valid():
+            messages.error(request, 'Reabra a nota para conferir a versão do rascunho.')
+        else:
+            try:
+                confirm_agro_draft(actor=request.user, invoice_id=pk, **confirmation.cleaned_data)
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
+            else:
+                messages.success(request, 'Compra confirmada na Agro. Parcelas lançadas a pagar.')
+        return redirect('bling_agro_review', kind=kind, pk=pk)
     draft = request.method == 'POST' and request.POST.get('action') == 'draft'
     editing = request.method == 'POST' and request.POST.get('action') == 'edit'
     editable = (purchase and invoice.purchase_id and not invoice.discrepancy and not invoice.error
