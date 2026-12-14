@@ -1,4 +1,8 @@
 """Conferência fiscal da Agro, sem acionar lançamentos comerciais."""
+from django import forms
+from django.db import IntegrityError
+from apps.inventory.models import StockLocation
+from .purchase_services import agro_draft
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -12,6 +16,11 @@ from apps.core.services import require
 from apps.products.models import Product
 from . import bling, services
 from .models import InvoiceImport, PurchaseInvoiceImport
+
+
+class DraftForm(forms.Form):
+    location = forms.ModelChoiceField(label='Depósito de destino', queryset=StockLocation.objects.filter(active=True))
+    revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
 
 
 def refresh(actor, invoice, purchase):
@@ -41,7 +50,22 @@ def review(request, kind, pk):
     model = PurchaseInvoiceImport if purchase else InvoiceImport
     invoice = get_object_or_404(model.objects.select_related('connection', 'connection__company'),
                                 pk=pk, connection__company_id=2)
-    if request.method == 'POST':
+    draft = request.method == 'POST' and request.POST.get('action') == 'draft'
+    if draft and not purchase:
+        raise PermissionDenied
+    form = DraftForm(request.POST if draft else None, initial={'revision': invoice.revision})
+    if draft:
+        if form.is_valid():
+            try:
+                order = agro_draft(actor=request.user, invoice_id=pk, **form.cleaned_data)
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
+            except IntegrityError:
+                messages.error(request, 'Não foi possível vincular a nota. Confira se já existe uma compra com esse documento e série.')
+            else:
+                messages.success(request, f'Rascunho #{order.pk} vinculado à Agro.')
+            return redirect('bling_agro_review', kind=kind, pk=pk)
+    elif request.method == 'POST':
         require(request.user, 'core.fetch_bling')
         try:
             refresh(request.user, invoice, purchase)
@@ -64,7 +88,7 @@ def review(request, kind, pk):
         compatible = product and services.compatible_units(product.unit, row['unit'])
         lines.append((row, product, compatible))
     return render(request, 'integrations/agro_review.html', {
-        'invoice': invoice, 'purchase': purchase, 'source': source, 'lines': lines,
+        'draft_form': form, 'invoice': invoice, 'purchase': purchase, 'source': source, 'lines': lines,
         'installments': source.get('installments' if purchase else 'commission_installments', []),
         'queue_url': 'bling_purchase_queue' if purchase else 'bling_queue',
     })

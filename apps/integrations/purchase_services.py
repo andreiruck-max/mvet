@@ -246,6 +246,61 @@ def create_draft(*, actor, invoice_id, revision, supplier, location, products, d
         raise ValidationError('CNPJ do fornecedor selecionado diverge da contraparte no XML de entrada própria.')
     if invoice.source['supplier_document'] and supplier.document != invoice.source['supplier_document']:
         raise ValidationError('CPF/CNPJ do fornecedor selecionado não corresponde à nota. Corrija o cadastro.')
+    return _build_draft(actor=actor,invoice=invoice,supplier=supplier,location=location,products=products,
+                        discount=discount,freight=freight,other_costs=other_costs,installments=installments,
+                        acquisition_kind=acquisition_kind,treatments=treatments,external_freight=external_freight,
+                        account=account,st_by_ncm=st_by_ncm,difal_by_ncm=difal_by_ncm)
+
+
+@transaction.atomic
+def agro_draft(*, actor, invoice_id, revision, location):
+    from .bling import connection_owner
+    from .services import compatible_units
+    from apps.purchases.models import Supplier
+    from django.core.exceptions import PermissionDenied
+    require(actor, 'core.operate_purchases')
+    if connection_owner(actor) != 2:
+        raise PermissionDenied
+    domain_lock()
+    invoice = PurchaseInvoiceImport.objects.select_for_update().select_related(
+        'connection__company').filter(pk=invoice_id, connection__company_id=2,
+                                      connection__company__active=True).first()
+    if not invoice or invoice.connection.company.cnpj != invoice.connection.issuer:
+        raise PermissionDenied
+    if invoice.buyer_check != PurchaseInvoiceImport.BuyerCheck.MATCH:
+        raise ValidationError('Reconsulte a nota para identificar a Agro como compradora no XML.')
+    if invoice.purchase_id:
+        return invoice.purchase
+    if invoice.revision != revision or invoice.error or invoice.rejected or invoice.discrepancy:
+        raise ValidationError('Nota alterada ou com pendências. Confira novamente.')
+    source = invoice.source
+    eligible(source, reviewed=True)
+    document = source.get('supplier_document')
+    seller = source.get('xml_supplier_cnpj') if invoice.access_key[6:20] == invoice.connection.issuer else invoice.access_key[6:20]
+    if not document or seller != document or Company.objects.filter(cnpj=document).exists():
+        raise ValidationError('Confira a contraparte. Notas do grupo exigem regularização interempresa.')
+    supplier = Supplier.objects.select_for_update().filter(active=True,document=document).first()
+    if not supplier:
+        raise ValidationError('Cadastre o fornecedor da nota antes de criar o rascunho.')
+    rows = source['items']
+    catalog = {p.sku:p for p in Product.objects.select_for_update().filter(
+        active=True,kind='SIMPLE',sku__in=[r['code'] for r in rows]).order_by('pk')}
+    products = []
+    for row in rows:
+        product = catalog.get(row['code'])
+        if not product or not compatible_units(product.unit,row['unit']):
+            raise ValidationError('Confira o SKU e a unidade de ' + row['name'] + '.')
+        products.append(product)
+    return _build_draft(actor=actor,invoice=invoice,supplier=supplier,location=location,products=products,
+        discount=Decimal(source.get('discount','0'))-sum(Decimal(r.get('discount','0')) for r in rows),
+        freight=Decimal(source.get('freight','0')),other_costs=Decimal(source.get('other_costs','0')),
+        installments=[(date.fromisoformat(i['date']),Decimal(i['amount']),'') for i in source.get('installments',[])])
+
+
+def _build_draft(*,actor,invoice,supplier,location,products,discount,freight,other_costs,installments,
+                 acquisition_kind='NORMAL',treatments=None,external_freight=None,account=None,
+                 st_by_ncm='',difal_by_ncm=''):
+    company_id = invoice.connection.company_id
     source_rows = invoice.source['items']
     if len(products) != len(source_rows): raise ValidationError('Vincule todos os itens da nota.')
     treatments=treatments or [{} for _ in source_rows]
@@ -294,7 +349,7 @@ def create_draft(*, actor, invoice_id, revision, supplier, location, products, d
     allocate_ncm_taxes(items,difal_groups,'difal')
     for item in items:
         item.pop('net_basis')
-    purchase = purchases.save_draft(actor=actor, company_id=company_id, key=uuid4(), data=dict(supplier=supplier, location=location, account=account,
+    purchase = purchases._save_draft(actor=actor, company_id=company_id, key=uuid4(), data=dict(supplier=supplier, location=location, account=account,
         document=invoice.number, series=invoice.series, date=invoice.issued_on, acquisition_kind=acquisition_kind,discount=discount,
         freight=freight, external_freight=external_freight or Decimal(0), other_costs=other_costs, notes='Importada do Bling; conferir parcelas e recebimento.'), items=items, installments=installments)
     # Bonus invoices retain a fiscal document but create no supplier obligation.

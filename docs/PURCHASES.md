@@ -1,3 +1,7 @@
+## Rascunho de compra pelo Bling na Agro
+
+O rascunho fica acessível pela conferência da nota. As parcelas são previsões do documento, sem títulos ou pagamentos. A importação utiliza a composição da NF e preserva os preços originais. Não há edição nesta etapa. Para notas entre empresas, use o fluxo de regularização correspondente. Consulte a ADR 0106.
+
 04/11/2026 — Compras manuais e Bling: frete pago à transportadora fora da nota é rateado nos itens de estoque sem modificar a NF ou as parcelas do fornecedor. O pagamento da transportadora é registrado separadamente no financeiro. ADR 0052.
 
 ## Compras — pesquisa e grupos de categorias (16/10/2026)

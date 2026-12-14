@@ -4,7 +4,7 @@
 <a href="{% url queue_url %}">Voltar à fila</a>
 <h1>NF-e de {% if purchase %}compra{% else %}venda{% endif %} {{ invoice.number }} · Série {{ invoice.series }}</h1>
 <p>MVet Agro · CNPJ da conexão {{ invoice.connection.issuer }} · ID Bling {{ invoice.external_id }}</p>
-<p class="muted">Conferência sem lançamento de compra ou venda. Esta tela não altera estoque nem financeiro.</p>
+<p class="muted">A conferência e o rascunho não movimentam estoque nem geram títulos.</p>
 {% if invoice.error %}<p class="notice" role="alert">{{ invoice.error }}</p>{% endif %}
 {% if purchase %}<p>{{ invoice.get_buyer_check_display }}</p>{% endif %}
 {% if source %}
@@ -28,6 +28,23 @@
 {% if installments %}<section class="panel"><h2>Parcelas informadas pelo Bling</h2>
 {% for part in installments %}<p>{% firstof part.date part.due_date %} · R$ {{ part.amount }}</p>{% endfor %}
 </section>{% endif %}
+{% endif %}
+{% if purchase and source %}
+<section class="panel">
+{% if invoice.purchase_id %}
+<h2>Rascunho #{{ invoice.purchase_id }} · MVet Agro</h2>
+<p>{{ invoice.purchase.location }} · R$ {{ invoice.purchase.total }} · Confirmação e recebimento indisponíveis.</p>
+{% if invoice.discrepancy %}<p role="alert">A nota mudou após a importação. O rascunho conserva os dados originais.</p>{% endif %}
+{% elif invoice.buyer_check != 'MATCH' %}
+<p>Reconsulte a nota para identificar a Agro como compradora no XML.</p>
+{% elif not invoice.error and not invoice.rejected and not invoice.discrepancy %}
+<h2>Rascunho de compra para estoque</h2>
+<p>Confira o fornecedor, os produtos sugeridos e as parcelas. O rascunho ficará vinculado à nota. Edição, confirmação e recebimento ainda indisponíveis.</p>
+<form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
+{{ draft_form.as_p }}
+<button name="action" value="draft">Criar rascunho na Agro</button></form>
+{% endif %}
+</section>
 {% endif %}
 {% if perms.core.fetch_bling %}<form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 <button>Consultar novamente no Bling</button></form>{% endif %}

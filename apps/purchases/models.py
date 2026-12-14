@@ -66,7 +66,7 @@ class Purchase(models.Model):
     class Meta:
         ordering=['-date','-pk']
         constraints=[
-            models.CheckConstraint(condition=models.Q(company_id=1) | models.Q(status='DRAFT',source='manual',receipt__isnull=True,reversal__isnull=True,received_date__isnull=True,confirmed_by__isnull=True,received_by__isnull=True,cancelled_by__isnull=True,confirmed_at__isnull=True,received_at__isnull=True,cancelled_at__isnull=True),name='purchase_secondary_draft_only'),
+            models.CheckConstraint(condition=models.Q(company_id=1) | (models.Q(source='manual') | (models.Q(company_id=2,source='bling') & ~models.Q(external_id=''))) & models.Q(status='DRAFT',receipt__isnull=True,reversal__isnull=True,received_date__isnull=True,confirmed_by__isnull=True,received_by__isnull=True,cancelled_by__isnull=True,confirmed_at__isnull=True,received_at__isnull=True,cancelled_at__isnull=True),name='purchase_secondary_draft_only'),
             models.UniqueConstraint(fields=['company','key'],name='purchase_owner_request_key'),
             models.UniqueConstraint(fields=['company','supplier','document','series'],name='purchase_owner_document'),
             models.CheckConstraint(condition=models.Q(discount__gte=0,freight__gte=0,other_costs__gte=0,products_total__gte=0,total__gte=0),name='purchase_nonnegative'),models.CheckConstraint(condition=models.Q(discount__lte=models.F('products_total')),name='purchase_discount_limit')]
