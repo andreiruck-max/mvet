@@ -1,3 +1,5 @@
+MVet 3.0 — Vínculo manual por linha nas compras externas da Agro sem correspondência de SKU e unidade. O código fiscal original permanece na nota.
+
 MVet 3.0 — Recebimento integral de compras externas da Agro com custo por CNPJ e depósito. Baixas e estornos continuam disponíveis após a entrada.
 
 MVet 3.0 — Confirmação de compras externas da Agro pelo Bling, com títulos por parcela, baixa parcial ou integral e estorno em conta própria.

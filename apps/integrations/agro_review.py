@@ -140,7 +140,9 @@ def review(request, kind, pk):
     elif draft:
         if form.is_valid():
             try:
-                order = agro_draft(actor=request.user, invoice_id=pk, **form.cleaned_data)
+                order = agro_draft(actor=request.user, invoice_id=pk, **form.cleaned_data,
+                                   selections={i: request.POST[f'sku_{i}'] for i in range(len(invoice.source.get('items', [])))
+                                               if request.POST.get(f'sku_{i}')})
             except ValidationError as exc:
                 messages.error(request, ' '.join(exc.messages))
             except IntegrityError:
@@ -166,12 +168,21 @@ def review(request, kind, pk):
                     Product.objects.filter(sku__in=codes, active=True, kind='SIMPLE')}
     else:
         products = {code: services.resolve(invoice.connection, {'code': code}) for code in codes}
-    for row in items:
-        product = products.get(row.get('code'))
+    linked = purchase and invoice.purchase_id and not invoice.discrepancy
+    saved = list(invoice.purchase.items.select_related('product').order_by('pk')) if linked else []
+    choices = None
+    for index, row in enumerate(items):
+        product = saved[index].product if index < len(saved) else products.get(row.get('code'))
         compatible = product and services.compatible_units(product.unit, row['unit'])
-        lines.append((row, product, compatible))
+        options = None
+        if (purchase and not invoice.purchase_id and not compatible and invoice.buyer_check == 'MATCH'
+                and not invoice.error and not invoice.rejected and not invoice.discrepancy):
+            if choices is None:
+                choices = list(Product.objects.filter(active=True, kind='SIMPLE').order_by('sku'))
+            options = [item for item in choices if services.compatible_units(item.unit, row['unit'])]
+        lines.append((row, product, compatible, options))
     return render(request, 'integrations/agro_review.html', {
-        'receipt_form': receipt_form, 'editor': editor, 'schedule': schedule, 'draft_form': form, 'invoice': invoice, 'purchase': purchase, 'source': source, 'lines': lines,
+        'linked': linked, 'receipt_form': receipt_form, 'editor': editor, 'schedule': schedule, 'draft_form': form, 'invoice': invoice, 'purchase': purchase, 'source': source, 'lines': lines,
         'installments': source.get('installments' if purchase else 'commission_installments', []),
         'queue_url': 'bling_purchase_queue' if purchase else 'bling_queue',
     })
