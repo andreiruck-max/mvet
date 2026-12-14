@@ -253,12 +253,12 @@ def create_draft(*, actor, invoice_id, revision, supplier, location, products, d
 
 
 @transaction.atomic
-def agro_draft(*, actor, invoice_id, revision, location):
+def agro_draft(*, actor, invoice_id, revision, location, selections=None):
     invoice = _lock_agro_invoice(actor, invoice_id)
     if invoice.purchase_id:
         return invoice.purchase
     _check_agro_source(invoice, revision)
-    return _import_agro_invoice(actor, invoice, location)
+    return _import_agro_invoice(actor, invoice, location, selections or {})
 
 
 def _lock_agro_invoice(actor, invoice_id):
@@ -290,7 +290,17 @@ def _check_agro_source(invoice, revision):
     return document
 
 
-def _import_agro_invoice(actor, invoice, location):
+def _agro_product_matches(invoice, index, product, row):
+    from .services import compatible_units
+    if not product or not product.active or product.kind != 'SIMPLE' or not compatible_units(product.unit, row['unit']):
+        return False
+    link = invoice.review_overrides.get('agro_products', {}).get(str(index))
+    if link is None:
+        return product.sku == row['code']
+    return link == {'id': product.pk, 'sku': product.sku, 'code': row['code']}
+
+
+def _import_agro_invoice(actor, invoice, location, selections):
     from .services import compatible_units
     from apps.purchases.models import Supplier
     source = invoice.source
@@ -299,14 +309,27 @@ def _import_agro_invoice(actor, invoice, location):
     if not supplier:
         raise ValidationError('Cadastre o fornecedor da nota antes de criar o rascunho.')
     rows = source['items']
+    if set(selections) - set(range(len(rows))):
+        raise ValidationError('Confira as linhas da nota.')
+    codes = {r['code'] for r in rows} | set(selections.values())
     catalog = {p.sku:p for p in Product.objects.select_for_update().filter(
-        active=True,kind='SIMPLE',sku__in=[r['code'] for r in rows]).order_by('pk')}
+        active=True, kind='SIMPLE', sku__in=codes).order_by('pk')}
     products = []
-    for row in rows:
+    links = {}
+    for index, row in enumerate(rows):
         product = catalog.get(row['code'])
-        if not product or not compatible_units(product.unit,row['unit']):
+        if index in selections:
+            if product and compatible_units(product.unit, row['unit']):
+                raise ValidationError('O SKU já corresponde a um produto. Reabra a nota.')
+            product = catalog.get(selections[index])
+            if product:
+                links[str(index)] = {'id': product.pk, 'sku': product.sku, 'code': row['code']}
+        if not product or not compatible_units(product.unit, row['unit']):
             raise ValidationError('Confira o SKU e a unidade de ' + row['name'] + '.')
         products.append(product)
+    if links:
+        invoice.review_overrides = {**invoice.review_overrides, 'agro_products': links}
+        audit(actor, invoice, 'bling_agro_link_products', after={'links': links})
     return _build_draft(actor=actor,invoice=invoice,supplier=supplier,location=location,products=products,
         discount=Decimal(source.get('discount','0'))-sum(Decimal(r.get('discount','0')) for r in rows),
         freight=Decimal(source.get('freight','0')),other_costs=Decimal(source.get('other_costs','0')),
@@ -317,7 +340,6 @@ def _import_agro_invoice(actor, invoice, location):
 def confirm_agro_draft(*, actor, invoice_id, revision, purchase_revision):
     from apps.purchases.models import Purchase, Supplier
     from apps.finance.models import FinancialAccount
-    from .services import compatible_units
 
     require(actor, 'core.confirm_purchases')
     invoice = _lock_agro_invoice(actor, invoice_id)
@@ -339,10 +361,9 @@ def confirm_agro_draft(*, actor, invoice_id, revision, purchase_revision):
     rows = invoice.approved_source['items']
     lines = list(order.items.select_related('product').order_by('pk'))
     if len(lines) != len(rows) or any(
-            not line.moves_stock or not line.product or line.product.sku != row['code']
-            or line.product.kind != 'SIMPLE' or not compatible_units(line.product.unit, row['unit'])
+            not line.moves_stock or not _agro_product_matches(invoice, index, line.product, row)
             or line.quantity != Decimal(row['quantity']) or line.unit_cost != Decimal(row['price'])
-            for line, row in zip(lines, rows)):
+            for index, (line, row) in enumerate(zip(lines, rows))):
         raise ValidationError('Confira os produtos, as unidades e os valores da nota.')
     return purchases._confirm_locked(order, actor, purchase_revision)
 
@@ -350,7 +371,6 @@ def confirm_agro_draft(*, actor, invoice_id, revision, purchase_revision):
 @transaction.atomic
 def receive_agro_purchase(*, actor, invoice_id, revision, purchase_revision, date):
     from apps.purchases.models import Purchase, Supplier
-    from .services import compatible_units
 
     require(actor, 'core.receive_purchases')
     invoice = _lock_agro_invoice(actor, invoice_id)
@@ -374,10 +394,9 @@ def receive_agro_purchase(*, actor, invoice_id, revision, purchase_revision, dat
         pk__in=[i.product_id for i in lines]).order_by('pk')}
     if not lines or len(lines) != len(rows) or any(
             not item.moves_stock or item.movement_id or item.product_id not in products
-            or products[item.product_id].sku != row['code']
-            or not compatible_units(products[item.product_id].unit, row['unit'])
+            or not _agro_product_matches(invoice, index, products[item.product_id], row)
             or item.quantity != Decimal(row['quantity']) or item.unit_cost != Decimal(row['price'])
-            for item, row in zip(lines, rows)):
+            for index, (item, row) in enumerate(zip(lines, rows))):
         raise ValidationError('Confira os produtos, as quantidades e as unidades da nota.')
     return purchases._receive_locked(order, actor, date, purchase_revision)
 
@@ -386,7 +405,6 @@ def receive_agro_purchase(*, actor, invoice_id, revision, purchase_revision, dat
 def edit_agro_draft(*, actor, invoice_id, revision, purchase_revision, location, account,
                     external_freight, notes, installments):
     from apps.purchases.models import Purchase, Supplier
-    from .services import compatible_units
 
     invoice = _lock_agro_invoice(actor, invoice_id)
     document = _check_agro_source(invoice, revision)
@@ -405,9 +423,8 @@ def edit_agro_draft(*, actor, invoice_id, revision, purchase_revision, location,
     if len(rows) != len(lines):
         raise ValidationError('As linhas da compra divergem da nota.')
     items = []
-    for line, row in zip(lines, rows):
-        if (not line.moves_stock or not line.product_id or line.product.sku != row['code']
-                or not compatible_units(line.product.unit, row['unit'])):
+    for index, (line, row) in enumerate(zip(lines, rows)):
+        if (not line.moves_stock or not line.product_id or not _agro_product_matches(invoice, index, line.product, row)):
             raise ValidationError('Confira o SKU e a unidade de ' + row['name'] + '.')
         item = {key: getattr(line, key) for key in (
             'product_id', 'quantity', 'unit_cost', 'discount', 'ncm', 'ipi', 'st', 'difal',

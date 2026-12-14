@@ -19,11 +19,18 @@
 <section class="panel">
 <h2>Itens da nota</h2>
 <div style="overflow-x:auto"><table>
-<thead><tr><th>SKU e descrição</th><th>CFOP</th><th>Quantidade</th><th>Unitário fiscal (R$)</th><th>Unitário gerencial (R$)</th><th>Produto local sugerido</th></tr></thead>
-<tbody>{% for row, product, compatible in lines %}
+<thead><tr><th>SKU e descrição</th><th>CFOP</th><th>Quantidade</th><th>Unitário fiscal (R$)</th><th>Unitário gerencial (R$)</th><th>Produto local {% if linked %}vinculado{% else %}sugerido{% endif %}</th></tr></thead>
+<tbody>{% for row, product, compatible, options in lines %}
 <tr><td>{{ row.code|default:"Sem SKU" }} · {{ row.name }}</td><td>{{ row.cfop }}</td><td>{{ row.quantity }} {{ row.unit }}</td>
 <td>{{ row.fiscal_price|default:row.price }}</td><td>{{ row.price }}</td>
-<td>{% if product %}{{ product.sku }} · {{ product.name }}{% if not compatible %} · Unidade divergente ({{ product.unit }}){% endif %}{% else %}Sem correspondência{% endif %}</td></tr>
+<td>{% if product %}{{ product.sku }} · {{ product.name }}{% if not compatible %} · Unidade divergente ({{ product.unit }}){% endif %}{% else %}Sem correspondência{% endif %}
+{% if options != None %}
+{% if options %}<label>Vincular nesta nota
+<select required form="agro-draft" name="sku_{{ forloop.counter0 }}">
+<option value="">Escolha o produto</option>
+{% for option in options %}<option value="{{ option.sku }}">{{ option }} · {{ option.unit }}</option>{% endfor %}
+</select></label>{% else %}<p>Nenhum produto ativo com unidade compatível.</p>{% endif %}
+{% endif %}</td></tr>
 {% endfor %}</tbody></table></div>
 </section>
 {% if installments %}<section class="panel"><h2>Parcelas informadas pelo Bling</h2>
@@ -87,7 +94,7 @@
 {% elif not invoice.error and not invoice.rejected and not invoice.discrepancy %}
 <h2>Rascunho de compra para estoque</h2>
 <p>Confira o fornecedor, os produtos sugeridos e as parcelas. O rascunho ficará vinculado à nota. Confira as parcelas antes de confirmar.</p>
-<form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
+<form id="agro-draft" method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 {{ draft_form.as_p }}
 <button name="action" value="draft">Criar rascunho na Agro</button></form>
 {% endif %}

@@ -438,3 +438,42 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertNotContains(self.client.get(url), 'Receber compra no estoque')
         self.assertEqual(self.client.post(url, data).status_code, 403)
         self.assertFalse(StockMovement.objects.filter(company_id=2).exists())
+
+    def test_manual_link_survives_edit_confirmation_and_receipt(self):
+        from .test_purchase_import import SUPPLIER
+        url, data = self.draft_data()
+        raw = incoming(_xml_buyer={'issuer': SUPPLIER, 'direction': '1', 'recipient': self.buy.connection.issuer})
+        raw['itens'][0]['codigo'] = ''
+        invoice = purchase_services.stage(actor=self.actor, connection=self.buy.connection, payload=raw)
+        data.update(revision=invoice.revision)
+        self.assertContains(self.client.get(url), 'name="sku_0"')
+        self.client.post(url, data)
+        self.assertFalse(Purchase.objects.exists())
+        data['sku_0'] = self.product.sku
+        for _ in range(2):
+            self.client.post(url, data)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.approved_source['items'][0]['code'], '')
+        self.assertEqual(invoice.review_overrides['agro_products']['0']['id'], self.product.pk)
+        self.assertContains(self.client.get(url), 'Produto local vinculado')
+        order = Purchase.objects.get()
+        data.update(revision=invoice.revision, purchase_revision=order.revision, action='edit',
+                    external_freight='0', **{'installments-TOTAL_FORMS':'1','installments-INITIAL_FORMS':'1',
+                    'installments-0-amount':'100', 'installments-0-due_date':order.installments.get().due_date.isoformat()})
+        self.client.post(url, data)
+        order.refresh_from_db()
+        self.assertEqual(order.revision, 2)
+        self.client.post(url, dict(data, action='confirm', purchase_revision=2))
+        order.refresh_from_db()
+        self.assertEqual(order.status, 'ORDERED')
+        self.client.post(url, dict(data, action='receive', purchase_revision=order.revision, date=order.date))
+        self.assertEqual(StockMovement.objects.get(company_id=2).product_id, self.product.pk)
+
+    def test_link_cannot_replace_exact_match_or_bypass_unit_check(self):
+        url, data = self.draft_data()
+        self.client.post(url, dict(data, sku_0=self.product.sku))
+        self.assertFalse(Purchase.objects.exists())
+        self.product.unit = 'KG'
+        self.product.save()
+        self.client.post(url, dict(data, sku_0=self.product.sku))
+        self.assertFalse(Purchase.objects.exists())
