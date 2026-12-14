@@ -211,6 +211,10 @@ def save_configuration(*,actor,model,data,pk=None,company_id=1):
         from .tax_access import require_tax_management
         require_tax_management(actor, company_id)
         fields = {'name','rate','base','starts_on','ends_on','active'}
+    elif company_id == 2:
+        from .tax_access import require_agro_configuration
+        require_agro_configuration(actor, 'core.manage_channels')
+        fields = {'name', 'active'}
     else:
         _require_owner(company_id, actor)
         require(actor,'core.manage_channels')

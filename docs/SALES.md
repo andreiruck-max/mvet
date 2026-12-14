@@ -170,3 +170,9 @@ a operação é desfeita e exige conciliação das reposições intermediárias.
 Vendas com correção manual de CMV também exigem conferência individual.
 A geração de parcelas da NF segue pendente. A restrição de ativação da
 segunda empresa continua vigente neste estágio do projeto.
+
+## MVet Agro ativa no laboratório 3.0
+
+Em **Contexto empresarial**, selecione **MVet Agro**. Quem administra canais nessa empresa pode abrir **Canais de venda da Agro**, cadastrar, editar e inativar canais. Não há seleção de comissionados da Mercadovet. Quem administra impostos da Agro pode abrir **Regras tributárias da Agro**, inclusive para manter as regras preparadas antes da ativação.
+
+Para mudar o percentual ou a base, use **Alíquota e vigência** e informe o motivo. Datas anteriores a hoje exigem permissão de alteração retroativa na Agro. Confira o histórico para ver alíquotas futuras. Os cadastros não habilitam a confirmação de vendas da Agro (ADR 0116).

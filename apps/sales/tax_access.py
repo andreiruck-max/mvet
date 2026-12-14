@@ -10,15 +10,23 @@ from apps.core.services import require
 from .models import Sale
 
 
+def require_agro_configuration(actor, *permissions):
+    scope = getattr(actor, '_mvet_company_scope', None)
+    if (not getattr(settings, 'COMPANY_CONTEXT_ENABLED', False) or not scope
+            or scope.group or scope.company_ids != (2,)
+            or not all(has_company_permission(actor, 2, code) for code in permissions)):
+        raise PermissionDenied
+
+
 def require_tax_management(actor, company_id, *, retroactive=False):
     scope = getattr(actor, '_mvet_company_scope', None)
-    if scope is not None:
-        # While operations are primary-only, preparation starts in the individual
-        # admin area. Never interpret Group as permission to write both companies.
-        scope.require_operation()
     permissions = ['core.manage_taxes']
     if retroactive:
         permissions.append('core.retroactive_taxes')
+    if company_id == 2 and scope and scope.company_ids == (2,):
+        return require_agro_configuration(actor, *permissions)
+    if scope is not None:
+        scope.require_operation()
     if not getattr(settings, 'COMPANY_CONTEXT_ENABLED', False):
         if company_id != 1:
             raise PermissionDenied

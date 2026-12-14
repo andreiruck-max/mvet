@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.urls import reverse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.decorators.http import require_POST
@@ -132,6 +132,17 @@ def sale_result(request,pk):
     if request.user.has_perm('core.view_costs'):result['cmv']=str(sale.effective_cmv)
     return JsonResponse(result)
 
+def _check_agro_request(request):
+    from django.conf import settings
+    if not getattr(settings, 'COMPANY_CONTEXT_ENABLED', False):
+        raise Http404
+    scope = getattr(request, 'company_scope', None)
+    if not scope or scope.group or scope.company_ids != (2,):
+        raise PermissionDenied
+    if request.method == 'POST' and request.POST.getlist('sales_company') != ['2']:
+        return HttpResponse('Confira a empresa e recarregue a página.', status=409)
+
+
 def _tax_setup_target(request, company_id):
     from django.conf import settings
     from apps.accounts.access import master
@@ -143,24 +154,34 @@ def _tax_setup_target(request, company_id):
 
 
 @login_required
-def configuration(request, kind, pk=None, company_id=None):
+def configuration(request, kind, pk=None, company_id=None, agro=False):
     from django.utils import timezone
     from .tax_access import require_tax_management
     choices={'canais':(SalesChannel,ChannelForm,'Canais de venda'),'impostos':(TaxRule,TaxForm,'Regras tributárias')}
     if kind not in choices or (company_id is not None and kind != 'impostos'):
         raise PermissionDenied
     target = _tax_setup_target(request, company_id) if company_id is not None else None
-    owner_id = target.pk if target else 1
+    if agro:
+        conflict = _check_agro_request(request)
+        if conflict:
+            return conflict
+    owner_id = 2 if agro else (target.pk if target else 1)
     model, form_class, title = choices[kind]
     today = timezone.localdate()
     if model is TaxRule:
         require_tax_management(request.user, owner_id)
         rows = configuration_rules(owner_id, today)
     else:
-        require(request.user,'core.manage_channels')
+        if agro:
+            from .forms import AgroChannelForm
+            from .tax_access import require_agro_configuration
+            require_agro_configuration(request.user, 'core.manage_channels')
+            form_class = AgroChannelForm
+        else:
+            require(request.user,'core.manage_channels')
         rows = model.objects.filter(company_id=owner_id)
     obj = get_object_or_404(rows, pk=pk) if pk is not None else model(company_id=owner_id)
-    list_url = reverse('company_tax_rules', args=[owner_id]) if target else reverse('sales_configuration', args=[kind])
+    list_url = reverse('company_tax_rules', args=[owner_id]) if target else reverse('agro_sales_configuration' if agro else 'sales_configuration', args=[kind])
     form = form_class(request.POST if request.method == 'POST' else None, instance=obj)
     if request.method=='POST' and form.is_valid():
         try:
@@ -174,16 +195,20 @@ def configuration(request, kind, pk=None, company_id=None):
         for row in page:
             row.effective_base_label = bases[row.effective_base]
     return render(request,'sales/configuration.html',{'form':form,'kind':kind,'title':title,
-        'setup_company':target,'list_url':list_url,'today':today,
+        'agro':agro,'setup_company':target,'list_url':list_url,'today':today,
         'page':page})
 
 
 @login_required
-def tax_change(request, pk, company_id=None):
+def tax_change(request, pk, company_id=None, agro=False):
     from django.utils import timezone
     from .tax_access import require_tax_management
     target = _tax_setup_target(request, company_id) if company_id is not None else None
-    owner_id = target.pk if target else 1
+    if agro:
+        conflict = _check_agro_request(request)
+        if conflict:
+            return conflict
+    owner_id = 2 if agro else (target.pk if target else 1)
     require_tax_management(request.user, owner_id)
     rule = get_object_or_404(TaxRule, pk=pk, company_id=owner_id)
     rate,base,_=effective_terms(rule,timezone.localdate())
@@ -194,12 +219,15 @@ def tax_change(request, pk, company_id=None):
     if request.method=='POST' and form.is_valid():
         try:
             change,count=change_rate(actor=request.user,rule_id=pk,company_id=owner_id,**form.cleaned_data)
+            if agro:
+                messages.success(request, 'Alíquota registrada para a MVet Agro.')
+                return redirect('agro_tax_change', pk=pk)
             messages.success(request, 'Alíquota registrada.' if target else f'Alíquota registrada. {count} venda(s) recalculada(s).')
             return redirect('company_tax_change',company_id=owner_id,pk=pk) if target else redirect('tax_change',pk=pk)
         except ValidationError as exc:form.add_error(None,'; '.join(exc.messages))
-    list_url = reverse('company_tax_rules', args=[owner_id]) if target else reverse('sales_configuration', args=['impostos'])
+    list_url = reverse('company_tax_rules', args=[owner_id]) if target else reverse('agro_sales_configuration' if agro else 'sales_configuration', args=['impostos'])
     return render(request,'sales/tax_change.html',{'form':form,'rule':rule,'rate':rate,
-        'setup_company':target,'list_url':list_url,'today':timezone.localdate(),'changes':changes.select_related('actor')})
+        'agro':agro,'setup_company':target,'list_url':list_url,'today':timezone.localdate(),'changes':changes.select_related('actor')})
 
 
 @login_required
