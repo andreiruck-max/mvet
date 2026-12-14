@@ -518,3 +518,22 @@ def set_rejected(*, actor, invoice_id, revision, rejected):
         audit(actor, invoice, 'bling_purchase_reject' if rejected else 'bling_purchase_reopen',
               after={'rejected': rejected})
     return invoice
+
+
+@transaction.atomic
+def cancel_agro_purchase(*, actor, invoice_id, revision, purchase_revision, reason):
+    from apps.purchases.models import Purchase
+    require(actor, 'core.cancel_purchases')
+    invoice = _lock_agro_invoice(actor, invoice_id)
+    order = Purchase.objects.select_for_update().filter(
+        pk=invoice.purchase_id, company_id=2, source='bling', acquisition_kind='NORMAL',
+        external_id=invoice.external_id).first()
+    if not order or not invoice.approved_source:
+        raise ValidationError('Confira o vínculo da compra com a NF-e da Agro.')
+    if order.status == 'CANCELLED':
+        return order
+    if invoice.revision != revision or order.revision != purchase_revision:
+        raise ValidationError('A nota ou a compra mudou. Reabra a conferência.')
+    if order.status not in ('ORDERED', 'RECEIVED'):
+        raise ValidationError('Somente compras confirmadas podem ser canceladas.')
+    return purchases._cancel_agro_locked(order, actor, reason)

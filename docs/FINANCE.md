@@ -1,6 +1,6 @@
 ## Parcelas de compras externas da Agro
 
-Abra **Contas a pagar da Agro** e selecione a parcela pelo número da compra. Informe a conta efetiva da Agro e registre a baixa parcial ou integral. O estorno reabre o principal. O registro no MVet não envia ordens ao banco. A confirmação da compra mantém o caixa inalterado.
+Abra **Contas a pagar da Agro** e selecione a parcela pelo número da compra. Informe a conta efetiva da Agro e registre a baixa parcial ou integral. O estorno reabre o principal. O registro no MVet não envia ordens ao banco. A confirmação da compra mantém o caixa inalterado. Para cancelar uma compra externa, estorne todas as baixas na conta da Agro. Depois cancele a compra na conferência da nota. O histórico bancário permanece disponível.
 
 Atualização 03/11/2026: fluxo de caixa abre em Somente realizado, inclusive ao limpar filtros ou consultar sem informar visão. Realizado + previsto continua disponível por seleção explícita. Exportações usam o mesmo padrão. Nenhuma alteração em lançamentos ou cálculos.
 

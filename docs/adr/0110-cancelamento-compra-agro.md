@@ -1,0 +1,7 @@
+# 0110 — Cancelamento de compras externas confirmadas da Agro
+
+A extensão das ADRs 0107 e 0108 permite cancelar integralmente compras normais da Agro vinculadas ao Bling antes ou depois da entrada. A operação exige contexto individual da compradora, identificação no XML, autorização de compras e cancelamento, revisão atual e motivo. Uma divergência posterior do documento não substitui os dados da compra. A decisão local preserva a NF-e, seu vínculo único, o recebimento e o histórico bancário. Reenvio não produz outro estorno.
+
+O serviço bloqueia a origem e a compra. Obrigações fiscais em aberto, fornecimento já apropriado e parcelas com pagamento ativo bloqueiam a transição. A mesma transação cancela títulos e parcelas e registra o responsável. Se houve entrada, bloqueia produtos por ID crescente e verifica a última operação ativa da proprietária. Desfaz as linhas em ordem inversa, preserva o valor e a diferença de custo com sinais opostos e restaura a referência local. A quantidade física reflete o estorno uma vez.
+
+A migração 0023 exige vínculo das parcelas canceladas com a compra cancelada ao concluir a transação. A compra requer todos os títulos cancelados e, após recebimento, uma operação inversa da Agro com os mesmos produtos, locais e custos. Ensaiar o bloqueio das tabelas em cópia representativa. A reversão para 0022 exige ausência de cancelamentos da Agro. Havendo histórico novo, avaliar restauração da cópia anterior em ambiente separado, sem apagar os lançamentos.
