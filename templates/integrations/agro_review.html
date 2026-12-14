@@ -33,13 +33,25 @@
 {% if purchase and source %}
 <section class="panel">
 {% if invoice.purchase_id %}
-{% if invoice.purchase.status == 'ORDERED' %}
+{% if invoice.purchase.status == 'ORDERED' or invoice.purchase.status == 'RECEIVED' %}
 <h2>Compra #{{ invoice.purchase_id }} confirmada · MVet Agro</h2>
+{% if invoice.purchase.status == 'RECEIVED' %}
+<p>Recebida em {{ invoice.purchase.received_date|date:'d/m/Y' }} · {{ invoice.purchase.location }} · Movimento #{{ invoice.purchase.receipt_id }}</p>
+{% else %}
 <p>Parcelas lançadas a pagar. Recebimento físico pendente.</p>
+{% if receipt_form %}
+<form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
+<h3>Receber em {{ invoice.purchase.location }}</h3>
+<p>Confira todas as quantidades acima. A entrada integral inclui o frete externo de R$ {{ invoice.purchase.external_freight|floatformat:2 }} no custo de aquisição de R$ {{ invoice.purchase.acquisition_total|floatformat:2 }}.</p>
+{{ receipt_form.as_p }}
+<button name="action" value="receive">Receber compra no estoque da Agro</button>
+</form>
+{% endif %}
+{% endif %}
 {% if perms.core.view_finance %}<a href="{% url 'company_payables' %}">Contas a pagar da Agro</a>{% endif %}
 {% else %}
 <h2>Rascunho #{{ invoice.purchase_id }} · MVet Agro</h2>
-<p>{{ invoice.purchase.location }} · R$ {{ invoice.purchase.total }} · Recebimento físico indisponível.</p>
+<p>{{ invoice.purchase.location }} · R$ {{ invoice.purchase.total }} · Confirme para liberar o recebimento.</p>
 {% if editor %}
 <p>Custo de aquisição com frete externo R$ {{ invoice.purchase.acquisition_total|floatformat:2 }}</p>
 <form id="purchase-import-form" method="post">

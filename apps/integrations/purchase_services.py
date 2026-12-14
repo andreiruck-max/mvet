@@ -327,7 +327,7 @@ def confirm_agro_draft(*, actor, invoice_id, revision, purchase_revision):
         external_id=invoice.external_id).first()
     if not order or invoice.approved_source != invoice.source:
         raise ValidationError('Reabra a compra para conferir sua origem.')
-    if order.status == 'ORDERED':
+    if order.status in ('ORDERED', 'RECEIVED'):
         return order
     if order.status != 'DRAFT' or order.total <= 0 or order.total != Decimal(invoice.approved_source['total']):
         raise ValidationError('Confira a situação e o total da nota.')
@@ -345,6 +345,41 @@ def confirm_agro_draft(*, actor, invoice_id, revision, purchase_revision):
             for line, row in zip(lines, rows)):
         raise ValidationError('Confira os produtos, as unidades e os valores da nota.')
     return purchases._confirm_locked(order, actor, purchase_revision)
+
+
+@transaction.atomic
+def receive_agro_purchase(*, actor, invoice_id, revision, purchase_revision, date):
+    from apps.purchases.models import Purchase, Supplier
+    from .services import compatible_units
+
+    require(actor, 'core.receive_purchases')
+    invoice = _lock_agro_invoice(actor, invoice_id)
+    document = _check_agro_source(invoice, revision)
+    order = Purchase.objects.select_for_update().filter(
+        pk=invoice.purchase_id, company_id=2, source='bling', acquisition_kind='NORMAL',
+        external_id=invoice.external_id).first()
+    if not order or invoice.approved_source != invoice.source:
+        raise ValidationError('Confira a origem da compra antes de receber.')
+    if order.status == 'RECEIVED':
+        if date != order.received_date:
+            raise ValidationError('Compra já recebida em outra data.')
+        return order
+    if order.status != 'ORDERED' or order.revision != purchase_revision:
+        raise ValidationError('Reabra a compra confirmada antes de receber.')
+    if not Supplier.objects.select_for_update().filter(pk=order.supplier_id, document=document).exists():
+        raise ValidationError('O fornecedor mudou após a confirmação.')
+    lines = list(order.items.order_by('pk'))
+    rows = invoice.approved_source['items']
+    products = {p.pk: p for p in Product.objects.select_for_update().filter(
+        pk__in=[i.product_id for i in lines]).order_by('pk')}
+    if not lines or len(lines) != len(rows) or any(
+            not item.moves_stock or item.movement_id or item.product_id not in products
+            or products[item.product_id].sku != row['code']
+            or not compatible_units(products[item.product_id].unit, row['unit'])
+            or item.quantity != Decimal(row['quantity']) or item.unit_cost != Decimal(row['price'])
+            for item, row in zip(lines, rows)):
+        raise ValidationError('Confira os produtos, as quantidades e as unidades da nota.')
+    return purchases._receive_locked(order, actor, date, purchase_revision)
 
 
 @transaction.atomic

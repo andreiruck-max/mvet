@@ -272,6 +272,9 @@ class AgroReviewTests(Fixture, TestCase):
             self.assertRedirects(self.client.post(pay,post),pay)
         title.refresh_from_db()
         self.assertEqual(title.remaining,35)
+        self.assertContains(self.client.post(url, dict(data, action='receive', purchase_revision=3,
+                                                      date=title.date), follow=True), 'Recebida em')
+        self.assertContains(self.client.get(reverse('company_payables')), pay)
         entry = FinancialEntry.objects.get()
         self.assertEqual((entry.company_id,entry.amount),(2,-25))
         undo = reverse('agro_payment_reverse',args=[title.pk,entry.operation_id])
@@ -279,6 +282,10 @@ class AgroReviewTests(Fixture, TestCase):
         title.refresh_from_db()
         self.assertEqual(title.remaining,60)
         self.assertEqual(sum(FinancialEntry.objects.values_list('amount',flat=True)),0)
+        self.assertRedirects(self.client.post(pay, dict(post, key=uuid4(), revision=title.revision,
+                                                        principal='60', actual='60')), pay)
+        title.refresh_from_db()
+        self.assertEqual(title.remaining, 0)
 
     def test_confirmation_rejects_wrong_context_and_buyer(self):
         url, data = self.edit_data()
@@ -320,3 +327,114 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertNotContains(self.client.get(url), 'Confirmar compra e gerar títulos')
         self.assertEqual(self.client.post(url, dict(data, action='confirm')).status_code, 403)
         self.assertFalse(FinancialTitle.objects.exists())
+
+    def receipt_data(self):
+        url, data = self.edit_data()
+        self.client.post(url, data)
+        data.update(action='confirm', purchase_revision=2)
+        self.client.post(url, data)
+        order = Purchase.objects.get()
+        self.assertEqual(order.status, 'ORDERED')
+        return url, dict(action='receive', date=order.date, revision=self.buy.revision,
+                         purchase_revision=order.revision, bling_company='2')
+
+    def test_receive_once_preserves_primary_balance_and_supplier_debt(self):
+        from decimal import Decimal
+        from apps.inventory.models import StockBalance
+        from apps.finance.models import FinancialEntry
+        url, data = self.receipt_data()
+        titles = list(FinancialTitle.objects.values_list('pk', 'amount', 'settled'))
+        for _ in range(2):
+            self.assertContains(self.client.post(url, data, follow=True), 'Recebida em')
+        order = Purchase.objects.get()
+        self.assertEqual(order.status, 'RECEIVED')
+        self.assertEqual(order.receipt.movements.get(), order.items.get().movement)
+        self.assertEqual(StockMovement.objects.filter(company_id=2).count(), 1)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.quantity, 12)
+        primary = StockBalance.objects.get(company_id=1)
+        agro = StockBalance.objects.get(company_id=2)
+        self.assertEqual((primary.quantity, primary.value, primary.average_cost), (10, 50, 5))
+        self.assertEqual((agro.quantity, agro.value, agro.average_cost),
+                         (2, Decimal('112.50'), Decimal('56.25')))
+        self.assertEqual(list(FinancialTitle.objects.values_list('pk','amount','settled')), titles)
+        self.assertFalse(FinancialEntry.objects.exists())
+        self.assertNotContains(self.client.get(url), 'Receber compra no estoque')
+
+    def test_receipt_checks_date_revision_discrepancy_and_session(self):
+        from datetime import timedelta
+        url, data = self.receipt_data()
+        for invalid in (dict(purchase_revision=1), dict(revision=999),
+                        dict(date=data['date']-timedelta(days=1)), dict(date=data['date']+timedelta(days=1))):
+            self.client.post(url,dict(data, **invalid))
+        self.select('1')
+        self.assertEqual(self.client.post(url,data).status_code,409)
+        self.select('2')
+        self.buy.discrepancy=True
+        self.buy.save(update_fields=['discrepancy'])
+        self.client.post(url,data)
+        self.assertEqual(Purchase.objects.get().status,'ORDERED')
+        self.assertFalse(StockMovement.objects.filter(company_id=2).exists())
+
+    def test_receipt_failure_after_stock_update_rolls_back(self):
+        from django.core.exceptions import ValidationError
+        from apps.purchases import services as purchases
+        from apps.inventory.models import StockBalance
+        url, data = self.receipt_data()
+        apply = purchases._apply
+
+        def fail(*args, **kwargs):
+            apply(*args, **kwargs)
+            raise ValidationError('Falha simulada após entrada')
+
+        with patch.object(purchases, '_apply', side_effect=fail):
+            self.assertContains(self.client.post(url,data,follow=True), 'Falha simulada após entrada')
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.quantity,10)
+        self.assertFalse(StockBalance.objects.filter(company_id=2).exists())
+        self.assertFalse(StockMovement.objects.filter(company_id=2).exists())
+        self.assertEqual(Purchase.objects.get().status,'ORDERED')
+
+    def test_weighted_cost_for_two_receipts_in_shared_depot(self):
+        from decimal import Decimal
+        from django.core.management import call_command
+        from django.db import connection
+        from apps.inventory.models import StockBalance
+        from .test_purchase_import import SUPPLIER
+        url, data = self.receipt_data()
+        self.client.post(url, data)
+        incoming_data = incoming(id=1001, numero='124', valorNota='120.00',
+                                 _xml_buyer={'issuer': SUPPLIER, 'direction': '1',
+                                             'recipient': self.buy.connection.issuer})
+        incoming_data['chaveAcesso'] = incoming_data['chaveAcesso'].replace('1231','1241')
+        incoming_data['itens'][0]['valor'] = '60'
+        incoming_data['parcelas'][0]['valor'] = '120.00'
+        invoice = purchase_services.stage(actor=self.actor, connection=self.buy.connection, payload=incoming_data)
+        order = purchase_services.agro_draft(actor=self.actor, invoice_id=invoice.pk,
+                                              revision=invoice.revision, location=self.location)
+        invoice.refresh_from_db()
+        args = dict(actor=self.actor, invoice_id=invoice.pk, revision=invoice.revision)
+        order = purchase_services.confirm_agro_draft(**args, purchase_revision=order.revision)
+        purchase_services.receive_agro_purchase(**args, purchase_revision=order.revision, date=order.date)
+        with connection.cursor() as cursor:
+            cursor.execute('SET CONSTRAINTS agro_item_receipt IMMEDIATE')
+        balance = StockBalance.objects.get(company_id=2)
+        self.assertEqual((balance.quantity, balance.value, balance.average_cost),
+                         (4, Decimal('232.50'), Decimal('58.125000')))
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.quantity,14)
+        self.assertEqual(StockBalance.objects.get(company_id=1).average_cost,5)
+        call_command('check_inventory')
+
+    def test_confirmation_permission_does_not_grant_receipt(self):
+        from django.contrib.auth.models import User
+        from apps.accounts.models import UserCompanyAccess
+        url, data = self.receipt_data()
+        user = User.objects.create_user('agro-confirm-only')
+        UserCompanyAccess.objects.create(user=user, company_id=2,
+            rules={'core.operate_purchases': True, 'core.confirm_purchases': True})
+        self.client.force_login(user)
+        self.select('2')
+        self.assertNotContains(self.client.get(url), 'Receber compra no estoque')
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.assertFalse(StockMovement.objects.filter(company_id=2).exists())

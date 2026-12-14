@@ -15,7 +15,7 @@ from apps.finance.models import FinancialAccount
 from apps.inventory.models import StockLocation
 from apps.products.models import Product
 from apps.purchases.forms import Installments
-from .purchase_services import agro_draft, edit_agro_draft, confirm_agro_draft
+from .purchase_services import agro_draft, edit_agro_draft, confirm_agro_draft, receive_agro_purchase
 from . import bling, services
 from .models import InvoiceImport, PurchaseInvoiceImport
 
@@ -28,6 +28,11 @@ class DraftForm(forms.Form):
 class ConfirmForm(forms.Form):
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
     purchase_revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
+
+
+class ReceiptForm(ConfirmForm):
+    date = forms.DateField(label='Data do recebimento', initial=timezone.localdate,
+                           widget=forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'))
 
 
 class DraftEditForm(DraftForm):
@@ -67,6 +72,27 @@ def review(request, kind, pk):
     model = PurchaseInvoiceImport if purchase else InvoiceImport
     invoice = get_object_or_404(model.objects.select_related('connection', 'connection__company'),
                                 pk=pk, connection__company_id=2)
+    receiving = request.method == 'POST' and request.POST.get('action') == 'receive'
+    receipt_form = None
+    if receiving:
+        if not purchase:
+            raise PermissionDenied
+        require(request.user, 'core.receive_purchases')
+        receipt_form = ReceiptForm(request.POST)
+        if receipt_form.is_valid():
+            try:
+                receive_agro_purchase(actor=request.user, invoice_id=pk, **receipt_form.cleaned_data)
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
+            else:
+                messages.success(request, 'Recebimento registrado no estoque da Agro.')
+        else:
+            messages.error(request, 'Confira a data e a versão da compra.')
+        return redirect('bling_agro_review', kind=kind, pk=pk)
+    if (purchase and invoice.purchase_id and invoice.purchase.status == 'ORDERED'
+            and request.user.has_perm('core.receive_purchases') and not invoice.discrepancy
+            and not invoice.rejected and not invoice.error and invoice.buyer_check == 'MATCH'):
+        receipt_form = ReceiptForm(initial={'revision': invoice.revision, 'purchase_revision': invoice.purchase.revision})
     if request.method == 'POST' and request.POST.get('action') == 'confirm':
         if not purchase:
             raise PermissionDenied
@@ -145,7 +171,7 @@ def review(request, kind, pk):
         compatible = product and services.compatible_units(product.unit, row['unit'])
         lines.append((row, product, compatible))
     return render(request, 'integrations/agro_review.html', {
-        'editor': editor, 'schedule': schedule, 'draft_form': form, 'invoice': invoice, 'purchase': purchase, 'source': source, 'lines': lines,
+        'receipt_form': receipt_form, 'editor': editor, 'schedule': schedule, 'draft_form': form, 'invoice': invoice, 'purchase': purchase, 'source': source, 'lines': lines,
         'installments': source.get('installments' if purchase else 'commission_installments', []),
         'queue_url': 'bling_purchase_queue' if purchase else 'bling_queue',
     })

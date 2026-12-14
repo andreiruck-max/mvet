@@ -312,6 +312,10 @@ def receive(*,actor,purchase_id,date,revision):
     require(actor,'core.receive_purchases')
     require(actor,'core.operate_purchases');domain_lock()
     p=Purchase.objects.select_for_update().get(company_id=_require_owner(1, actor),pk=purchase_id)
+    return _receive_locked(p, actor, date, revision)
+
+
+def _receive_locked(p, actor, date, revision):
     if p.status=='RECEIVED':return p
     if p.status!='ORDERED':raise ValidationError('Confirme a compra antes de receber.')
     if p.revision!=revision:raise ValidationError('A compra mudou. Revise antes de receber.')
@@ -321,7 +325,8 @@ def receive(*,actor,purchase_id,date,revision):
     items=list(p.items.filter(moves_stock=True).order_by('product_id','pk'))
     products={product.pk:product for product in Product.objects.select_for_update().filter(pk__in=[i.product_id for i in items]).order_by('pk')}
     if not p.items.exists() or any(not product.active or product.kind!='SIMPLE' for product in products.values()):raise ValidationError('Itens inválidos ou inativos.')
-    _date(date,products.values(),company_id=p.company_id)
+    from apps.inventory.services import _check_stock_date
+    _check_stock_date(date, products.values(), company_id=p.company_id)
     op=StockOperation.objects.create(company_id=p.company_id, kind='PUR_RECEIPT',date=date,actor=actor,reason=f'Compra {p.document}/{p.series}',fingerprint=_fingerprint(['purchase',p.pk])) if items else None
     for item in items:
         item.movement=_apply(op,products[item.product_id],p.location,item.quantity,item.allocated_total,unit_cost=item.landed_unit_cost)
