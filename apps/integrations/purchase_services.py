@@ -98,6 +98,11 @@ def normalize_purchase(payload, issuer):
     return source
 
 
+def bonus_lines(source):
+    rows = source.get('items', [])
+    return bool(rows) and all(re.fullmatch(r'[123567]910', row.get('cfop') or '') for row in rows)
+
+
 def eligible(source, *, reviewed=False, acquisition_kind='NORMAL'):
     if source['type'] != '0' or source['status'] not in ('5', '7'):
         raise ValidationError('A compra exige nota de entrada autorizada ou registrada no Bling.')
@@ -215,7 +220,8 @@ def stage(*, actor, connection, payload):
     obj.buyer_check = status; obj.source = snapshot; obj.fingerprint = fingerprint
     obj.error = BUYER_ERROR if blocked else ''
     if not blocked:
-        try: eligible(source, reviewed=True)
+        kind = 'BONUS' if connection.company_id == 2 and bonus_lines(source) else 'NORMAL'
+        try: eligible(source, reviewed=True, acquisition_kind=kind)
         except ValidationError as exc: obj.error = '; '.join(exc.messages)[:500]
     obj.save()
     audit(actor, obj, 'bling_stage_purchase', after={'changed': changed, 'error': obj.error, 'buyer_check': status})
@@ -253,12 +259,13 @@ def create_draft(*, actor, invoice_id, revision, supplier, location, products, d
 
 
 @transaction.atomic
-def agro_draft(*, actor, invoice_id, revision, location, selections=None):
+def agro_draft(*, actor, invoice_id, revision, location, selections=None, bonus=False):
     invoice = _lock_agro_invoice(actor, invoice_id)
     if invoice.purchase_id:
         return invoice.purchase
-    _check_agro_source(invoice, revision)
-    return _import_agro_invoice(actor, invoice, location, selections or {})
+    kind = 'BONUS' if bonus is True else 'NORMAL'
+    _check_agro_source(invoice, revision, kind)
+    return _import_agro_invoice(actor, invoice, location, selections or {}, kind)
 
 
 def _lock_agro_invoice(actor, invoice_id):
@@ -278,11 +285,13 @@ def _lock_agro_invoice(actor, invoice_id):
     return invoice
 
 
-def _check_agro_source(invoice, revision):
+def _check_agro_source(invoice, revision, kind):
     if invoice.revision != revision or invoice.error or invoice.rejected or invoice.discrepancy:
         raise ValidationError('Nota alterada ou com pendências. Confira novamente.')
     source = invoice.source
-    eligible(source, reviewed=True)
+    eligible(source, reviewed=True, acquisition_kind=kind)
+    if kind == 'BONUS' and any(Decimal(row.get('discount', '0')) for row in source['items']):
+        raise ValidationError('Confira o desconto da nota antes de registrar a bonificação.')
     document = source.get('supplier_document')
     seller = source.get('xml_supplier_cnpj') if invoice.access_key[6:20] == invoice.connection.issuer else invoice.access_key[6:20]
     if not document or seller != document or Company.objects.filter(cnpj=document).exists():
@@ -300,7 +309,7 @@ def _agro_product_matches(invoice, index, product, row):
     return link == {'id': product.pk, 'sku': product.sku, 'code': row['code']}
 
 
-def _import_agro_invoice(actor, invoice, location, selections):
+def _import_agro_invoice(actor, invoice, location, selections, kind):
     from .services import compatible_units
     from apps.purchases.models import Supplier
     source = invoice.source
@@ -333,7 +342,7 @@ def _import_agro_invoice(actor, invoice, location, selections):
     return _build_draft(actor=actor,invoice=invoice,supplier=supplier,location=location,products=products,
         discount=Decimal(source.get('discount','0'))-sum(Decimal(r.get('discount','0')) for r in rows),
         freight=Decimal(source.get('freight','0')),other_costs=Decimal(source.get('other_costs','0')),
-        installments=[(date.fromisoformat(i['date']),Decimal(i['amount']),'') for i in source.get('installments',[])])
+        acquisition_kind=kind, installments=[] if kind == 'BONUS' else [(date.fromisoformat(i['date']),Decimal(i['amount']),'') for i in source.get('installments',[])])
 
 
 @transaction.atomic
@@ -343,15 +352,20 @@ def confirm_agro_draft(*, actor, invoice_id, revision, purchase_revision):
 
     require(actor, 'core.confirm_purchases')
     invoice = _lock_agro_invoice(actor, invoice_id)
-    document = _check_agro_source(invoice, revision)
     order = Purchase.objects.select_for_update().filter(
-        pk=invoice.purchase_id, company_id=2, source='bling', acquisition_kind='NORMAL',
+        pk=invoice.purchase_id, company_id=2, source='bling', acquisition_kind__in=('NORMAL', 'BONUS'),
         external_id=invoice.external_id).first()
     if not order or invoice.approved_source != invoice.source:
         raise ValidationError('Reabra a compra para conferir sua origem.')
+    document = _check_agro_source(invoice, revision, order.acquisition_kind)
     if order.status in ('ORDERED', 'RECEIVED'):
         return order
-    if order.status != 'DRAFT' or order.total <= 0 or order.total != Decimal(invoice.approved_source['total']):
+    if order.status != 'DRAFT':
+        raise ValidationError('Confira a situação do rascunho.')
+    if order.acquisition_kind == 'BONUS':
+        if order.total or order.installments.exists() or order.items.exclude(allocated_total=0).exists():
+            raise ValidationError('Bonificação não admite parcelas ou custo de entrada.')
+    elif order.total <= 0 or order.total != Decimal(invoice.approved_source['total']):
         raise ValidationError('Confira a situação e o total da nota.')
     if not Supplier.objects.select_for_update().filter(pk=order.supplier_id, document=document).exists():
         raise ValidationError('O fornecedor mudou após a importação.')
@@ -374,12 +388,12 @@ def receive_agro_purchase(*, actor, invoice_id, revision, purchase_revision, dat
 
     require(actor, 'core.receive_purchases')
     invoice = _lock_agro_invoice(actor, invoice_id)
-    document = _check_agro_source(invoice, revision)
     order = Purchase.objects.select_for_update().filter(
-        pk=invoice.purchase_id, company_id=2, source='bling', acquisition_kind='NORMAL',
+        pk=invoice.purchase_id, company_id=2, source='bling', acquisition_kind__in=('NORMAL', 'BONUS'),
         external_id=invoice.external_id).first()
     if not order or invoice.approved_source != invoice.source:
         raise ValidationError('Confira a origem da compra antes de receber.')
+    document = _check_agro_source(invoice, revision, order.acquisition_kind)
     if order.status == 'RECEIVED':
         if date != order.received_date:
             raise ValidationError('Compra já recebida em outra data.')
@@ -407,12 +421,14 @@ def edit_agro_draft(*, actor, invoice_id, revision, purchase_revision, location,
     from apps.purchases.models import Purchase, Supplier
 
     invoice = _lock_agro_invoice(actor, invoice_id)
-    document = _check_agro_source(invoice, revision)
     order = Purchase.objects.select_for_update().filter(
         company_id=2, pk=invoice.purchase_id, source='bling', external_id=invoice.external_id,
-        acquisition_kind='NORMAL', status='DRAFT').first()
+        acquisition_kind__in=('NORMAL', 'BONUS'), status='DRAFT').first()
     if not order or invoice.approved_source != invoice.source or order.revision != purchase_revision:
         raise ValidationError('O rascunho mudou. Recarregue a página antes de editar.')
+    document = _check_agro_source(invoice, revision, order.acquisition_kind)
+    if order.acquisition_kind == 'BONUS' and (account or external_freight or installments):
+        raise ValidationError('Bonificação não admite conta, frete pago ou parcelas.')
     if not Supplier.objects.select_for_update().filter(pk=order.supplier_id, active=True, document=document).exists():
         raise ValidationError('O cadastro do fornecedor diverge da nota.')
     if not installments and order.total:
@@ -526,7 +542,7 @@ def cancel_agro_purchase(*, actor, invoice_id, revision, purchase_revision, reas
     require(actor, 'core.cancel_purchases')
     invoice = _lock_agro_invoice(actor, invoice_id)
     order = Purchase.objects.select_for_update().filter(
-        pk=invoice.purchase_id, company_id=2, source='bling', acquisition_kind='NORMAL',
+        pk=invoice.purchase_id, company_id=2, source='bling', acquisition_kind__in=('NORMAL', 'BONUS'),
         external_id=invoice.external_id).first()
     if not order or not invoice.approved_source:
         raise ValidationError('Confira o vínculo da compra com a NF-e da Agro.')

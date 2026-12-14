@@ -68,7 +68,7 @@ class Purchase(models.Model):
         constraints=[
             models.CheckConstraint(
                 condition=models.Q(company_id=1) | (
-                    models.Q(company_id=2, source='bling', acquisition_kind='NORMAL', status='CANCELLED',
+                    models.Q(company_id=2, source='bling', acquisition_kind__in=('NORMAL', 'BONUS'), status='CANCELLED',
                              cancelled_by__isnull=False, cancelled_at__isnull=False,
                              confirmed_by__isnull=False, confirmed_at__isnull=False)
                     & ~models.Q(external_id='') & ~models.Q(cancellation_reason='')
@@ -77,7 +77,7 @@ class Purchase(models.Model):
                        | models.Q(receipt__isnull=False, reversal__isnull=False, received_date__isnull=False,
                                   received_by__isnull=False, received_at__isnull=False))
                 ) | (
-                    models.Q(company_id=2, source='bling', acquisition_kind='NORMAL', status='RECEIVED',
+                    models.Q(company_id=2, source='bling', acquisition_kind__in=('NORMAL', 'BONUS'), status='RECEIVED',
                              confirmed_by__isnull=False, confirmed_at__isnull=False,
                              received_by__isnull=False, received_at__isnull=False, received_date__isnull=False,
                              receipt__isnull=False, reversal__isnull=True, cancelled_by__isnull=True,
@@ -89,9 +89,13 @@ class Purchase(models.Model):
                         models.Q(source='manual', status='DRAFT', confirmed_by__isnull=True, confirmed_at__isnull=True)
                         | (models.Q(company_id=2, source='bling') & ~models.Q(external_id='') & (
                             models.Q(status='DRAFT', confirmed_by__isnull=True, confirmed_at__isnull=True)
-                            | models.Q(status='ORDERED', acquisition_kind='NORMAL',
+                            | models.Q(status='ORDERED', acquisition_kind__in=('NORMAL', 'BONUS'),
                                        confirmed_by__isnull=False, confirmed_at__isnull=False))))),
-                name='purchase_secondary_cancellation'),
+                name='purchase_secondary_bonus'),
+            models.CheckConstraint(
+                condition=~models.Q(company_id=2, acquisition_kind='BONUS', source='bling')
+                | models.Q(total=0, account__isnull=True, freight=0, external_freight=0, other_costs=0, discount=0),
+                name='purchase_agro_bonus_free'),
             models.UniqueConstraint(fields=['company','key'],name='purchase_owner_request_key'),
             models.UniqueConstraint(fields=['company','supplier','document','series'],name='purchase_owner_document'),
             models.CheckConstraint(condition=models.Q(discount__gte=0,freight__gte=0,other_costs__gte=0,products_total__gte=0,total__gte=0),name='purchase_nonnegative'),models.CheckConstraint(condition=models.Q(discount__lte=models.F('products_total')),name='purchase_discount_limit')]

@@ -1,3 +1,5 @@
+MVet 3.0 — A Agro pode registrar, receber e cancelar bonificações externas do Bling com custo de entrada zero e sem parcelas. Migração de compras 0024.
+
 MVet 3.0 — Cancelamento de compras externas confirmadas da Agro com motivo, baixa das obrigações por cancelamento e estorno da entrada no depósito original. Migração de compras 0023.
 
 MVet 3.0 — Vínculo manual por linha nas compras externas da Agro sem correspondência de SKU e unidade. O código fiscal original permanece na nota.

@@ -39,18 +39,20 @@
 {% endif %}
 {% if purchase and source %}
 <section class="panel">
+{% if bonus %}<h3>Bonificação sem financeiro</h3>
+<p>Valor fiscal aprovado de R$ {{ invoice.approved_source.total }}. A entrada aumenta a quantidade com custo zero. Nenhuma parcela será gerada.</p>{% endif %}
 {% if invoice.purchase_id %}
 {% if invoice.purchase.status == 'CANCELLED' %}
 <h2>Compra #{{ invoice.purchase_id }} cancelada · MVet Agro</h2>
 <p>{{ invoice.purchase.cancelled_at|date:"d/m/Y H:i" }} · {{ invoice.purchase.cancelled_by }} · {{ invoice.purchase.cancellation_reason }}</p>
 {% if invoice.purchase.reversal_id %}<p>Entrada #{{ invoice.purchase.receipt_id }} estornada pelo movimento #{{ invoice.purchase.reversal_id }}.</p>{% endif %}
-<p>Parcelas canceladas. O vínculo com a nota foi preservado.</p>
+<p>{% if not bonus %}Parcelas canceladas. {% endif %}O vínculo com a nota foi preservado.</p>
 {% elif invoice.purchase.status == 'ORDERED' or invoice.purchase.status == 'RECEIVED' %}
 <h2>Compra #{{ invoice.purchase_id }} confirmada · MVet Agro</h2>
 {% if invoice.purchase.status == 'RECEIVED' %}
 <p>Recebida em {{ invoice.purchase.received_date|date:'d/m/Y' }} · {{ invoice.purchase.location }} · Movimento #{{ invoice.purchase.receipt_id }}</p>
 {% else %}
-<p>Parcelas lançadas a pagar. Recebimento físico pendente.</p>
+<p>{% if not bonus %}Parcelas lançadas a pagar. {% endif %}Recebimento físico pendente.</p>
 {% if receipt_form %}
 <form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 <h3>Receber em {{ invoice.purchase.location }}</h3>
@@ -60,12 +62,12 @@
 </form>
 {% endif %}
 {% endif %}
-{% if perms.core.view_finance %}<a href="{% url 'company_payables' %}">Contas a pagar da Agro</a>{% endif %}
+{% if not bonus and perms.core.view_finance %}<a href="{% url 'company_payables' %}">Contas a pagar da Agro</a>{% endif %}
 {% if cancel_form %}
 <details>
 <summary>Cancelar compra da Agro</summary>
 <p>Compra #{{ invoice.purchase_id }} · {{ invoice.purchase.supplier }} · R$ {{ invoice.purchase.total|floatformat:2 }}</p>
-<p>O cancelamento é definitivo e cancela as parcelas no MVet. Estorne pagamentos antes de continuar. A NF-e no Bling permanecerá inalterada.</p>
+<p>O cancelamento é definitivo.{% if not bonus %} Ele cancela as parcelas no MVet. Estorne pagamentos antes de continuar.{% endif %} A NF-e no Bling permanecerá inalterada.</p>
 {% if invoice.purchase.receipt_id %}<p>O estoque da Agro será estornado hoje no depósito {{ invoice.purchase.location }}.</p>{% endif %}
 <form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 {{ cancel_form.as_p }}
@@ -82,26 +84,26 @@
 {% csrf_token %}{% include 'integrations/company_field.html' %}
 <input type="hidden" name="action" value="edit">
 <div class="form-grid">{{ editor.as_p }}</div>
-<h3>Parcelas do rascunho</h3>
+{% if not bonus %}<h3>Parcelas do rascunho</h3>
 <p>O frete externo aumenta o custo dos produtos. As parcelas do fornecedor devem somar R$ {{ invoice.purchase.total|floatformat:2 }}.</p>
 {{ schedule.management_form }}{{ schedule.non_form_errors }}
 <div id="purchase-import-installment-rows">
 {% for part in schedule %}<div class="form-grid">{{ part.as_p }}</div>{% endfor %}
 </div>
 <template id="purchase-import-installment-empty"><div class="form-grid">{{ schedule.empty_form.as_p }}</div></template>
-<button type="button" class="quiet" id="purchase-import-add-installment">Adicionar parcela</button>
+<button type="button" class="quiet" id="purchase-import-add-installment">Adicionar parcela</button>{% endif %}
 <button class="primary">Salvar rascunho da Agro</button>
 </form>
-<script src="{% static 'purchase-import.js' %}" defer></script>
+{% if not bonus %}<script src="{% static 'purchase-import.js' %}" defer></script>{% endif %}
 {% endif %}
 {% if editor and perms.core.confirm_purchases %}
 <form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 <input type="hidden" name="revision" value="{{ invoice.revision|stringformat:'d' }}">
 <input type="hidden" name="purchase_revision" value="{{ invoice.purchase.revision|stringformat:'d' }}">
 <h3>Confirmar dados salvos</h3>
-<p>Salve as alterações antes de confirmar. A confirmação bloqueia a edição e gera títulos sem movimentar estoque ou banco.</p>
+<p>Salve as alterações antes de confirmar. A confirmação bloqueia a edição {% if bonus %}sem gerar títulos{% else %}e gera títulos{% endif %} sem movimentar estoque ou banco.</p>
 {% for term in invoice.purchase.installments.all %}<p>Parcela {{ term.number }} · {{ term.due_date|date:'d/m/Y' }} · R$ {{ term.amount|floatformat:2 }}</p>{% endfor %}
-<button name="action" value="confirm">Confirmar compra e gerar títulos</button>
+<button name="action" value="confirm">{% if bonus %}Confirmar bonificação sem financeiro{% else %}Confirmar compra e gerar títulos{% endif %}</button>
 </form>
 {% endif %}
 {% endif %}
@@ -113,6 +115,10 @@
 <p>Confira o fornecedor, os produtos sugeridos e as parcelas. O rascunho ficará vinculado à nota. Confira as parcelas antes de confirmar.</p>
 <form id="agro-draft" method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 {{ draft_form.as_p }}
+{% if offer_bonus %}
+<label><input type="checkbox" name="bonus" required value="yes"> Conferi a finalidade da NF-e e confirmo a bonificação sem cobrança.</label>
+<p>O valor fiscal será mantido. Parcelas informadas pelo Bling serão desconsideradas. Não haverá custo de entrada nem título a pagar.</p>
+{% endif %}
 <button name="action" value="draft">Criar rascunho na Agro</button></form>
 {% endif %}
 </section>

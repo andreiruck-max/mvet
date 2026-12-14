@@ -1,3 +1,9 @@
+## Bonificação de fornecedor externo da Agro
+
+Na conferência da NF-e, verifique a finalidade, o fornecedor e a ausência de cobrança. Para itens com CFOP terminado em 910, marque a confirmação da bonificação, escolha o depósito e crie o rascunho. Confira os produtos, salve eventuais ajustes e escolha **Confirmar bonificação sem financeiro**. Registre a entrada somente quando a mercadoria chegar.
+
+A nota conserva os valores fiscais. As parcelas exibidas pelo Bling não criam contas a pagar. O recebimento soma unidades sem aumentar o valor do estoque da Agro. Cobranças de transporte devem ser registradas separadamente. O cancelamento segue a validação de movimentos posteriores. Veja as ADRs 0025 e 0111.
+
 ## Receber a compra externa da Agro
 
 Na fila de compras do Bling, abra a nota confirmada. Confira o depósito e todas as quantidades. Informe a data em que recebeu a mercadoria e clique em **Receber compra no estoque da Agro**. Confira o número do movimento na própria nota. A operação é integral. Em caso de entrega parcial ou diferença de quantidade, aguarde a regularização antes de registrar. Consulte a ADR 0108.
