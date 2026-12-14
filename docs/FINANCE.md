@@ -119,3 +119,5 @@ No laboratório, em Agro → Contas a pagar, abra a parcela de NF interempresa p
 Em Agro → Contas bancárias → Ver extrato, o período exibe saldo de abertura, movimentos, saldo acumulado e saldo final. O vínculo da parcela também está disponível no estorno.
 
 Na Mercadovet, a classificação do lançamento manual é obrigatória. O formulário indica o efeito na DRE; o relatório de retiradas usa a data efetiva e desconta estornos. O pagamento no vencimento registra o saldo restante na data de vencimento. As duplicatas da Agro mantêm o livro bancário da própria compradora.
+
+14/12/2026 — O detalhe diário e o extrato bancário exibem o favorecido do título. Na ausência desse nome, compras antigas usam o fornecedor da parcela. A descrição do título aparece quando difere da observação da baixa ou do motivo do estorno. O detalhe diário também identifica o favorecido nos títulos previstos.

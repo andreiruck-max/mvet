@@ -71,6 +71,10 @@ class FinanceTests(Fixture,TestCase):
         self.assertContains(self.client.get(url('finance')),'Fornecedor / favorecido: Fornecedor atualizado')
         self.assertContains(self.client.get(url('financial_account',args=[self.a.pk])),'Fornecedor / favorecido: Fornecedor atualizado')
         self.assertFalse(Entry.objects.exists())
+        day = url('financial_day', args=[self.a.pk, self.today.isoformat()])
+        self.assertContains(self.client.get(day, {'mode': 'projected'}), 'Fornecedor atualizado')
+        self.settle(title, notes='Pagamento antigo')
+        self.assertContains(self.client.get(day), 'Fornecedor atualizado · Parcela antiga')
 
     def test_manual_counterparty_and_absence(self):
         title=self.title(counterparty='Favorecido sintético')
