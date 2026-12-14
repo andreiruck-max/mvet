@@ -12,8 +12,8 @@ from apps.purchases.services import allocation
 NATURES = ('OPERATING', 'FINANCIAL', 'NONE', 'DEPRECIATION')
 
 
-def items():
-    return PurchaseItem.objects.filter(company_id=1,purchase__company_id=1,moves_stock=False, purchase__status__in=('ORDERED', 'RECEIVED')).annotate(
+def items(*, company_id=1):
+    return PurchaseItem.objects.filter(company_id=company_id,purchase__company_id=company_id,moves_stock=False, purchase__status__in=('ORDERED', 'RECEIVED')).annotate(
         competence=Coalesce('expense_override__competence', 'expense_date', 'purchase__date'),
         snapshot=Coalesce('expense_override__snapshot', 'category_snapshot'),
     ).filter(Q(snapshot__nature__in=NATURES) | Q(snapshot={}) | Q(snapshot__nature='UNCLASSIFIED'))
@@ -51,10 +51,12 @@ def installment_shares(purchase):
     return schedule
 
 
-def filtered_items(data, start, end):
+def filtered_items(data, start, end, *, company_id=1):
     if data.get('origin') not in (None, '', 'Compra') or data.get('status') == 'cancelled' or data.get('cost_center'):
-        return items().none()
-    qs = items()
+        return items(company_id=company_id).none()
+    qs = items(company_id=company_id)
+    if company_id == 2 and data.get('invoice'):
+        qs = qs.filter(purchase_id=data['invoice'])
     if start:
         qs = qs.filter(competence__gte=start)
     if end:
@@ -76,10 +78,10 @@ def filtered_items(data, start, end):
     return qs
 
 
-def purchase_rows(data, start, end):
+def purchase_rows(data, start, end, *, company_id=1):
     today = timezone.localdate()
     status = data.get('status')
-    qs = filtered_items(data,start,end).select_related('purchase__supplier').prefetch_related(
+    qs = filtered_items(data,start,end,company_id=company_id).select_related('purchase__supplier', 'purchase__bling_import').prefetch_related(
         'purchase__items', 'purchase__installments__financial_title', 'purchase__tax_obligations__title')
     previous = None
     for item in qs.order_by('purchase_id', 'pk'):

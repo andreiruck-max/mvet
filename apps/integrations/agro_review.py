@@ -26,6 +26,18 @@ class DraftForm(forms.Form):
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
 
 
+def expense_choices(post, invoice):
+    result = {}
+    for index, row in enumerate(invoice.source.get('items', [])):
+        raw = post.get(f'category_{index}')
+        if not raw:
+            continue
+        category = forms.IntegerField(min_value=1, max_value=2**63-1).clean(raw)
+        competence = forms.DateField(required=False).clean(post.get(f'competence_{index}'))
+        result[index] = (category, competence or invoice.issued_on)
+    return result
+
+
 class ConfirmForm(forms.Form):
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
     purchase_revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
@@ -78,6 +90,9 @@ def review(request, kind, pk):
     model = PurchaseInvoiceImport if purchase else InvoiceImport
     invoice = get_object_or_404(model.objects.select_related('connection', 'connection__company'),
                                 pk=pk, connection__company_id=2)
+    has_stock = not purchase or not invoice.purchase_id or invoice.purchase.items.filter(moves_stock=True).exists()
+    has_expenses = purchase and invoice.purchase_id and invoice.purchase.items.filter(moves_stock=False).exists()
+    can_classify = request.user.has_perm('core.operate_expenses')
     cancel_form = None
     if request.method == 'POST' and request.POST.get('action') == 'cancel':
         if not purchase:
@@ -95,7 +110,7 @@ def review(request, kind, pk):
             messages.error(request, 'Confira a versão da compra e informe o motivo em até 500 caracteres.')
         return redirect('bling_agro_review', kind=kind, pk=pk)
     if (purchase and invoice.purchase_id and invoice.purchase.status in ('ORDERED', 'RECEIVED')
-            and invoice.buyer_check == 'MATCH' and request.user.has_perm('core.cancel_purchases')):
+            and (not has_expenses or can_classify) and invoice.buyer_check == 'MATCH' and request.user.has_perm('core.cancel_purchases')):
         cancel_form = CancelForm(initial={'revision': invoice.revision, 'purchase_revision': invoice.purchase.revision})
     receiving = request.method == 'POST' and request.POST.get('action') == 'receive'
     receipt_form = None
@@ -114,7 +129,7 @@ def review(request, kind, pk):
         else:
             messages.error(request, 'Confira a data e a versão da compra.')
         return redirect('bling_agro_review', kind=kind, pk=pk)
-    if (purchase and invoice.purchase_id and invoice.purchase.status == 'ORDERED'
+    if (purchase and has_stock and invoice.purchase_id and invoice.purchase.status == 'ORDERED'
             and request.user.has_perm('core.receive_purchases') and not invoice.discrepancy
             and not invoice.rejected and not invoice.error and invoice.buyer_check == 'MATCH'):
         receipt_form = ReceiptForm(initial={'revision': invoice.revision, 'purchase_revision': invoice.purchase.revision})
@@ -137,7 +152,7 @@ def review(request, kind, pk):
         return redirect('bling_agro_review', kind=kind, pk=pk)
     draft = request.method == 'POST' and request.POST.get('action') == 'draft'
     editing = request.method == 'POST' and request.POST.get('action') == 'edit'
-    editable = (purchase and invoice.purchase_id and not invoice.discrepancy and not invoice.error
+    editable = (purchase and (not has_expenses or can_classify) and invoice.purchase_id and not invoice.discrepancy and not invoice.error
                 and not invoice.rejected and invoice.buyer_check == PurchaseInvoiceImport.BuyerCheck.MATCH
                 and invoice.purchase.status == 'DRAFT')
     if (draft and not purchase) or (editing and not editable):
@@ -177,6 +192,7 @@ def review(request, kind, pk):
             try:
                 order = agro_draft(actor=request.user, invoice_id=pk, **form.cleaned_data,
                                    bonus=request.POST.get('bonus') == 'yes',
+                                   expenses=expense_choices(request.POST, invoice),
                                    selections={i: request.POST[f'sku_{i}'] for i in range(len(invoice.source.get('items', [])))
                                                if request.POST.get(f'sku_{i}')})
             except ValidationError as exc:
@@ -206,6 +222,12 @@ def review(request, kind, pk):
         products = {code: services.resolve(invoice.connection, {'code': code}) for code in codes}
     linked = purchase and invoice.purchase_id and not invoice.discrepancy
     saved = list(invoice.purchase.items.select_related('product').order_by('pk')) if linked else []
+    categories = []
+    if (purchase and not invoice.purchase_id and not offer_bonus and can_classify and invoice.buyer_check == 'MATCH'
+            and not invoice.error and not invoice.rejected and not invoice.discrepancy):
+        from apps.expenses.models import ChartOfAccount
+        categories = list(ChartOfAccount.objects.filter(company_id=2, active=True, postable=True,
+                          nature__in=['OPERATING','FINANCIAL','UNCLASSIFIED']).order_by('code'))
     choices = None
     for index, row in enumerate(items):
         product = saved[index].product if index < len(saved) else products.get(row.get('code'))
@@ -216,8 +238,11 @@ def review(request, kind, pk):
             if choices is None:
                 choices = list(Product.objects.filter(active=True, kind='SIMPLE').order_by('sku'))
             options = [item for item in choices if services.compatible_units(item.unit, row['unit'])]
-        lines.append((row, product, compatible, options))
+        lines.append((row, product, compatible, options, saved[index] if index < len(saved) else None))
     return render(request, 'integrations/agro_review.html', {
+        'categories': categories, 'has_stock': has_stock, 'has_expenses': has_expenses,
+        'stock_total': sum(line.allocated_total for line in saved),
+        'expense_total': sum(line.nonstock_total for line in saved),
         'bonus': bonus, 'offer_bonus': offer_bonus,
         'cancel_form': cancel_form, 'linked': linked, 'receipt_form': receipt_form, 'editor': editor, 'schedule': schedule, 'draft_form': form, 'invoice': invoice, 'purchase': purchase, 'source': source, 'lines': lines,
         'installments': source.get('installments' if purchase else 'commission_installments', []),

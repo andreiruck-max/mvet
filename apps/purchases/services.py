@@ -165,12 +165,12 @@ def _save_draft(*,actor,key,data,items,installments,company_id,purchase_id=None,
         if not stock:
             require(actor,'core.operate_expenses')
             from .expense_classification import validate_competence
-            validate_competence(item.get('expense_date'))
+            validate_competence(item.get('expense_date'), company_id)
             if not str(item.get('name') or (products[pid].name if pid in products else '')).strip():raise ValidationError('Informe a descrição do item sem estoque.')
             if item.get('category_id'):
                 category=ChartOfAccount.objects.filter(pk=item['category_id'],company_id=company_id,postable=True).exclude(nature__in=['REVENUE','DEPRECIATION','GROUP']).first()
                 if not category:raise ValidationError('Categoria inválida para item sem estoque.')
-                item['category_snapshot']=category_path(category,expense=False)
+                item['category_snapshot']=category_path(category,expense=False,company_id=company_id)
         number(qty,QTY);number(cost,MONEY,zero=True)
         if (stock or pid is not None) and pid not in products:raise ValidationError('Compra exige produtos simples ativos. Kits virtuais não são recebidos.')
         subtotal=(qty*cost).quantize(CENT,rounding=ROUND_HALF_UP)
@@ -459,7 +459,7 @@ def _reverse_agro_receipt(order, actor, reason):
     moves = list(receipt.movements.select_related('location').order_by('-pk'))
     if (receipt.company_id != 2 or receipt.kind != 'PUR_RECEIPT' or hasattr(receipt, 'reversal')
             or not moves or any(m.company_id != 2 or m.before_local_average is None for m in moves)
-            or {m.pk for m in moves} != set(order.items.values_list('movement_id', flat=True))):
+            or {m.pk for m in moves} != set(order.items.filter(moves_stock=True).values_list('movement_id', flat=True))):
         raise ValidationError('Confira a entrada original da Agro antes de cancelar.')
     products = {p.pk: p for p in Product.objects.select_for_update().filter(
         pk__in=[m.product_id for m in moves]).order_by('pk')}

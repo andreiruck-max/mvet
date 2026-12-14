@@ -1,3 +1,9 @@
+## Uso e consumo na Agro
+
+Na NF-e de compra externa normal, selecione **Destino do item** em cada linha. Deixe **Estoque** para mercadorias e escolha uma categoria da Agro para despesas. A data de competência começa na emissão da nota. Ajuste antes de criar o rascunho. Para uso e consumo não é necessário vincular um SKU. É preciso ter permissão para despesas e categorias ativas no plano da Agro.
+
+Confira os totais separados antes de confirmar. A compra gera as parcelas do fornecedor uma única vez. Uma nota sem mercadorias dispensa recebimento de estoque. Em nota mista, apenas as mercadorias recebem frete externo e entram no depósito. Consulte a ADR 0113.
+
 ## Bonificação de fornecedor externo da Agro
 
 Na conferência da NF-e, verifique a finalidade, o fornecedor e a ausência de cobrança. Para itens com CFOP terminado em 910, marque a confirmação da bonificação, escolha o depósito e crie o rascunho. Confira os produtos, salve eventuais ajustes e escolha **Confirmar bonificação sem financeiro**. Registre a entrada somente quando a mercadoria chegar.

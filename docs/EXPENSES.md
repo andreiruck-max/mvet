@@ -1,3 +1,7 @@
+## Despesas de compras da Agro
+
+No contexto da Agro, abra **Despesas de compras da Agro**. A tela inicia nas pendências da competência atual. Selecione **Todas** para conferir também os itens pagos. O relatório mostra a parcela do valor pago e pendente que corresponde ao item sem estoque. Use o link da NF-e para voltar à compra quando tiver permissão. Rascunhos e compras canceladas ficam fora dos totais.
+
 ## Plano de contas da MVet Agro
 
 Selecione MVet Agro em Contexto empresarial e abra **Plano de contas da Agro**. Use **Adicionar categorias padrão da Agro** para começar com a estrutura padrão ou cadastre uma categoria por vez. Repetir a instalação preserva os cadastros existentes. A edição exige permissão para gerenciar o plano e as regras na Agro. Códigos iguais em empresas diferentes são independentes. Consulte a ADR 0112.

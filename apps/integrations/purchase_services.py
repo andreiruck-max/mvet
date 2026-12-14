@@ -259,13 +259,13 @@ def create_draft(*, actor, invoice_id, revision, supplier, location, products, d
 
 
 @transaction.atomic
-def agro_draft(*, actor, invoice_id, revision, location, selections=None, bonus=False):
+def agro_draft(*, actor, invoice_id, revision, location, selections=None, bonus=False, expenses=None):
     invoice = _lock_agro_invoice(actor, invoice_id)
     if invoice.purchase_id:
         return invoice.purchase
     kind = 'BONUS' if bonus is True else 'NORMAL'
     _check_agro_source(invoice, revision, kind)
-    return _import_agro_invoice(actor, invoice, location, selections or {}, kind)
+    return _import_agro_invoice(actor, invoice, location, selections or {}, kind, expenses or {})
 
 
 def _lock_agro_invoice(actor, invoice_id):
@@ -309,7 +309,7 @@ def _agro_product_matches(invoice, index, product, row):
     return link == {'id': product.pk, 'sku': product.sku, 'code': row['code']}
 
 
-def _import_agro_invoice(actor, invoice, location, selections, kind):
+def _import_agro_invoice(actor, invoice, location, selections, kind, expenses):
     from .services import compatible_units
     from apps.purchases.models import Supplier
     source = invoice.source
@@ -318,14 +318,30 @@ def _import_agro_invoice(actor, invoice, location, selections, kind):
     if not supplier:
         raise ValidationError('Cadastre o fornecedor da nota antes de criar o rascunho.')
     rows = source['items']
-    if set(selections) - set(range(len(rows))):
+    if expenses:
+        require(actor, 'core.operate_expenses')
+        if kind != 'NORMAL' or set(selections) & set(expenses):
+            raise ValidationError('Escolha estoque ou despesa para cada item. Bonificações exigem estoque.')
+    if (set(selections) | set(expenses)) - set(range(len(rows))):
         raise ValidationError('Confira as linhas da nota.')
     codes = {r['code'] for r in rows} | set(selections.values())
     catalog = {p.sku:p for p in Product.objects.select_for_update().filter(
         active=True, kind='SIMPLE', sku__in=codes).order_by('pk')}
+    from apps.expenses.models import ChartOfAccount
+    categories = {c.pk:c for c in ChartOfAccount.objects.filter(
+        company_id=2, active=True, postable=True, nature__in=['OPERATING','FINANCIAL','UNCLASSIFIED'],
+        pk__in=[v[0] for v in expenses.values()])}
+    treatments = [{} for _ in rows]
     products = []
     links = {}
     for index, row in enumerate(rows):
+        if index in expenses:
+            category_id, competence = expenses[index]
+            if category_id not in categories or not isinstance(competence, date):
+                raise ValidationError('Confira a categoria e a competência da despesa na Agro.')
+            treatments[index] = dict(mode='NONSTOCK', category=categories[category_id], expense_date=competence)
+            products.append(None)
+            continue
         product = catalog.get(row['code'])
         if index in selections:
             if product and compatible_units(product.unit, row['unit']):
@@ -342,7 +358,17 @@ def _import_agro_invoice(actor, invoice, location, selections, kind):
     return _build_draft(actor=actor,invoice=invoice,supplier=supplier,location=location,products=products,
         discount=Decimal(source.get('discount','0'))-sum(Decimal(r.get('discount','0')) for r in rows),
         freight=Decimal(source.get('freight','0')),other_costs=Decimal(source.get('other_costs','0')),
-        acquisition_kind=kind, installments=[] if kind == 'BONUS' else [(date.fromisoformat(i['date']),Decimal(i['amount']),'') for i in source.get('installments',[])])
+        treatments=treatments, acquisition_kind=kind, installments=[] if kind == 'BONUS' else [(date.fromisoformat(i['date']),Decimal(i['amount']),'') for i in source.get('installments',[])])
+
+
+def _agro_line_matches(invoice, index, line, row, product):
+    if line.quantity != Decimal(row['quantity']) or line.unit_cost != Decimal(row['price']):
+        return False
+    if line.moves_stock:
+        return _agro_product_matches(invoice, index, product, row)
+    return (line.product_id is None and line.movement_id is None and line.category_id is not None
+            and line.expense_date is not None and line.name_snapshot == row['name']
+            and line.allocated_total == 0 and line.company_id == 2)
 
 
 @transaction.atomic
@@ -375,10 +401,15 @@ def confirm_agro_draft(*, actor, invoice_id, revision, purchase_revision):
     rows = invoice.approved_source['items']
     lines = list(order.items.select_related('product').order_by('pk'))
     if len(lines) != len(rows) or any(
-            not line.moves_stock or not _agro_product_matches(invoice, index, line.product, row)
-            or line.quantity != Decimal(row['quantity']) or line.unit_cost != Decimal(row['price'])
+            not _agro_line_matches(invoice, index, line, row, line.product)
             for index, (line, row) in enumerate(zip(lines, rows))):
         raise ValidationError('Confira os produtos, as unidades e os valores da nota.')
+    from apps.expenses.services import category_path
+    for line in lines:
+        if not line.moves_stock:
+            require(actor, 'core.operate_expenses')
+            if category_path(line.category, company_id=2) != line.category_snapshot:
+                raise ValidationError('A categoria da Agro mudou. Salve o rascunho novamente.')
     return purchases._confirm_locked(order, actor, purchase_revision)
 
 
@@ -407,11 +438,11 @@ def receive_agro_purchase(*, actor, invoice_id, revision, purchase_revision, dat
     products = {p.pk: p for p in Product.objects.select_for_update().filter(
         pk__in=[i.product_id for i in lines]).order_by('pk')}
     if not lines or len(lines) != len(rows) or any(
-            not item.moves_stock or item.movement_id or item.product_id not in products
-            or not _agro_product_matches(invoice, index, products[item.product_id], row)
-            or item.quantity != Decimal(row['quantity']) or item.unit_cost != Decimal(row['price'])
+            item.movement_id or not _agro_line_matches(invoice, index, item, row, products.get(item.product_id))
             for index, (item, row) in enumerate(zip(lines, rows))):
         raise ValidationError('Confira os produtos, as quantidades e as unidades da nota.')
+    if not any(line.moves_stock for line in lines):
+        raise ValidationError('Compra sem estoque. Não há mercadoria para receber.')
     return purchases._receive_locked(order, actor, date, purchase_revision)
 
 
@@ -440,12 +471,15 @@ def edit_agro_draft(*, actor, invoice_id, revision, purchase_revision, location,
         raise ValidationError('As linhas da compra divergem da nota.')
     items = []
     for index, (line, row) in enumerate(zip(lines, rows)):
-        if (not line.moves_stock or not line.product_id or not _agro_product_matches(invoice, index, line.product, row)):
+        if not _agro_line_matches(invoice, index, line, row, line.product):
             raise ValidationError('Confira o SKU e a unidade de ' + row['name'] + '.')
         item = {key: getattr(line, key) for key in (
             'product_id', 'quantity', 'unit_cost', 'discount', 'ncm', 'ipi', 'st', 'difal',
             'invoice_st', 'invoice_other_tax', 'recoverable_tax', 'credit_evidence', 'fiscal_components')}
-        items.append(dict(item, original_line=line.pk))
+        items.append(dict(item, original_line=line.pk, moves_stock=line.moves_stock,
+                          name=line.name_snapshot, category_id=line.category_id, expense_date=line.expense_date))
+    if external_freight and not any(line.moves_stock for line in lines):
+        raise ValidationError('Frete externo de estoque exige ao menos uma mercadoria.')
     data = {field: getattr(order, field) for field in purchases.FIELDS}
     data.update(location=location, account=account, external_freight=external_freight, notes=notes)
     return purchases._save_draft(actor=actor, company_id=2, key=order.key, data=data, items=items,
@@ -552,4 +586,6 @@ def cancel_agro_purchase(*, actor, invoice_id, revision, purchase_revision, reas
         raise ValidationError('A nota ou a compra mudou. Reabra a conferência.')
     if order.status not in ('ORDERED', 'RECEIVED'):
         raise ValidationError('Somente compras confirmadas podem ser canceladas.')
+    if order.items.filter(moves_stock=False).exists():
+        require(actor, 'core.operate_expenses')
     return purchases._cancel_agro_locked(order, actor, reason)
