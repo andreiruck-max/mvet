@@ -891,3 +891,77 @@ class AgroReviewTests(Fixture, TestCase):
         self.client.post(url,dict(data,action='cancel',revision=self.buy.revision,
                                   purchase_revision=order.revision,reason='Teste'))
         self.assertEqual(self.client.get(edit).status_code,404)
+
+    def sale_alias_data(self):
+        self.outgoing['itens'][0]['codigo'] = 'AGRO-EXT'
+        self.sale = services.stage(actor=self.actor,connection=self.sale.connection,payload=self.outgoing)
+        return reverse('bling_agro_review',args=['venda',self.sale.pk]),dict(
+            bling_company='2',action='alias',code='AGRO-EXT',product=self.product.pk,revision=self.sale.revision)
+
+    def test_agro_alias_reused_only_within_connection(self):
+        from .models import ProductAlias
+        from apps.core.models import AuditLog
+        url, data = self.sale_alias_data()
+        count = StockMovement.objects.count()
+        self.assertContains(self.client.get(url),'Vincular código na Agro')
+        self.client.post(url,dict(data,code='DESCONHECIDO'))
+        self.assertFalse(ProductAlias.objects.exists())
+        for _ in range(2):
+            self.client.post(url,data)
+        alias = ProductAlias.objects.get()
+        self.assertEqual((alias.connection_id,alias.product_id),(2,self.product.pk))
+        self.assertEqual(AuditLog.objects.filter(operation='bling_map_product').count(),1)
+        self.assertNotContains(self.client.get(url),'Vincular código na Agro')
+        next_data = dict(self.outgoing,id=1001,numero='124')
+        next_data['chaveAcesso'] = next_data['chaveAcesso'].replace('1231','1241')
+        next_invoice = services.stage(actor=self.actor,connection=self.sale.connection,payload=next_data)
+        row = next_invoice.source['items'][0]
+        self.assertEqual(services.resolve(next_invoice.connection,row),self.product)
+        self.assertIsNone(services.resolve(self.other.connection,row))
+        self.assertEqual(StockMovement.objects.count(),count)
+        self.assertFalse(Sale.objects.exists())
+        self.assertFalse(FinancialTitle.objects.exists())
+
+    def test_ignore_reopen_agro_sale_requires_reason_and_current_revision(self):
+        from apps.core.models import AuditLog
+        from .models import ProductAlias
+        url,data = self.sale_alias_data()
+        decision = dict(data,action='ignore',reason='Remessa sem venda')
+        self.client.post(url,dict(decision,reason='  '))
+        self.client.post(url,dict(decision,revision=999))
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status,'PENDING')
+        self.client.post(url,decision)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status,'IGNORED')
+        self.assertNotContains(self.client.get(reverse('bling_queue'),{'status':'PENDING'}),url)
+        self.assertContains(self.client.get(reverse('bling_queue'),{'status':'IGNORED'}),url)
+        self.client.post(url,dict(data,revision=self.sale.revision))
+        self.assertFalse(ProductAlias.objects.exists())
+        self.client.post(url,dict(decision,action='reopen',revision=self.sale.revision,reason='Revisão'))
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status,'PENDING')
+        self.assertEqual(AuditLog.objects.get(operation='bling_ignore').after['reason'],decision['reason'])
+        self.assertEqual(AuditLog.objects.get(operation='bling_reopen').after['reason'],'Revisão')
+        self.assertFalse(Sale.objects.exists())
+
+    def test_agro_alias_and_decision_scope_permissions_and_units(self):
+        from django.contrib.auth.models import User
+        from apps.accounts.models import UserCompanyAccess
+        from django.core.exceptions import PermissionDenied
+        from .models import ProductAlias
+        url,data = self.sale_alias_data()
+        self.product.unit='KG'
+        self.product.save()
+        self.assertContains(self.client.post(url,data,follow=True),'Unidade divergente')
+        with self.assertRaises(PermissionDenied):
+            services.set_ignored(actor=self.actor,invoice_id=self.other.pk,company_id=2,
+                                 revision=self.other.revision,ignored=True,reason='Teste')
+        user = User.objects.create_user('read-only-sales')
+        UserCompanyAccess.objects.create(user=user,company_id=2,rules={'core.review_bling': True})
+        self.client.force_login(user)
+        self.select('2')
+        self.assertNotContains(self.client.get(url),'Vincular código na Agro')
+        for action in ('alias','ignore','reopen'):
+            self.assertEqual(self.client.post(url,dict(data,action=action,reason='Teste')).status_code,403)
+        self.assertFalse(ProductAlias.objects.exists())

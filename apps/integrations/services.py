@@ -95,17 +95,35 @@ def resolve(connection, row):
     return product
 
 
+def _lock_sale_review(actor, invoice_id, company_id):
+    from django.core.exceptions import PermissionDenied
+    from .bling import connection_owner
+    if connection_owner(actor) != company_id:
+        raise PermissionDenied
+    invoice = InvoiceImport.objects.select_for_update().select_related('connection__company').filter(
+        pk=invoice_id, connection__company_id=company_id).first()
+    if not invoice or (company_id == 2 and (not invoice.connection.company.active or
+                                           invoice.connection.company.cnpj != invoice.connection.issuer)):
+        raise PermissionDenied
+    return invoice
+
+
 @transaction.atomic
-def map_product(*, actor, invoice_id, revision, code, product, unit=None):
+def map_product(*, actor, invoice_id, revision, code, product, unit=None, company_id=1):
     require(actor, 'core.review_bling'); require(actor, 'core.map_bling_products')
     domain_lock()
-    invoice = InvoiceImport.objects.select_for_update().get(pk=invoice_id, connection__company_id=_require_owner(1, actor))
+    invoice = _lock_sale_review(actor, invoice_id, company_id)
+    if company_id == 2 and (invoice.status != 'PENDING' or invoice.error or invoice.discrepancy):
+        raise ValidationError('Vincule produtos apenas em notas pendentes sem divergência.')
     if invoice.revision != revision or invoice.sale_id:
         raise ValidationError('Nota alterada ou já importada. Reabra a conferência.')
     code = code.strip()
     if not any(r['code'] == code for r in invoice.source.get('items', [])):
         raise ValidationError('Código não pertence à nota.')
-    product = Product.objects.get(pk=product.pk)
+    product = Product.objects.select_for_update().get(pk=product.pk)
+    if company_id == 2 and any(not compatible_units(product.unit, row['unit'])
+                               for row in invoice.source['items'] if row['code'] == code):
+        raise ValidationError('Unidade divergente. Confira todas as linhas desse código antes de vincular.')
     if not code or not product.active:
         raise ValidationError('Selecione um produto ativo.')
     alias = ProductAlias.objects.filter(connection=invoice.connection, code=code, unit='').first()
@@ -116,7 +134,7 @@ def map_product(*, actor, invoice_id, revision, code, product, unit=None):
         raise ValidationError('Código coincide com outro SKU do MVet. Corrija o cadastro antes de vincular.')
     alias, _ = ProductAlias.objects.get_or_create(connection=invoice.connection, code=code, unit='', defaults={'product': product})
     invoice.revision += 1; invoice.save()
-    audit(actor, alias, 'bling_map_product', after={'code': code, 'local_unit': product.unit, 'product': product.pk, 'scope': 'external_code'})
+    audit(actor, alias, 'bling_map_product', after={'code': code, 'local_unit': product.unit, 'product': product.pk, 'scope': 'external_code', 'connection': invoice.connection_id, 'invoice': invoice.pk})
 
 
 @transaction.atomic
@@ -149,10 +167,12 @@ def approve(*, actor, invoice_id, revision, data, extra_costs, reviewed, purpose
 
 
 @transaction.atomic
-def set_ignored(*, actor, invoice_id, revision, ignored, reason):
+def set_ignored(*, actor, invoice_id, revision, ignored, reason, company_id=1):
     require(actor, 'core.review_bling'); require(actor, 'core.approve_bling')
     domain_lock()
-    obj = InvoiceImport.objects.select_for_update().get(pk=invoice_id, connection__company_id=_require_owner(1, actor))
+    obj = _lock_sale_review(actor, invoice_id, company_id)
+    if company_id == 2 and (ignored == (obj.status == 'IGNORED') or len(reason) > 500):
+        raise ValidationError('Confira a situação da nota e informe o motivo em até 500 caracteres.')
     if obj.sale_id or obj.revision != revision or not reason.strip():
         raise ValidationError('Informe motivo e reabra a nota; importadas não podem ser ignoradas/reabertas.')
     old = obj.status

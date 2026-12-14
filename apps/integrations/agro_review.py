@@ -19,6 +19,7 @@ from .purchase_services import (agro_draft, edit_agro_draft, confirm_agro_draft,
                                 receive_agro_purchase, cancel_agro_purchase, bonus_lines)
 from . import bling, services
 from .models import InvoiceImport, PurchaseInvoiceImport
+from .forms import AliasForm, DecisionForm
 
 
 class DraftForm(forms.Form):
@@ -90,6 +91,26 @@ def review(request, kind, pk):
     model = PurchaseInvoiceImport if purchase else InvoiceImport
     invoice = get_object_or_404(model.objects.select_related('connection', 'connection__company'),
                                 pk=pk, connection__company_id=2)
+    action = request.POST.get('action')
+    if request.method == 'POST' and action in ('alias', 'ignore', 'reopen'):
+        if purchase:
+            raise PermissionDenied
+        require(request.user, 'core.map_bling_products' if action == 'alias' else 'core.approve_bling')
+        form = AliasForm(request.POST, invoice=invoice) if action == 'alias' else DecisionForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, 'Confira os dados e a versão da nota.')
+        else:
+            try:
+                if action == 'alias':
+                    services.map_product(actor=request.user, invoice_id=pk, company_id=2, **form.cleaned_data)
+                    messages.success(request, 'Código vinculado na conexão da Agro.')
+                else:
+                    services.set_ignored(actor=request.user, invoice_id=pk, company_id=2,
+                                         ignored=action == 'ignore', **form.cleaned_data)
+                    messages.success(request, 'Nota ignorada.' if action == 'ignore' else 'Nota reaberta.')
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
+        return redirect('bling_agro_review', kind=kind, pk=pk)
     has_stock = not purchase or not invoice.purchase_id or invoice.purchase.items.filter(moves_stock=True).exists()
     has_expenses = purchase and invoice.purchase_id and invoice.purchase.items.filter(moves_stock=False).exists()
     can_classify = request.user.has_perm('core.operate_expenses')
@@ -239,7 +260,19 @@ def review(request, kind, pk):
                 choices = list(Product.objects.filter(active=True, kind='SIMPLE').order_by('sku'))
             options = [item for item in choices if services.compatible_units(item.unit, row['unit'])]
         lines.append((row, product, compatible, options, saved[index] if index < len(saved) else None))
+    alias_form = decision_form = None
+    if not purchase and not invoice.sale_id:
+        if request.user.has_perm('core.approve_bling'):
+            decision_form = DecisionForm(initial={'revision':invoice.revision})
+        if (invoice.status == 'PENDING' and not invoice.error and not invoice.discrepancy
+                and request.user.has_perm('core.map_bling_products')):
+            missing = {row['code'] for row in items if row.get('code') and not products.get(row['code'])}
+            if missing:
+                alias_form = AliasForm(invoice=invoice, initial={'revision':invoice.revision})
+                alias_form.fields['code'].choices = [(k,v) for k,v in alias_form.fields['code'].choices if k in missing]
+                alias_form.fields['product'].widget = forms.Select(choices=alias_form.fields['product'].choices)
     return render(request, 'integrations/agro_review.html', {
+        'alias_form': alias_form, 'decision_form': decision_form,
         'categories': categories, 'has_stock': has_stock, 'has_expenses': has_expenses,
         'stock_total': sum(line.allocated_total for line in saved),
         'expense_total': sum(line.nonstock_total for line in saved),
