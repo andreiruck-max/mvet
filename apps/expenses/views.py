@@ -83,14 +83,14 @@ def expense_action(request,pk,action):
 @login_required
 @permission_required('core.manage_expense_rules',raise_exception=True)
 def configuration_list(request):
-    return render(request,'expenses/configuration.html',{'categories':Paginator(ChartOfAccount.objects.select_related('parent'),40).get_page(request.GET.get('categories_page')),'rules':Paginator(ClassificationRule.objects.select_related('category'),30).get_page(request.GET.get('rules_page'))})
+    return render(request,'expenses/configuration.html',{'categories':Paginator(ChartOfAccount.objects.filter(company_id=1).select_related('parent'),40).get_page(request.GET.get('categories_page')),'rules':Paginator(ClassificationRule.objects.select_related('category'),30).get_page(request.GET.get('rules_page'))})
 
 
 @login_required
 @permission_required('core.manage_expense_rules',raise_exception=True)
 def configuration_edit(request,kind,pk=None):
     model,formclass,service=(ChartOfAccount,forms.CategoryForm,services.save_category) if kind=='category' else (ClassificationRule,forms.RuleForm,services.save_rule)
-    obj=get_object_or_404(model,pk=pk) if pk else None
+    obj=get_object_or_404(model,company_id=1,pk=pk) if pk else None
     form=formclass(request.POST or None,instance=obj)
     if request.method=='POST' and form.is_valid():
         try:
@@ -233,3 +233,37 @@ def purchase_allocation(request, pk):
     history = AuditLog.objects.filter(entity=item._meta.label,entity_id=str(pk),
         operation='purchase_expense_classification').select_related('actor')
     return render(request,'expenses/purchase_classification.html',dict(form=form, item=item, history=history))
+
+
+@login_required
+@permission_required('core.manage_expense_rules', raise_exception=True)
+def agro_chart(request, pk=None):
+    from .chart import install_agro_chart
+    from django.http import HttpResponse, HttpResponseNotAllowed
+    scope = getattr(request, 'company_scope', None)
+    if not scope or scope.group or scope.company_ids != (2,):
+        raise PermissionDenied
+    if request.method not in ('GET', 'POST'):
+        return HttpResponseNotAllowed(['GET', 'POST'])
+    if request.method == 'POST' and request.POST.getlist('company') != ['2']:
+        return HttpResponse('Confira a empresa selecionada e reabra a página.', status=409)
+    accounts = ChartOfAccount.objects.filter(company_id=2)
+    obj = get_object_or_404(accounts, pk=pk) if pk else ChartOfAccount(company_id=2)
+    if request.method == 'POST' and not pk and request.POST.get('action') == 'install':
+        try:
+            count = install_agro_chart(request.user)
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f'Plano da Agro atualizado. Categorias criadas: {count}.')
+        return redirect('agro_chart')
+    form = forms.CategoryForm(request.POST if request.method == 'POST' else None, instance=obj, company_id=2)
+    if request.method == 'POST' and form.is_valid():
+        try:
+            services.save_category(actor=request.user, data=form.cleaned_data, pk=pk, company_id=2)
+        except (ValidationError, IntegrityError) as exc:
+            form_error(form, exc)
+        else:
+            messages.success(request, 'Categoria da Agro salva.')
+            return redirect('agro_chart')
+    return render(request, 'expenses/agro_chart.html', {'form':form, 'editing':bool(pk), 'accounts':accounts})
