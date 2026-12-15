@@ -1,3 +1,5 @@
+MVet 3.0 — Preparação comercial da Agro salva na conferência Bling. Pendente habilitar documentos de venda e itens por empresa, unicidade de NF por emitente, confirmação, estoque e comissão.
+
 MVet 3.0 — Cadastros de canais e tributos da Agro ativa disponíveis. Pendentes confirmação comercial, saída de estoque da venda e comissões da Agro.
 
 MVet 3.0 — Conferência de vendas da Agro permite mapear produtos e ignorar ou reabrir documentos. Pendentes criação e confirmação comercial da venda.

@@ -145,6 +145,25 @@
 <section class="panel">
 <h2>Conferência da saída · {{ invoice.get_status_display }}</h2>
 <p>Estas ações alteram apenas a conferência no MVet. Nenhuma venda ou saída de estoque será registrada.</p>
+{% if preparation %}
+<h3>Preparação comercial da Agro</h3>
+<p>Confira o desconto e o frete. Informe zero nos custos que não se aplicam.</p>
+{% if not source.purpose %}<p class="notice">Finalidade ausente no Bling. Confira se é uma venda normal antes da confirmação.</p>{% endif %}
+{% if preparation.stale %}
+<p class="notice">A NF-e mudou desde a última preparação. Confira novamente os valores e salve.</p>
+{% elif preparation.saved %}
+{% with saved=preparation.saved %}
+<p><strong>Última preparação salva</strong> · Produtos R$ {{ saved.gross|floatformat:2 }} · Receita R$ {{ saved.revenue|floatformat:2 }}</p>
+<p>Imposto estimado R$ {{ saved.tax|floatformat:2 }} · {{ saved.terms.name }} · {{ saved.terms.rate|floatformat:"-4" }}% sobre R$ {{ saved.terms.base_amount|floatformat:2 }}</p>
+{% if saved.difference != '0.00' %}<p class="notice">Receita menos total fiscal R$ {{ saved.difference|floatformat:2 }}. Confira os valores da nota.</p>{% endif %}
+<p>Salve novamente para atualizar a estimativa após alterar valores ou regras.</p>
+{% endwith %}
+{% endif %}
+<form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
+<div class="form-grid">{{ preparation.as_p }}</div>
+<button name="action" value="prepare_sale">Salvar preparação e calcular imposto</button>
+</form>
+{% endif %}
 {% if alias_form %}
 <form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 <h3>Vincular produto da Agro</h3>

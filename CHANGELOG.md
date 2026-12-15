@@ -1,3 +1,5 @@
+MVet 3.0 — Preparação comercial auditada da NF-e de saída da Agro com estimativa de imposto na emissão e conferência da receita.
+
 MVet 3.0 — Canais e regras tributárias independentes para a Agro ativa, com histórico de alíquotas por empresa.
 
 MVet 3.0 — Vínculo de códigos de saída na conexão da Agro, decisão de ignorar e reabrir com motivo e filtros de situação nas filas do Bling.
