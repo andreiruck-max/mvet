@@ -8,6 +8,7 @@ from apps.sales.models import Sale
 from apps.crm.forms import DateInput
 from .partner_statement import REPORT_TYPES
 from .models import Payee
+from .positions import FILTERS
 
 class ActionForm(forms.Form):
     key=forms.UUIDField(initial=uuid4,widget=forms.HiddenInput)
@@ -129,6 +130,11 @@ class FilterForm(forms.Form):
         return d
 
 class MonthForm(forms.Form):
+    status = forms.ChoiceField(label='Situação da comissão', choices=FILTERS, required=False)
+
+    def clean_status(self):
+        return self.cleaned_data['status'] or 'pending'
+
     month=forms.DateField(label='Mês de apuração',input_formats=['%Y-%m'],widget=forms.DateInput(format='%Y-%m',attrs={'type':'month'}))
     payee=forms.ModelChoiceField(label='Comissionado',queryset=Payee.objects.all(),required=False)
     report_type = forms.ChoiceField(label='Conteúdo da exportação do parceiro', choices=REPORT_TYPES, required=False)

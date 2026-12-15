@@ -1,4 +1,60 @@
 {% extends 'base.html' %}{% block title %}Apuração mensal de comissões{% endblock %}{% block content %}<div class="page-heading"><h1>Apuração mensal</h1>{% if perms.core.manage_commissions %}<a class="button primary" href="{% url 'commission_payment_new' %}">Registrar pagamento</a>{% endif %}</div>{% include 'commissions/nav.html' %}<form method="get" class="panel filter-bar">{{ form.as_p }}<button>Apurar</button><button name="export" value="pdf">Exportar PDF</button><button name="export" value="xlsx">Exportar Excel</button></form>
-{% if standard_rows or not rows %}<div class="panel table-wrap"><table class="commission-table"><thead><tr><th>Comissionado</th><th class="num">Liberada no mês</th><th class="num">Pago no mês</th><th class="num">Pago da apuração</th><th class="num">Pendente do mês</th><th class="num">Pendente anterior</th><th class="num">Total a pagar / compensar</th></tr></thead><tbody>{% for r in standard_rows %}<tr><td>{{ r.payee }}</td><td class="num">{{ r.released|floatformat:'2g' }}</td><td class="num">{{ r.paid|floatformat:'2g' }}</td><td class="num">{{ r.month_allocated|floatformat:'2g' }}</td><td class="num">{{ r.pending|floatformat:'2g' }}</td><td class="num">{{ r.previous|floatformat:'2g' }}</td><td class="num {% if r.total < 0 %}negative{% endif %}"><strong>{{ r.total|floatformat:'2g' }}</strong></td></tr>{% empty %}<tr><td colspan="7">Nenhum comissionado encontrado.</td></tr>{% endfor %}</tbody></table></div>{% endif %}
-{% for person in rows %}{% if person.payee.kind == 'PARTNER_PROFIT' %}{% include 'commissions/partner_statement.html' %}{% endif %}{% endfor %}
-<details class="panel"{% if standard_rows %} open{% endif %}><summary>Histórico de liberações e pagamentos alocados</summary><div class="panel table-wrap"><table class="commission-table"><thead><tr><th>Venda / cliente</th><th>Comissionado</th><th>Parcela</th><th>Data da liberação</th><th class="num">Valor da venda</th><th class="num">Base da comissão</th><th class="num">Percentual aplicado</th><th class="num">Liberada / ajuste</th><th class="num">Paga até o corte</th><th class="num">Pendente</th><th>Origem</th></tr></thead><tbody>{% for e in events %}<tr><td><a href="{% url 'commission_detail' e.installment.plan_id %}">{{ e.installment.plan.sale.reference }}</a><br>{{ e.installment.plan.sale.date|date:'d/m/Y' }} · {{ e.installment.plan.customer }}</td><td>{{ e.installment.plan.payee }}</td><td>{{ e.installment.number }}</td><td>{{ e.date|date:'d/m/Y' }}</td><td class="num">{{ e.sale_value|floatformat:'2g' }}</td><td class="num">{{ e.terms.base|floatformat:'2g' }}<br>{% if e.terms.basis == 'PROFIT' %}Lucro da venda{% else %}Produtos − descontos{% endif %}</td><td class="num">{{ e.terms.rate|floatformat:4 }}%</td><td class="num {% if e.released < 0 %}negative{% endif %}">{{ e.released|floatformat:'2g' }}</td><td class="num">{{ e.paid|floatformat:'2g' }}</td><td class="num {% if e.pending < 0 %}negative{% endif %}">{{ e.pending|floatformat:'2g' }}</td><td>{{ e.command.reason }}</td></tr>{% empty %}<tr><td colspan="11">Sem liberações ou pendências.</td></tr>{% endfor %}</tbody></table></div></details>{% endblock %}
+{% if user.is_superuser %}<form method="post" action="{% url 'commission_check_history' %}">{% csrf_token %}
+<input type="hidden" name="payee" value="{{ form.payee.value|default:'' }}">
+<button>Conferir histórico de comissões sobre lucro</button> <small class="muted">Todas as competências do filtro aplicado · somente conferência</small></form>{% endif %}
+{% for person in rows %}
+<section class="panel">
+  <h2>{{ person.payee }} · {% if person.debt %}<strong class="negative">A compensar R$ {{ person.debt|floatformat:'2g' }}</strong>{% else %}A pagar R$ {{ person.available|floatformat:'2g' }}{% endif %}</h2>
+  <div class="partner-closing">
+    <h3>Resumo financeiro</h3>
+    <dl>{% for label,value in person.settlement %}<div><dt>{{ label }}</dt><dd{% if value < 0 %} class="negative"{% endif %}>R$ {{ value|floatformat:'2g' }}</dd></div>{% endfor %}</dl>
+    <p>Pendente de períodos anteriores após pagamentos e compensações <strong>R$ {{ person.net_previous|floatformat:'2g' }}</strong></p>
+    {% if person.prior_paid %}<p>Dos pagamentos do mês, R$ {{ person.prior_paid|floatformat:'2g' }} referem-se a liberações anteriores.</p>{% endif %}
+    <p class="muted">Saldo no fim do mês. As compensações já estão incluídas. O filtro altera o detalhamento e preserva o fechamento integral.</p>
+  </div>
+  {% for key,label,lines in person.blocks %}
+    {% if lines or key == 'available' or person.status == key %}
+    <details data-commission="{{ key }}"{% if key == 'available' or key == 'previous' or key == 'debt' or person.status == key or person.status == 'all' %} open{% endif %}>
+      <summary>{{ label }} ({{ lines|length }})</summary>
+      {% if lines %}
+      <div class="table-wrap"><table class="commission-table"><thead><tr>
+      <th>Venda / cliente</th><th>Parcela</th><th>{% if key == 'future' %}Vencimento{% else %}Data{% endif %}</th>
+      <th>Recebido do cliente</th><th>Comissão liberada</th><th>Pago ao comissionado</th><th>{{ label }}</th><th>Saldo da venda</th>
+      </tr></thead><tbody>
+      {% for part,day,value,other in lines %}
+      <tr><td><a href="{% url 'commission_detail' part.plan_id %}">{{ part.plan.sale.reference }}</a> · {{ part.plan.customer|default:part.plan.sale.customer_name }}
+      {% if other %}<br>Compensou <a href="{% url 'commission_detail' other.plan_id %}">{{ other.plan.sale.reference }} · parcela {{ other.number }}</a>{% endif %}</td>
+      <td>{{ part.number }}</td><td>{{ day|date:'d/m/Y' }}</td><td class="num">{{ part.received|floatformat:'2g' }}</td><td class="num">{{ part.released|floatformat:'2g' }}</td>
+      <td class="num">{{ part.paid|floatformat:'2g' }}</td><td class="num{% if value < 0 %} negative{% endif %}"><strong>{{ value|floatformat:'2g' }}</strong></td>
+      <td class="num">{{ part.sale_balance|floatformat:'2g' }}</td></tr>
+      {% endfor %}</tbody></table></div>
+      {% else %}<p class="muted">Nenhum lançamento nesta situação.</p>{% endif %}
+    </details>
+    {% endif %}
+  {% endfor %}
+  <h3>Ajustes positivos e negativos · Ajustes de períodos anteriores</h3>
+  {% if person.changes %}
+  <div class="table-wrap"><table class="commission-table">
+    <thead><tr>{% for label in person.change_headers %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in person.changes %}<tr>
+      {% for value in row %}<td>{% if forloop.counter == 1 or forloop.counter == 5 %}{{ value|date:'d/m/Y' }}{% elif value == None %}—{% elif forloop.counter == 12 or forloop.counter == 13 %}{{ value|floatformat:4 }}%{% elif forloop.counter >= 7 %}{{ value|floatformat:'2g' }}{% else %}{{ value }}{% endif %}</td>{% endfor %}
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="muted">Sem ajustes no período.</p>{% endif %}
+
+  {% if person.status == 'pending' %}<details><summary>Histórico de comissões liquidadas, compensadas e estornadas</summary>
+    <a href="{% querystring status='paid' payee=person.payee.pk %}">Pagas</a> ·
+    <a href="{% querystring status='offset' payee=person.payee.pk %}">Compensadas</a> ·
+    <a href="{% querystring status='reversed' payee=person.payee.pk %}">Estornadas</a>
+  </details>{% endif %}
+  <details><summary>Pagamentos realizados no mês ({{ person.payments|length }})</summary>
+    {% for payment in person.payments %}<p>{{ payment.date|date:'d/m/Y' }} · {{ payment.method }} · {% if payment.reversal_of_id %}Estorno · {% endif %}R$ {{ payment.amount|floatformat:'2g' }} · apuração {{ payment.period|date:'m/Y' }} · {{ payment.command.reason }}</p>{% empty %}<p>Sem pagamentos.</p>{% endfor %}
+  </details>
+</section>
+{% if person.partner_sales != None %}
+
+  {% include 'commissions/partner_statement.html' %}
+
+{% endif %}
+{% empty %}<p>Sem comissionados para este filtro.</p>{% endfor %}
+<details class="panel"><summary>Livro de eventos · liberações e ajustes</summary><div class="panel table-wrap"><table class="commission-table"><thead><tr><th>Venda / cliente</th><th>Comissionado</th><th>Parcela</th><th>Data da liberação</th><th class="num">Valor da venda</th><th class="num">Base da comissão</th><th class="num">Percentual aplicado</th><th class="num">Liberada / ajuste</th><th class="num">Paga até o corte</th><th class="num">Pendente</th><th>Origem</th></tr></thead><tbody>{% for e in events %}<tr><td><a href="{% url 'commission_detail' e.installment.plan_id %}">{{ e.installment.plan.sale.reference }}</a><br>{{ e.installment.plan.sale.date|date:'d/m/Y' }} · {{ e.installment.plan.customer }}</td><td>{{ e.installment.plan.payee }}</td><td>{{ e.installment.number }}</td><td>{{ e.date|date:'d/m/Y' }}</td><td class="num">{{ e.sale_value|floatformat:'2g' }}</td><td class="num">{{ e.terms.base|floatformat:'2g' }}<br>{% if e.terms.basis == 'PROFIT' %}Lucro da venda{% else %}Produtos − descontos{% endif %}</td><td class="num">{{ e.terms.rate|floatformat:4 }}%</td><td class="num {% if e.released < 0 %}negative{% endif %}">{{ e.released|floatformat:'2g' }}</td><td class="num">{{ e.paid|floatformat:'2g' }}</td><td class="num {% if e.pending < 0 %}negative{% endif %}">{{ e.pending|floatformat:'2g' }}</td><td>{{ e.command.reason }}</td></tr>{% empty %}<tr><td colspan="11">Sem liberações ou pendências.</td></tr>{% endfor %}</tbody></table></div></details>{% endblock %}
