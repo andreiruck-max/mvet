@@ -1,3 +1,5 @@
+15/12/2026 — Comissões. Apuração líquida por parcela e comissionado, filtros de situação, ajustes com impostos e saldo residual, conferência histórica auditada e detalhamento em PDF e Excel.
+
 MVet 3.0 — Migração de vendas 0028. A verificação de número e série da NF de venda passa a considerar a empresa emitente.
 
 MVet 3.0 — Preparação comercial auditada da NF-e de saída da Agro com estimativa de imposto na emissão e conferência da receita.

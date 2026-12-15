@@ -64,3 +64,13 @@ A tela Definir comissão da venda aceita valor total manual em R$, opcional. Pre
 Comissionados e percentuais padrão têm empresa proprietária (ADR 0075). Criação de
 plano valida a empresa da pessoa e busca padrão da empresa da venda. Segunda empresa
 ainda bloqueada até contextualização completa dos fluxos.
+
+## Apuração líquida mensal
+
+Em Comissões → Apuração mensal, selecione a competência e o comissionado. O padrão Somente pendentes destaca o saldo ainda disponível e os débitos em aberto. A compensação indica qual crédito cobriu qual débito. Consulte Pagas, Estornadas, Compensadas ou Todas para examinar o histórico. Futuras depende dos recebimentos do cliente e da previsão vigente do contrato. Os filtros detalham o fechamento, sem reduzir os totais do mês. No PDF e no Excel use as posições para conferir o saldo. Os eventos de auditoria e os relatórios de vendas não devem ser somados às posições.
+
+O saldo de abertura inclui créditos quitados durante o mês. O pendente de períodos anteriores mostra quanto restou deles no corte. Por exemplo, com 100 de abertura, pagamento de 100 e nova liberação de 8, restam zero de períodos anteriores e 8 a pagar. Uma correção negativa de 10 deixaria 2 a transportar. Compensações já integram o cálculo e são informativas. O recebimento do cliente libera comissão e o pagamento ao comissionado consome o crédito.
+
+O administrador pode usar **Conferir histórico de comissões sobre lucro** após aplicar o filtro de comissionado. A ação verifica todas as competências dos planos ativos de vendas confirmadas sobre lucro. Compara base, comissão da venda, plano, previsão e liberação proporcional por parcela, respeitando valores fixados. Registra commission_history_check por plano e lista diferenças para investigação. Não lança correções nem identifica vendas sem plano. Para dados antigos, consulte a revisão fiscal vinculada quando os impostos não estiverem disponíveis no evento. A rotina não estima valores históricos ausentes.
+
+A conferência está limitada ao contexto autorizado da empresa principal durante a transição.

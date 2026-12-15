@@ -58,43 +58,67 @@ def filtered(actor,d):
         result.append(plan)
     return result
 
-def monthly(actor,month,payee=None):
+def monthly(actor,month,payee=None, status='pending'):
+    from apps.finance.services import require_payment_context
+    require_payment_context(actor, 1)
     start=month.replace(day=1);end=start.replace(day=monthrange(start.year,start.month)[1])
     people=payees(actor)
     if payee:people=people.filter(pk=payee.pk)
     events=Entry.objects.filter(company_id=1,installment__plan__company_id=1,installment__plan__payee__in=people,date__lte=end).select_related(
         'installment__plan__sale','installment__plan__payee','command').prefetch_related('allocations__payment').order_by('date','pk')
     payments=Payment.objects.filter(company_id=1,payee__in=people,date__range=(start,end))
-    payment_sums={p.pk:total(payments.filter(payee=p),'amount') for p in people}
-    report={p.pk:{'payee':p,'released':ZERO,'paid':payment_sums[p.pk],'month_allocated':ZERO,'previous':ZERO,'pending':ZERO,'total':ZERO} for p in people}
     from collections import defaultdict
     from .closing import forecast_changes, summarize
-    partner_events = defaultdict(list)
+    from .positions import prepare
+    from .models import Installment
+    report = {p.pk: dict(payee=p, payments=[], released=ZERO, paid=ZERO, month_allocated=ZERO,
+                         previous=ZERO, pending=ZERO, end=end) for p in people}
+    for payment in payments.select_related('command').order_by('date', 'pk'):
+        person = report[payment.payee_id]
+        person['payments'].append(payment)
+        person['paid'] += payment.amount
+    by_person = defaultdict(list)
+    parts = defaultdict(list)
+    installments = Installment.objects.filter(company_id=1, plan__company_id=1, plan__sale__company_id=1, plan__payee__in=people, plan__sale__date__lte=end)
+    for item in installments.select_related('plan__sale', 'plan__payee'):
+        parts[item.plan.payee_id].append(item)
     detail=[]
     for event in events:
         r=report[event.installment.plan.payee_id]
-        if r['payee'].kind == 'PARTNER_PROFIT':
-            partner_events[r['payee'].pk].append(event)
+        by_person[r['payee'].pk].append(event)
         event.paid=sum((a.amount for a in event.allocations.all() if a.payment.date<=end),ZERO)
         # Older immutable events have no snapshot of the sale total.
         event.sale_value = (Decimal(event.terms['sale_value']) if 'sale_value' in event.terms
                             else event.installment.plan.sale_value)
         event.pending=event.released-event.paid
         if event.date>=start:
-            r['released']+=event.released;r['month_allocated']+=event.paid;r['pending']+=event.pending
-        else:r['previous']+=event.pending
-        if event.date>=start or event.pending:detail.append(event)
-    partners = [r for r in report.values() if r['payee'].kind == 'PARTNER_PROFIT']
-    if partners:
+            r['released'] += event.released
+            r['month_allocated'] += event.paid
+    show_costs = actor.has_perm('core.view_costs') and actor.has_perm('core.view_margins')
+    forecasts = forecast_changes(people, start, end)
+    for person_id, row in report.items():
+        items = by_person[person_id]
+        prepare(row, items, parts[person_id], start, status)
+        row['show_partner_costs'] = show_costs and row['payee'].kind == 'PARTNER_PROFIT'
+        row['previous'] = row['net_previous']
+        row['pending'] = row['net_month']
+        summarize(row, items, start, end, row['show_partner_costs'], forecasts[person_id])
+    for event in events:
+        event.pending = event.net
+        if status not in ('pending', 'all'):
+            if event.installment.plan_id not in report[event.installment.plan.payee_id]['visible_plans']:
+                continue
+        if status != 'pending' or event.date >= start or event.pending:
+            detail.append(event)
+    if any(r['payee'].kind == 'PARTNER_PROFIT' for r in report.values()):
         from .partner_statement import closing, receipt_groups, statements
-        show_costs = actor.has_perm('core.view_costs') and actor.has_perm('core.view_margins')
         sales = statements(people, events, start, end, show_costs=show_costs)
-        forecasts = forecast_changes([r['payee'] for r in partners], start, end)
-        for partner in partners:
-            partner['partner_sales'] = sales.get(partner['payee'].pk, [])
-            partner['receipt_groups'] = receipt_groups(partner['partner_sales'])
-            partner['closing'] = closing(partner['partner_sales'])
-            partner['show_partner_costs'] = show_costs
-            summarize(partner, partner_events[partner['payee'].pk], start, end, show_costs, forecasts[partner['payee'].pk])
-    for r in report.values():r['total']=r['previous']+r['pending']
+        for row in report.values():
+            if row['payee'].kind == 'PARTNER_PROFIT':
+                row['partner_sales'] = sales.get(row['payee'].pk, [])
+                row['closing'] = closing(row['partner_sales'])
+                if status not in ('pending', 'all'):
+                    row['partner_sales'] = [sale for sale in row['partner_sales']
+                                            if sale['plan_id'] in row['visible_plans']]
+                row['receipt_groups'] = receipt_groups(row['partner_sales'])
     return list(report.values()),detail,start,end

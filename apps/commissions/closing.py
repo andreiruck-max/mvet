@@ -17,18 +17,22 @@ TAX_HEADERS = ['Alíquota anterior (%)', 'Nova alíquota (%)', 'Diferença de im
 
 
 def tax_details(command, sale):
-    if 'tax_delta' in command.after:
+    if 'tax_amount' in command.after:
         return [Decimal(value) if value is not None else None for value in
-                (command.before.get('tax_rate'), command.after.get('tax_rate'), command.after['tax_delta'])]
+                (command.before.get('tax_rate'), command.after.get('tax_rate'), command.after['tax_delta'],
+                 command.before.get('tax_amount'), command.after.get('tax_amount'))]
     # Legacy commands identify the immutable tax revision in their standard reason.
-    match = re.fullmatch(r'Alteração da alíquota de imposto período .*; regra \d+, revisão (\d+)\.', command.reason)
+    match = re.fullmatch(r'Alteração da alíquota de imposto período .*; regra \d+, revisão (\d+)\..*', command.reason)
     if match:
         from apps.sales.models import SaleTaxRevision
         row = SaleTaxRevision.objects.filter(sale=sale, change_id=int(match[1])).first()
         if row:
             return [Decimal(s['rate']) if s.get('rate') is not None else None
-                    for s in (row.before_snapshot, row.after_snapshot)] + [row.after_amount - row.before_amount]
-    return [None] * 3
+                    for s in (row.before_snapshot, row.after_snapshot)] + [row.after_amount - row.before_amount, row.before_amount, row.after_amount]
+    if 'tax_delta' in command.after:
+        return [Decimal(value) if value is not None else None for value in
+                (command.before.get('tax_rate'), command.after.get('tax_rate'), command.after['tax_delta'])] + [None, None]
+    return [None] * 5
 
 
 def forecast_changes(people, start, end):
@@ -73,11 +77,12 @@ def summarize(person, events, start, end, show_costs, forecasts):
                 paid = timeline.setdefault(key, [None, defaultdict(Decimal)])[1]
                 paid[event.installment.plan_id] += allocation.amount
 
-    running = released = positive = negative = offset = ZERO
+    running = released = positive = negative = ZERO
     paid_by_plan = defaultdict(Decimal)
     plan_balances = defaultdict(Decimal)
     adjustments = []
-    for (day, _), (event, movement) in sorted(timeline.items()):
+    person['changes'] = []
+    for (day, command_id), (event, movement) in sorted(timeline.items()):
         if event is None:
             for plan_id, amount in movement.items():
                 paid_by_plan[plan_id] += amount
@@ -85,32 +90,31 @@ def summarize(person, events, start, end, show_costs, forecasts):
                 running -= amount
             continue
         cmd, plan, terms = event
-        previous = plan_balances[plan.pk]
         plan_balances[plan.pk] += movement
         if day >= start:
-            if movement > 0 and running < 0:
-                offset += min(movement, -running)
-            elif movement < 0 and running > 0:
-                # Only the excess over unpaid credit on this sale consumes other sales.
-                debt = max(ZERO, -movement - max(previous, ZERO))
-                offset += min(debt, max(ZERO, running - max(previous, ZERO)))
             if cmd.kind == 'RECEIVE':
                 released += movement
             else:
                 positive += max(ZERO, movement)
                 negative += min(ZERO, movement)
-                sale = plan.sale
-                row = [sale.date, plan.customer or sale.customer_name, sale.invoice_number,
-                       sale.date.strftime('%m/%Y'), day, cmd.reason,
-                       effective_total(cmd.before, terms), effective_total(cmd.after, terms),
-                       paid_by_plan[plan.pk], movement, plan_balances[plan.pk]]
-                if show_costs:
-                    row.extend(tax_details(cmd, sale))
-                adjustments.append(row)
+        if cmd.kind != 'RECEIVE' and (day >= start or person['by_command'].get(command_id)):
+            sale = plan.sale
+            row = [sale.date, plan.customer or sale.customer_name, sale.invoice_number,
+                   sale.date.strftime('%m/%Y'), day, cmd.reason,
+                   effective_total(cmd.before, terms), effective_total(cmd.after, terms),
+                   paid_by_plan[plan.pk], movement, plan_balances[plan.pk]]
+            if show_costs:
+                taxes = tax_details(cmd, sale)
+                row.extend(taxes[:3])
+            person['changes'].append(row + (taxes[3:] if show_costs else []) +
+                                     [person['by_command'][cmd.pk]])
+            adjustments.append(row)
         running += movement
     opening = running + person['paid'] - released - positive - negative
     values = (max(opening, ZERO), max(-opening, ZERO), released, positive, negative,
-              offset, person['paid'], max(running, ZERO), max(-running, ZERO))
+              person['offset_total'], person['paid'], max(running, ZERO), max(-running, ZERO))
     person['settlement'] = list(zip(LABELS, values))
     person['adjustment_headers'] = HEADERS + (TAX_HEADERS if show_costs else [])
     person['adjustments'] = adjustments
+    person['change_headers'] = person['adjustment_headers'] + (
+        ['Imposto anterior', 'Imposto corrigido'] if show_costs else []) + ['Débito em aberto no corte']
