@@ -37,7 +37,7 @@ def statements(people, events, start, end, *, show_costs):
         installment = event.installment
         if installment.plan.payee.kind != 'PARTNER_PROFIT':
             continue
-        balance = balances.setdefault(installment.pk, dict(received=ZERO, month_received=ZERO, month_released=ZERO, released=ZERO, paid=ZERO))
+        balance = balances.setdefault(installment.pk, dict(received=ZERO, month_received=ZERO, month_released=ZERO, released=ZERO, paid=ZERO, pending=ZERO))
         if event.received > 0 and event.pk not in reversed_receipts:
             last_receipt[installment.pk] = event.date
         balance['received'] += event.received
@@ -46,6 +46,7 @@ def statements(people, events, start, end, *, show_costs):
             balance['month_released'] += event.released
         balance['released'] += event.released
         balance['paid'] += event.paid
+        balance['pending'] += event.pending
         if event.date >= start or event.pending or any(
                 start <= a.payment.date <= end for a in event.allocations.all()):
             movement_plans.add(installment.plan_id)
@@ -62,7 +63,7 @@ def statements(people, events, start, end, *, show_costs):
         parts = []
         full_count = partial_count = 0
         for item in plan.installments.all():
-            balance = balances.get(item.pk, dict(received=ZERO, month_received=ZERO, month_released=ZERO, released=ZERO, paid=ZERO))
+            balance = balances.get(item.pk, dict(received=ZERO, month_received=ZERO, month_released=ZERO, released=ZERO, paid=ZERO, pending=ZERO))
             received = balance['received']
             full_count += int(received >= item.amount)
             partial_count += int(0 < received < item.amount)
@@ -71,7 +72,7 @@ def statements(people, events, start, end, *, show_costs):
                 received_on=last_receipt.get(item.pk),
                 state=state, remaining=ZERO if plan.cancelled else item.amount - received,
                 forecast=ZERO if plan.cancelled else item.forecast,
-                pending=balance['released']-balance['paid'], **balance))
+                **balance))
 
         row = dict(in_period=sale.date >= start, plan_id=plan.pk, reference=sale.reference, date=sale.date, customer=plan.customer or sale.customer_name,
             products='\n'.join(f'{number_format(item.quantity.normalize())} × {item.name_snapshot}'
@@ -184,9 +185,9 @@ def datasets(partners, start, end, report_type=''):
                 rows.append([*values, sale['base'], sale['forecast'], sale['receipt_progress'],
                              sale['month_received'], sale['outstanding'], sale['pending'], sale['month_released'],
                              'Produtos − descontos' if sale['basis'] == 'PRODUCTS' else 'Lucro da venda', sale['month_installments'], label])
-    changes = [[str(person['payee']), *row] for person in partners for row in person['adjustments']]
+    changes = [[str(person['payee']), *row] for person in partners for row in person['changes']]
     extra = [Dataset('Ajustes de períodos anteriores',
-                     ['Parceiro', *HEADERS] + (TAX_HEADERS if show_costs else []), changes, notes)] if changes else []
+                     ['Parceiro', *partners[0]['change_headers']], changes, notes)] if changes else []
     return [Dataset('Vendas do parceiro', sale_headers, rows, notes),
             Dataset('Parcelas do parceiro',
                     ['Parceiro', 'Data da venda', 'Venda', 'Cliente', 'Parcela', 'Vencimento', 'Último recebimento', 'Valor da parcela',
@@ -248,8 +249,8 @@ def pdf_sections(person, width, report_type=''):
         result += [p(name, SECTION), p('Nenhum registro neste período.')]
     if person['adjustments']:
         result.append(p('Ajustes de períodos anteriores', SECTION))
-        headers = person['adjustment_headers']
-        for row in person['adjustments']:
+        headers = person['change_headers']
+        for row in person['changes']:
             lines = []
             for label, value in zip(headers, row):
                 if value is None:

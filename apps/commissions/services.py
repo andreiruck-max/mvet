@@ -258,29 +258,15 @@ def balance(payee,through=None):
     return total(entries,'released')-total(payments,'amount')
 
 def available_credits(payee,through=None):
-    """Apply negative events to their own installment before allocating a payout.
-
-    A zero-net cancelled installment must never absorb a payment owed by another
-    sale. Targeted reversals consume their original credit first; remaining
-    adjustments consume oldest unpaid credits within the same installment.
-    """
-    events=Entry.objects.filter(installment__plan__payee=payee).prefetch_related('allocations').order_by('date','pk')
-    if through:events=events.filter(date__lte=through)
-    groups={}
-    for event in events:groups.setdefault(event.installment_id,[]).append(event)
-    result={}
-    for group in groups.values():
-        credits={e.pk:max(ZERO,e.released-sum((a.amount for a in e.allocations.all()),ZERO)) for e in group if e.released>0}
-        for event in group:
-            if event.released>=0:continue
-            debt=-event.released
-            order=list(credits)
-            if event.reversal_of_id in credits:order=[event.reversal_of_id]+[pk for pk in order if pk!=event.reversal_of_id]
-            for pk in order:
-                consume=min(debt,credits[pk]);credits[pk]-=consume;debt-=consume
-                if not debt:break
-        result.update(credits)
-    return result
+    from .netting import match
+    events = Entry.objects.filter(installment__plan__payee=payee).select_related('installment').prefetch_related('allocations').order_by('date', 'pk')
+    if through:
+        events = events.filter(date__lte=through)
+    # Reserve later payments too when assessing a backdated request.
+    for event in events:
+        event.paid = sum((a.amount for a in event.allocations.all()), ZERO)
+    match(events)
+    return {e.pk: max(e.net, ZERO) for e in events if e.released > ZERO}
 
 @transaction.atomic
 def pay(*,actor,payee_id,amount,date,period,method,key,reason,operation_id=None):
@@ -350,6 +336,8 @@ def sync_sale_values(sale,actor,reason,*,basis=None,prior_tax=None, deferred=Non
         after = snapshot(plan)
         if prior_tax and (Decimal(prior_tax['tax_amount']) != sale.tax_amount or
                           prior_tax['tax_snapshot'].get('rate') != sale.tax_snapshot.get('rate')):
+            before['tax_amount'] = str(prior_tax['tax_amount'])
+            after['tax_amount'] = str(sale.tax_amount)
             before['tax_rate'] = prior_tax['tax_snapshot'].get('rate')
             after['tax_rate'] = sale.tax_snapshot.get('rate')
             after['tax_delta'] = str(sale.tax_amount - Decimal(prior_tax['tax_amount']))
