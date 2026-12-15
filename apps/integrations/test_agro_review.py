@@ -965,3 +965,77 @@ class AgroReviewTests(Fixture, TestCase):
         for action in ('alias','ignore','reopen'):
             self.assertEqual(self.client.post(url,dict(data,action=action,reason='Teste')).status_code,403)
         self.assertFalse(ProductAlias.objects.exists())
+
+    def sale_preparation(self):
+        from apps.sales.models import SalesChannel, TaxRule
+        channel = SalesChannel.objects.create(company_id=2, name='Loja Agro')
+        rule = TaxRule.objects.create(company_id=2, name='Agro local', rate='6.5',
+                                      starts_on=self.sale.issued_on, base='PRODUCTS')
+        url = reverse('bling_agro_review', args=['venda', self.sale.pk])
+        return url, dict(bling_company='2', action='prepare_sale', revision=self.sale.revision,
+                         channel=channel.pk, location=self.location.pk, tax_rule=rule.pk,
+                         discount='10,00', shipping_received='5,00', shipping_paid='7', fees='1', difal='0')
+
+    def test_prepare_agro_sale_and_revise_without_posting(self):
+        from apps.core.models import AuditLog
+        from apps.sales.models import TaxRateChange
+        url, data = self.sale_preparation()
+        moves = StockMovement.objects.count()
+        TaxRateChange.objects.create(company_id=2, rule_id=data['tax_rule'], effective_from=self.sale.issued_on,
+                                     rate='8.5', base='REVENUE', actor=self.actor, reason='Teste')
+        page = self.client.post(url, data, follow=True)
+        self.assertContains(page, 'Imposto estimado R$ 8,08')
+        self.sale.refresh_from_db()
+        saved = self.sale.review_overrides['agro_sale']
+        self.assertEqual(saved['difference'], '-5.00')
+        self.assertEqual(saved['products'], [self.product.pk])
+        self.assertEqual(self.sale.status, 'PENDING')
+        self.client.post(url, dict(data, fees='9'))
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.review_overrides['agro_sale'], saved)
+        self.assertEqual(AuditLog.objects.filter(operation='bling_prepare_agro_sale').count(), 1)
+        self.client.post(url, dict(data, revision=self.sale.revision, discount='0'))
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.review_overrides['agro_sale']['tax'], '8.93')
+        self.assertFalse(Sale.objects.exists())
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.assertEqual(StockMovement.objects.count(), moves)
+
+    def test_agro_preparation_rejects_foreign_choices_and_bad_units(self):
+        url, data = self.sale_preparation()
+        for change in [dict(channel=self.channel.pk), dict(tax_rule=self.rule.pk), dict(discount='101'),
+                       dict(fees='-1'), dict(bling_company='1')]:
+            self.client.post(url, dict(data, **change))
+            self.sale.refresh_from_db()
+            self.assertFalse(self.sale.review_overrides)
+        self.outgoing['itens'][0]['unidade'] = 'CX'
+        updated = services.stage(actor=self.actor, connection=self.sale.connection, payload=self.outgoing)
+        self.client.post(url, dict(data, revision=updated.revision))
+        updated.refresh_from_db()
+        self.assertFalse(updated.review_overrides)
+
+    def test_agro_preparation_invalidated_by_changed_source(self):
+        url, data = self.sale_preparation()
+        self.assertContains(self.client.post(url, data, follow=True), 'Imposto estimado R$ 5,85')
+        self.outgoing['valorNota'] = '110'
+        services.stage(actor=self.actor, connection=self.sale.connection, payload=self.outgoing)
+        page = self.client.get(url)
+        self.assertContains(page, 'A NF-e mudou')
+        self.assertNotContains(page, 'Imposto estimado')
+        self.assertIsNone(page.context['preparation'].initial.get('channel'))
+
+    def test_preparation_requires_sales_grant_and_current_company(self):
+        from django.contrib.auth.models import User
+        from apps.accounts.models import UserCompanyAccess
+        url, data = self.sale_preparation()
+        self.assertEqual(self.client.post(url, dict(data, bling_company='1')).status_code, 409)
+        self.assertEqual(self.client.post(reverse('bling_agro_review', args=['venda', self.other.pk]), data).status_code, 404)
+        user = User.objects.create_user('agro-review-only')
+        UserCompanyAccess.objects.create(user=user, company_id=2,
+                                         rules={'core.review_bling': True, 'core.approve_bling': True})
+        self.client.force_login(user)
+        self.select('2')
+        self.assertNotContains(self.client.get(url), 'Preparação comercial')
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.sale.refresh_from_db()
+        self.assertFalse(self.sale.review_overrides)

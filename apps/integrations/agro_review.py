@@ -17,7 +17,7 @@ from apps.products.models import Product
 from apps.purchases.forms import Installments
 from .purchase_services import (agro_draft, edit_agro_draft, confirm_agro_draft,
                                 receive_agro_purchase, cancel_agro_purchase, bonus_lines)
-from . import bling, services
+from . import agro_sales, bling, services
 from .models import InvoiceImport, PurchaseInvoiceImport
 from .forms import AliasForm, DecisionForm
 
@@ -92,6 +92,19 @@ def review(request, kind, pk):
     invoice = get_object_or_404(model.objects.select_related('connection', 'connection__company'),
                                 pk=pk, connection__company_id=2)
     action = request.POST.get('action')
+    preparing = request.method == 'POST' and action == 'prepare_sale'
+    preparation = None
+    if preparing:
+        if purchase:
+            raise PermissionDenied
+        try:
+            preparation = agro_sales.prepare(actor=request.user, invoice_id=pk, data=request.POST)
+        except ValidationError as exc:
+            messages.error(request, ' '.join(exc.messages))
+            return redirect('bling_agro_review', kind=kind, pk=pk)
+        if preparation is None:
+            messages.success(request, 'Preparação salva na Agro. A nota continua pendente.')
+            return redirect('bling_agro_review', kind=kind, pk=pk)
     if request.method == 'POST' and action in ('alias', 'ignore', 'reopen'):
         if purchase:
             raise PermissionDenied
@@ -223,7 +236,7 @@ def review(request, kind, pk):
             else:
                 messages.success(request, f'Rascunho #{order.pk} vinculado à Agro.')
             return redirect('bling_agro_review', kind=kind, pk=pk)
-    elif request.method == 'POST':
+    elif request.method == 'POST' and not preparing:
         require(request.user, 'core.fetch_bling')
         try:
             refresh(request.user, invoice, purchase)
@@ -263,6 +276,9 @@ def review(request, kind, pk):
     alias_form = decision_form = None
     if not purchase and not invoice.sale_id:
         if request.user.has_perm('core.approve_bling'):
+            if (not preparing and request.user.has_perm('core.operate_sales') and invoice.issued_on
+                    and invoice.status == 'PENDING' and not invoice.error and not invoice.discrepancy):
+                preparation = agro_sales.PreparationForm(invoice)
             decision_form = DecisionForm(initial={'revision':invoice.revision})
         if (invoice.status == 'PENDING' and not invoice.error and not invoice.discrepancy
                 and request.user.has_perm('core.map_bling_products')):
@@ -272,7 +288,7 @@ def review(request, kind, pk):
                 alias_form.fields['code'].choices = [(k,v) for k,v in alias_form.fields['code'].choices if k in missing]
                 alias_form.fields['product'].widget = forms.Select(choices=alias_form.fields['product'].choices)
     return render(request, 'integrations/agro_review.html', {
-        'alias_form': alias_form, 'decision_form': decision_form,
+        'preparation': preparation, 'alias_form': alias_form, 'decision_form': decision_form,
         'categories': categories, 'has_stock': has_stock, 'has_expenses': has_expenses,
         'stock_total': sum(line.allocated_total for line in saved),
         'expense_total': sum(line.nonstock_total for line in saved),
