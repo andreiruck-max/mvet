@@ -80,7 +80,7 @@ class Sale(models.Model):
     source = models.CharField(max_length=40, default='manual')
     class Meta:
         ordering = ['-date','-pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='sale_document_primary_transition'), models.UniqueConstraint(fields=['invoice_number','invoice_series'],condition=~models.Q(invoice_number=''),name='sales_unique_invoice'), models.CheckConstraint(condition=models.Q(discount__lte=models.F('products_amount')),name='sales_valid_discount'),
+        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='sale_document_primary_transition'), models.UniqueConstraint(fields=['company','invoice_number','invoice_series'],condition=~models.Q(invoice_number=''),name='sales_unique_company_invoice'), models.CheckConstraint(condition=models.Q(discount__lte=models.F('products_amount')),name='sales_valid_discount'),
             models.CheckConstraint(condition=models.Q(products_amount__gte=models.F('discount')-models.F('shipping_received')-models.F('revenue_adjustment')), name='sales_nonnegative_revenue'),
             models.CheckConstraint(condition=models.Q(status='DRAFT') | models.Q(status='CANCELLED') | models.Q(channel__isnull=False, location__isnull=False), name='sales_confirmed_context')]
         indexes = [models.Index(fields=['channel','date'])]
