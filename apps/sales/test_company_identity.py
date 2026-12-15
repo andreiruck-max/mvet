@@ -1,4 +1,5 @@
 from decimal import Decimal
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 from apps.core.models import Company
@@ -18,6 +19,22 @@ class SaleCompanyTests(Fixture, TestCase):
         self.receive(self.product, Decimal('10'), Decimal('20'))
         sale.refresh_from_db()
         self.assertEqual(sale.cmv, 10)
+
+    def test_invoice_uniqueness_is_scoped_to_issuer(self):
+        self.draft(invoice_number='00100', invoice_series='01')
+        constraint = next(c for c in Sale._meta.constraints if c.name == 'sales_unique_company_invoice')
+        candidate = Sale(company_id=2, invoice_number='100', invoice_series='1')
+        constraint.validate(Sale, candidate)
+        candidate.company_id = 1
+        with self.assertRaises(ValidationError):
+            constraint.validate(Sale, candidate)
+        with connection.cursor() as cursor:
+            indexes = connection.introspection.get_constraints(cursor, Sale._meta.db_table)
+        self.assertNotIn('sales_unique_invoice', indexes)
+        self.assertTrue(indexes[constraint.name]['unique'])
+        self.assertEqual(indexes[constraint.name]['columns'], ['company_id', 'invoice_number', 'invoice_series'])
+        self.draft(invoice_number='')
+        self.draft(invoice_number='')
 
     def test_secondary_draft_is_rejected(self):
         Company.objects.get_or_create(pk=2, defaults={'active': False})

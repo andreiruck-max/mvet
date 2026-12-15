@@ -102,7 +102,7 @@ class SaleForm(forms.ModelForm):
     def clean(self):
         data=super().clean()
         if data.get('invoice_number'):
-            existing=Sale.objects.filter(invoice_number=data['invoice_number'],invoice_series=data.get('invoice_series','')).exclude(pk=self.instance.pk).first()
+            existing=Sale.objects.filter(company_id=self.instance.company_id,invoice_number=data['invoice_number'],invoice_series=data.get('invoice_series','')).exclude(pk=self.instance.pk).first()
             if existing:self.add_error('invoice_number',f'Esta NF/série já pertence à venda #{existing.pk} ({existing.get_status_display()}). Abra essa venda e use Corrigir valores ou Recuperar venda cancelada; não é necessário relançar.')
         for name in FINANCIAL_FIELDS[1:]:
             if data.get(name) is None and name not in self.errors:data[name]=Decimal('0')

@@ -182,3 +182,7 @@ Para mudar o percentual ou a base, use **Alíquota e vigência** e informe o mot
 Na fila de vendas da Agro, abra uma nota pendente e confira os vínculos e unidades. Selecione canal, depósito e regra vigente na emissão. Confira desconto e frete recebido. Informe frete pago, taxas e DIFAL, inclusive quando forem zero. Salve para ver a estimativa de imposto e a diferença entre receita e total fiscal. O imposto considera a versão da regra na data da emissão. Frete pago, taxas e DIFAL ficam registrados separadamente e não reduzem a base.
 
 A estimativa retrata o último salvamento. Salve novamente após revisar uma regra. Mudanças comerciais na NF-e invalidam a sugestão anterior. O documento continua pendente e não participa da DRE, das comissões, do financeiro ou do estoque. A confirmação de venda da Agro permanece indisponível.
+
+### Identificação da nota de venda no MVet 3.0
+
+A migração 0028 substitui o índice global por um índice único de empresa, número e série para vendas com número de NF. Uma venda cancelada continua reservando a numeração na própria empresa. Vendas manuais sem número continuam permitidas. A alteração não habilita gravação de vendas da Agro.
