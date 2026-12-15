@@ -16,7 +16,7 @@ Comparação com o 3.0 em `059d4c9` (#191). O levantamento encontrou 40 commits 
 | Comissão sobre lucro | A compensação e o vínculo financeiro da #186 foram adaptados na #187. Os estilos de linhas, parcelas e fechamento do parceiro foram recuperados e testados no navegador. | A Agro depende da venda e da comissão próprias. |
 | DRE e extrato Bling | Restaurados testes de colunas mensais, troca de conta com período preservado e atualização do saldo ao abrir o extrato. | A conciliação por conexão da Agro permanece pendente. A #151 segue fora da main auditada. |
 | Entrada pelo Bling | A precisão fiscal da #188 consta na #189. Na Agro é possível editar depósito, frete externo, conta prevista, observações e parcelas do rascunho. | Faltam vínculo manual, notas mistas, bonificações e cancelamento da Agro. |
-| Venda e estoque | A Agro consulta a NF de saída. A regularização entre empresas tem fluxo próprio. | Faltam lançamento comercial da venda Agro e cobertura dos fluxos de estoque por CNPJ. |
+| Venda e estoque | A Agro consulta a NF de saída, vincula códigos de produtos por conexão e permite ignorar ou reabrir notas. A regularização entre empresas tem fluxo próprio. | Faltam lançamento comercial da venda Agro e cobertura dos fluxos de estoque por CNPJ. |
 | Migração | Ensaio isolado da #188 para esta versão preservou 85 modelos e os indicadores e exportações avaliados. O CI passa a ensaiar também essa origem, mantendo a #150. | Sincronização incremental 2.0 → 3.0 com dados simultâneos da Agro e homologação com dados reais pendentes. |
 
 As seções abaixo registram etapas históricas. Em caso de mudança de situação, vale a revisão acima.

@@ -141,6 +141,28 @@
 {% endif %}
 </section>
 {% endif %}
+{% if not purchase %}
+<section class="panel">
+<h2>Conferência da saída · {{ invoice.get_status_display }}</h2>
+<p>Estas ações alteram apenas a conferência no MVet. Nenhuma venda ou saída de estoque será registrada.</p>
+{% if alias_form %}
+<form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
+<h3>Vincular produto da Agro</h3>
+<p>O vínculo será usado nas próximas notas de venda desta conexão com o mesmo código externo. Confira a unidade e a embalagem.</p>
+<div class="form-grid">{{ alias_form.as_p }}</div>
+<button name="action" value="alias">Vincular código na Agro</button>
+</form>
+{% endif %}
+{% if decision_form %}
+<details><summary>{% if invoice.status == 'IGNORED' %}Reabrir nota{% else %}Ignorar nota{% endif %}</summary>
+<form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
+{{ decision_form.as_p }}
+{% if invoice.status == 'IGNORED' %}<button name="action" value="reopen">Confirmar reabertura</button>
+{% else %}<button name="action" value="ignore">Confirmar exclusão da fila de pendentes</button>{% endif %}
+</form></details>
+{% endif %}
+</section>
+{% endif %}
 {% if perms.core.fetch_bling %}<form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 <button>Consultar novamente no Bling</button></form>{% endif %}
 {% endblock %}

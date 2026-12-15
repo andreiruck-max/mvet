@@ -1,3 +1,5 @@
+MVet 3.0 — Vínculo de códigos de saída na conexão da Agro, decisão de ignorar e reabrir com motivo e filtros de situação nas filas do Bling.
+
 MVet 3.0 — Correção auditada de categoria e competência nas compras de consumo da Agro, inclusive depois do pagamento.
 
 MVet 3.0 — Compras de uso e consumo e notas mistas da Agro. Separação de estoque, despesas por competência e saldo das parcelas do fornecedor.

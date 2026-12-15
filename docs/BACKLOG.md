@@ -1,3 +1,5 @@
+MVet 3.0 — Conferência de vendas da Agro permite mapear produtos e ignorar ou reabrir documentos. Pendentes criação e confirmação comercial da venda.
+
 MVet 3.0 — Administrador pode revisar a categoria e a competência de itens de consumo da Agro na nota e no relatório de despesas.
 
 MVet 3.0 — Plano de contas da Agro disponível no contexto da empresa. Cadastro, edição e instalação aditiva das categorias padrão.

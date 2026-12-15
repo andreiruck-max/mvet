@@ -1,3 +1,9 @@
+## Conferência de saídas da MVet Agro
+
+Na fila de vendas, filtre por situação e abra a nota. Se o código externo não estiver vinculado, selecione o item e o respectivo produto ativo. Confira a embalagem. **Vincular código na Agro** guarda o vínculo para as próximas notas da conexão da Agro. A mesma referência externa da Mercadovet permanece independente.
+
+Use **Ignorar nota** para retirar um documento da lista de pendências. Para voltar, filtre por **Ignoradas**, abra a nota e escolha **Reabrir nota**. Ambas as ações registram o motivo. Uma nota com erro volta para conferência do erro. Estas operações não alteram o Bling nem lançam vendas ou estoque. Consulte a ADR 0115.
+
 Agro — Notas normais de fornecedores externos admitem uso e consumo por linha. O destino escolhido no rascunho fica separado dos dados fiscais da origem. Bonificações continuam exclusivas para estoque.
 
 MVet Agro — Para bonificações externas, confira a ausência de cobrança antes de marcar a opção de bonificação. Todas as linhas devem ser compatíveis com essa finalidade. Os valores e vencimentos do Bling permanecem na origem. Nenhuma parcela é enviada ao Financeiro.
