@@ -1,10 +1,10 @@
 {% load l10n %}
 <section class="partner-report panel">
   <header>
-    <h2>{{ person.payee }}</h2>
+    <h2>Recebimentos dos clientes · {{ person.payee }}</h2>
     <p class="muted">Parceiro comercial · comissão sobre o lucro</p>
   </header>
-  {% for label, sales in person.receipt_groups %}
+  {% for label, sales in person.screen_groups %}
     <h3>Vendas {{ label|lower }} <small>({{ sales|length }})</small></h3>
     <div class="partner-ledger{% if person.show_partner_costs %} with-costs{% endif %}">
       <div class="partner-line partner-head" id="group-{{ person.payee.pk|unlocalize }}-{{ forloop.counter }}">
@@ -46,19 +46,10 @@
       {% endfor %}
     </div>
   {% empty %}<p>Nenhuma venda ou saldo em aberto neste período.</p>{% endfor %}
-  <h3>Ajustes de períodos anteriores</h3>
-  {% if person.adjustments %}
-  <div class="table-wrap"><table class="commission-table">
-    <thead><tr>{% for label in person.adjustment_headers %}<th>{{ label }}</th>{% endfor %}</tr></thead>
-    <tbody>{% for row in person.adjustments %}<tr>
-      {% for value in row %}<td>{% if forloop.counter == 1 or forloop.counter == 5 %}{{ value|date:'d/m/Y' }}{% elif value == None %}—{% elif forloop.counter == 12 or forloop.counter == 13 %}{{ value|floatformat:4 }}%{% elif forloop.counter >= 7 %}{{ value|floatformat:'2g' }}{% else %}{{ value }}{% endif %}</td>{% endfor %}
-    </tr>{% endfor %}</tbody>
-  </table></div>
-  {% else %}<p class="muted">Sem ajustes no período.</p>{% endif %}
   <footer class="partner-closing">
     <h3>Fechamento do período</h3>
     <dl>{% for label, value in person.closing %}<div><dt>{{ label }}</dt><dd>R$ {{ value|floatformat:'2g' }}</dd></div>{% endfor %}</dl>
-    <dl>{% for label, value in person.settlement %}<div><dt>{{ label }}</dt><dd>R$ {{ value|floatformat:'2g' }}</dd></div>{% endfor %}</dl>
+
     {% if user.is_superuser %}
       {% for title in person.linked_titles %}<p>Título atual #{{ title.pk }} · baixa pelo Financeiro · R$ {{ title.remaining|floatformat:'2g' }}</p>
       {% empty %}<a class="button" href="{% url 'commission_link_title' person.payee.pk %}">Vincular título existente</a>{% endfor %}
