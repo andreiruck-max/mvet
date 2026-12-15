@@ -144,6 +144,11 @@ class ChannelForm(forms.ModelForm):
         model=SalesChannel
         fields=['name','active','commission_payee']
 
+class AgroChannelForm(ChannelForm):
+    class Meta(ChannelForm.Meta):
+        fields = ['name', 'active']
+
+
 class TaxForm(forms.ModelForm):
     class Meta:
         model=TaxRule

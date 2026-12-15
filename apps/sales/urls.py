@@ -1,6 +1,9 @@
 from django.urls import path
 from . import supply_views, views
 urlpatterns=[
+    path('agro/configuracoes/<str:kind>/', views.configuration, {'agro': True}, name='agro_sales_configuration'),
+    path('agro/configuracoes/<str:kind>/<int:pk>/', views.configuration, {'agro': True}, name='agro_sales_configuration_edit'),
+    path('agro/impostos/<int:pk>/aliquota/', views.tax_change, {'agro': True}, name='agro_tax_change'),
     path('impostos/<int:pk>/aliquota/',views.tax_change,name='tax_change'),
     path('',views.sale_list,name='sales'),
     path('nova/',views.sale_edit,name='sale_new'),

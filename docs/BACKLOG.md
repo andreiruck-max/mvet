@@ -1,3 +1,5 @@
+MVet 3.0 — Cadastros de canais e tributos da Agro ativa disponíveis. Pendentes confirmação comercial, saída de estoque da venda e comissões da Agro.
+
 MVet 3.0 — Conferência de vendas da Agro permite mapear produtos e ignorar ou reabrir documentos. Pendentes criação e confirmação comercial da venda.
 
 MVet 3.0 — Administrador pode revisar a categoria e a competência de itens de consumo da Agro na nota e no relatório de despesas.
