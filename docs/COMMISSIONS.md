@@ -74,3 +74,10 @@ O saldo de abertura inclui créditos quitados durante o mês. O pendente de per�
 O administrador pode usar **Conferir histórico de comissões sobre lucro** após aplicar o filtro de comissionado. A ação verifica todas as competências dos planos ativos de vendas confirmadas sobre lucro. Compara base, comissão da venda, plano, previsão e liberação proporcional por parcela, respeitando valores fixados. Registra commission_history_check por plano e lista diferenças para investigação. Não lança correções nem identifica vendas sem plano. Para dados antigos, consulte a revisão fiscal vinculada quando os impostos não estiverem disponíveis no evento. A rotina não estima valores históricos ausentes.
 
 A conferência está limitada ao contexto autorizado da empresa principal durante a transição.
+
+## Comissão automática nas próximas vendas
+
+1. Em Comissões → Comissionados e percentuais, confira o tipo Parceiro comercial (% do lucro), o percentual e os canais ativos. Configure o vínculo em Canais de venda. Sem percentual individual vale o padrão global. Confira qualquer aviso de percentual zero ou ausente.
+2. Em Nova venda ou Conferir venda do Bling, escolha o canal correto. A pessoa explícita tem prioridade. Confira o nome indicado e mantenha desmarcada a opção de fixar comissão. O administrador vê o percentual. Sem vínculo ou pessoa, a venda fica sem plano.
+3. Ao confirmar, o MVet deduz custos e impostos, calcula sobre o lucro antes da própria comissão e divide o valor pelas parcelas. A previsão não movimenta caixa. Registre os recebimentos reais para liberar os créditos. Correções posteriores recalculam a comissão percentual e ajustam o valor liberado. Registre separadamente a quitação do parceiro.
+4. Para uma exceção, marque Fixar comissão desta venda em reais e informe o total, inclusive zero. O valor continua fixo em revisões fiscais. A conferência histórica na apuração identifica os planos manuais à parte. Não altere o tipo do cadastro para testar uma venda, pois isso pode recalcular contratos existentes.

@@ -20,12 +20,15 @@ def check_history(actor, payee=None):
     if payee:
         rows = rows.filter(payee=payee)
     findings = []
+    fixed = []
     count = 0
     for plan in rows.prefetch_related('sale__tax_revisions').iterator(chunk_size=200):
         count += 1
         base = commission_base(plan.sale, 'PROFIT')
         expected = (plan.override_total if plan.override_total is not None
                     else rounded(base * plan.rate / 100))
+        if plan.override_total is not None:
+            fixed.append(plan)
         reasons = []
         if plan.base != base:
             reasons.append('Base de lucro')
@@ -52,4 +55,4 @@ def check_history(actor, payee=None):
             'base': str(base), 'expected': str(expected), 'plan': str(plan.total),
             'sale': str(plan.sale.commission), 'manual': plan.override_total is not None,
             'tax_revisions': [r.pk for r in plan.sale.tax_revisions.all()], 'issues': reasons})
-    return count, findings
+    return count, findings, fixed
