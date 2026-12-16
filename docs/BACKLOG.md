@@ -1,3 +1,5 @@
+15/12/2026 — Comissão automática sobre lucro em Vendas e Bling com confirmação para fixar valor, canais visíveis no cadastro e separação dos planos manuais na conferência.
+
 15/12/2026 — Comissões. Apuração líquida por parcela e comissionado, filtros de situação, ajustes com impostos e saldo residual, conferência histórica auditada e detalhamento em PDF e Excel.
 
 MVet 3.0 — Unicidade da NF por empresa emitente implementada. A restrição de gravação de vendas da Agro permanece até a habilitação dos documentos.
