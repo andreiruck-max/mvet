@@ -1,3 +1,5 @@
+15/12/2026 — Comissão automática sobre lucro em Vendas e Bling com confirmação para fixar valor, canais visíveis no cadastro e separação dos planos manuais na conferência.
+
 15/12/2026 — Comissões. Apuração líquida por parcela e comissionado, filtros de situação, ajustes com impostos e saldo residual, conferência histórica auditada e detalhamento em PDF e Excel.
 
 12/12/2026 — Apuração de parceiros detalha correções retroativas e saldos transportados em tela, PDF e Excel. O administrador pode vincular o título consolidado existente e conferir suas baixas pelo Financeiro.
