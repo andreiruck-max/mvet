@@ -1,0 +1,131 @@
+from datetime import date
+from decimal import Decimal as D
+from unittest.mock import patch
+
+from django.db import DatabaseError, transaction
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.accounts.company_context import CompanyScope
+from apps.core.models import Company
+from apps.finance.models import FinancialTitle
+from apps.inventory.models import StockMovement, StockOperation
+from apps.inventory.services import _apply
+from apps.purchases.agro_invoices import receive_document
+from apps.purchases.agro_transfers import transfer
+from apps.purchases.test_agro_invoices import SELLER, BUYER, XML, KEY
+from apps.sales.models import GroupReview
+from apps.sales.tests import Fixture
+from .intercompany import invoices, trace
+from .selectors import dre
+
+
+@override_settings(COMPANY_CONTEXT_ENABLED=True)
+class IntercompanyTests(Fixture, TestCase):
+    def setUp(self):
+        super().setUp()
+        Company.objects.filter(pk=1).update(cnpj=SELLER)
+        Company.objects.update_or_create(pk=2, defaults={'cnpj': BUYER, 'active': True})
+        self.client.force_login(self.actor)
+        self.actor._mvet_company_scope = CompanyScope((2,))
+        receive_document(self.actor, XML.replace('SKU42', self.product.sku).encode())
+        from apps.purchases.models import GroupInvoiceDocument
+        self.doc = GroupInvoiceDocument.objects.get()
+        self.transfer = transfer(self.actor, self.doc.pk, self.location.pk)
+        self.url = reverse('group_review')
+        self.period = dict(start=date(2026,12,2), end=timezone.localdate())
+        self.select('1')
+        self.tax_data = dict(owner=1, previous=0, digest=invoices()[KEY].digest, key=KEY,
+                         decision='TAX', amount='2,50', evidence='Apuração sintética')
+
+    def select(self, owner):
+        session = self.client.session
+        session['company_selection'] = owner
+        session.save()
+
+    def group(self):
+        self.select('group')
+        return self.client.get(reverse('group_dre'), self.period)
+
+    def test_tax_elimination_and_undo(self):
+        self.assertContains(self.group(), 'Consolidação suspensa')
+        self.select('1')
+        self.assertContains(self.client.get(self.url), 'Imposto pendente')
+        count = StockMovement.objects.count()
+        for wrong in ('', '-2', '0.001', '25.01'):
+            self.assertEqual(self.client.post(self.url, dict(self.tax_data, amount=wrong)).status_code, 400)
+        self.assertEqual(self.client.post(self.url, self.tax_data).status_code, 302)
+        self.assertEqual(self.client.post(self.url, self.tax_data).status_code, 400)
+        self.assertEqual(GroupReview.objects.count(), 1)
+        self.assertEqual(StockMovement.objects.count(), count)
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.assertEqual(dre(self.period)['result'], D('12.50'))
+        page = self.group()
+        self.assertContains(page, 'Memória das eliminações')
+        self.assertEqual(page.context['display'][-1][1], [D('12.5'), 0, D('12.5'), -15, D('-2.5')])
+        row = self.client.get(reverse('group_stock'), {'location':self.location.pk}).context['page'][0]
+        self.assertEqual((row['spread'], row['net'], row['total']), (15, 50, 10))
+        transfer(self.actor, self.doc.pk, reverse=True, reason='Estorno integral')
+        self.assertEqual(self.group().context['display'][-1][1][-1], 0)
+        self.assertEqual(GroupReview.objects.count(), 1)
+        self.assertFalse(invoices())
+        self.select('1')
+        self.assertEqual(self.client.post(self.url, self.tax_data).status_code, 400)
+
+    def test_weighted_release_and_cancel(self):
+        def move(kind, qty, value, prior=None):
+            op = StockOperation.objects.create(actor=self.actor, date=timezone.localdate(), kind=kind,
+                                               company_id=2, reversal_of=prior, reason='Teste')
+            self.product.refresh_from_db()
+            _apply(op, self.product, self.location, D(qty), D(value))
+            return op
+        del self.actor._mvet_company_scope
+        move('RECEIPT', 2, 15)
+        issue = move('SALE_OUT', -1, -10)
+        ledger = trace(invoices())
+        cell = (2, self.product.pk, self.location.pk)
+        self.assertEqual(ledger.balances[cell], D('11.25'))
+        self.assertEqual(ledger.realized[timezone.localdate()], D('3.75'))
+        move('SALE_RETURN', 1, 10, issue)
+        ledger = trace(invoices())
+        self.assertEqual(ledger.balances[cell], 15)
+        self.assertEqual(sum(ledger.realized.values()), 0)
+
+    def test_correction_evidence_and_permissions(self):
+        self.select('2')
+        self.assertEqual(self.client.post(self.url, self.tax_data).status_code, 403)
+        self.select('group')
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.select('1')
+        with patch('apps.reporting.group_review.audit', side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                self.client.post(self.url, self.tax_data)
+        self.assertFalse(GroupReview.objects.exists())
+        self.client.post(self.url, self.tax_data)
+        first = GroupReview.objects.get()
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            GroupReview.objects.update(amount=0)
+        self.assertEqual(self.client.post(self.url, dict(self.tax_data, amount='0', previous=first.pk)).status_code, 302)
+        self.assertEqual(dre(self.period)['result'], 15)
+        self.assertEqual(first.successor.amount, 0)
+        self.client.force_login(self.operator)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def test_manual_decision_never_deletes_or_duplicates_stock(self):
+        del self.actor._mvet_company_scope
+        sale = self.confirmed(invoice_number='')
+        self.client.post(self.url, self.tax_data)
+        self.assertFalse(self.group().context['consolidated'])
+        self.select('1')
+        number = StockMovement.objects.count()
+        obj = self.client.get(self.url).context['sales'][0]
+        data = dict(owner=1, sale=sale.pk, digest=obj.digest, previous=0, decision='INTERNAL',
+                    key=KEY, evidence='Documento conferido')
+        self.assertEqual(self.client.post(self.url, data).status_code, 302)
+        self.assertContains(self.group(), 'Duplicidade com')
+        self.select('1')
+        data.update(previous=GroupReview.objects.get(sale=sale).pk, decision='EXTERNAL', key='')
+        self.assertEqual(self.client.post(self.url, data).status_code, 302)
+        self.assertEqual(self.group().context['display'][-1][1][-1], sale.contribution - D('2.50'))
+        self.assertEqual(number, StockMovement.objects.count())

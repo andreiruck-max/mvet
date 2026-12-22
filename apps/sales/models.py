@@ -315,3 +315,33 @@ class AgroCoverage(Immutable):
             models.CheckConstraint(condition=models.Q(quantity__gt=0, provisional__gte=0, documented__gte=0),
                                    name='agro_coverage_positive'),
         ]
+
+
+class GroupReview(Immutable):
+    """Append-only evidence recorded by the supplier. Current version wins."""
+    company = models.ForeignKey('core.Company', on_delete=models.PROTECT)
+    sale = models.ForeignKey(Sale, null=True, on_delete=models.PROTECT)
+    access_key = models.CharField(max_length=44, blank=True)
+    decision = models.CharField(max_length=10, choices=[
+        ('TAX', 'Imposto confirmado'), ('EXTERNAL', 'Venda externa'),
+        ('INTERNAL', 'Venda interna'), ('PENDING', 'Reabrir conferência')])
+    amount = models.DecimalField(max_digits=18, decimal_places=2, null=True)
+    evidence = models.CharField(max_length=500)
+    source_digest = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    previous = models.OneToOneField('self', null=True, related_name='successor', on_delete=models.PROTECT)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=['company','access_key'], condition=models.Q(sale=None, previous=None),
+                                    name='group_tax_first'),
+            models.UniqueConstraint(fields=['sale'], condition=models.Q(previous=None), name='group_sale_first'),
+            models.CheckConstraint(condition=(
+                models.Q(sale=None, decision='TAX', amount__isnull=False, amount__gte=0, access_key__regex=r'^[0-9]{44}$') |
+                models.Q(sale=None, decision='PENDING', amount=None, access_key__regex=r'^[0-9]{44}$') |
+                models.Q(sale__isnull=False, decision__in=['EXTERNAL','PENDING'], amount=None, access_key='') |
+                models.Q(sale__isnull=False, decision='INTERNAL', amount=None, access_key__regex=r'^[0-9]{44}$')
+            ), name='group_review_shape'),
+        ]

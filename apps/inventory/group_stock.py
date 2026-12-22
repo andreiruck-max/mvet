@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import connection, transaction
 from django.db.models import Case, Exists, F, OuterRef, When
 from django.http import Http404
 from django.shortcuts import render
@@ -81,6 +82,20 @@ def _position_page(columns, location, query, position, page_number):
         row['cells'] = [dict(quantity=q, cost=c, show_cost=col.costs) for (q,c),col in zip(holdings,columns)]
         row['total'] = sum((q for q,_ in holdings), Decimal('0'))
     page.object_list = items
+    page.valuation = set(cost_ids) == set(owner_ids) == {1, 2}
+    if page.valuation:
+        from apps.reporting.intercompany import invoices, trace
+        ledger = trace(invoices())
+        page.warnings = sorted(ledger.warnings)
+        if not page.warnings:
+            values = balances.filter(product_id__in=[item['id'] for item in items]).values_list('product_id','value')
+            totals = {}
+            for pid, amount in values:
+                totals[pid] = totals.get(pid, Decimal(0)) + amount
+            for row in items:
+                row['spread'] = sum((ledger.balances.get((owner, row['id'], location.pk), Decimal(0))
+                                     for owner in owner_ids), Decimal(0))
+                row['net'] = totals.get(row['id'], Decimal(0)) - row['spread']
     return page
 
 
@@ -101,7 +116,12 @@ def group_stock(request):
     page = None
     if location and form.is_valid():
         values = form.cleaned_data
-        page = _position_page(columns,values['location'],values['q'],values['position'],request.GET.get('page'))
+        outermost = not connection.in_atomic_block
+        with transaction.atomic():
+            if outermost and connection.vendor == 'postgresql':
+                with connection.cursor() as cursor:
+                    cursor.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+            page = _position_page(columns,values['location'],values['q'],values['position'],request.GET.get('page'))
     complete = request.user.is_superuser or not Company.objects.exclude(pk__in=[c.company.pk for c in columns]).exists()
     return render(request,'inventory/group_stock.html',dict(columns=columns,form=form,page=page,
                   complete=complete,has_location=bool(location),back_url=reverse('company_context')))

@@ -69,6 +69,9 @@ class CompanyContextMiddleware:
                 if request.headers.get('Accept') == 'application/json':
                     return JsonResponse({'message': message}, status=409)
                 return HttpResponse(message, content_type='text/plain; charset=utf-8', status=409)
+        elif name == 'group_review':
+            if scope.group or not request.user.is_superuser or scope.company_ids not in ((1,), (2,)):
+                raise PermissionDenied
         elif name in {'group_stock', 'group_dre'}:
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')

@@ -4,6 +4,7 @@
 <details class="page-tools"><summary>Outros relatórios e critérios da DRE</summary>{% include 'reporting/nav.html' %}<p>Receitas e despesas reconhecidas por competência. Compras de estoque, aberturas, transferências e principal de dívida não são resultado.</p></details>
 {% include 'reporting/filter.html' %}
 {% if report %}
+{% include 'reporting/internal_docs.html' with internal=report.internal %}
 {% if report.channel_only %}<p class="notice">Canal selecionado: apresentamos sua contribuição. Despesas e resultado financeiro são comuns à empresa; não há EBITDA ou resultado líquido por canal sem política de rateio.</p>{% endif %}
 {% if report.provisional %}<p class="notice" role="alert"><strong>RESULTADO PARCIAL — pendências de conferência.</strong> Despesas a classificar: R$ {{ report.expenses.NONE|floatformat:2 }}. Títulos manuais sem competência de despesa validada: R$ {{ report.financial.unresolved|floatformat:2 }}. Abatimentos/estornos a conferir: R$ {{ report.financial.discounts|floatformat:2 }}. Não incluídos automaticamente no resultado.</p>{% endif %}
 {% if user.is_superuser %}<p class="report-caption compact-caption">Clique na linha ou categoria para consultar os lançamentos e acessar suas origens.</p>{% endif %}

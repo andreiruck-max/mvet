@@ -62,6 +62,13 @@ def sources(token,data):
     if kind=='sale' and spec.get('field') in dict(SALES):
         for sale in selectors.sale_rows({**data,'status':'CONFIRMED'}):
             add(sale.date,'Venda '+sale.reference,spec['label'],getattr(sale,'effective_cmv' if spec['field']=='cmv' else spec['field']),'sale_detail',sale.pk)
+        if not data.get('channel'):
+            from .intercompany import supplier_rows
+            for internal in supplier_rows(1, *dates):
+                field = 'revenue' if spec['field'] == 'products_amount' else spec['field']
+                if not internal['problem'] and internal.get(field):
+                    rows.append(dict(date=internal['day'], origin='Fornecimento NF ' + str(internal['number']),
+                        description=spec['label'], amount=internal[field], url=reverse('group_review')))
     elif kind in ('nature','expense','purchase','inventory'):
         nature=spec.get('nature')
         if kind in ('nature','expense'):

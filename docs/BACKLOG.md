@@ -1,3 +1,5 @@
+MVet 3.0 — Etapa interempresas implementada na ADR 0125. Homologar apuração e saldos em cópia representativa, incluindo baixas avulsas e reavaliações que exigem conferência.
+
 MVet 3.0 — DRE da Agro e comparação dos dois CNPJs por competência. Pendentes conciliação de vendas sem chave, tributos internos sem lançamento próprio e eliminação de margens internas no estoque.
 
 MVet 3.0 — Consulta de faltas com custo e tributo da fornecedora disponível para master. Emissão fiscal e reserva permanecem fora da consulta.

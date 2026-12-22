@@ -1,0 +1,3 @@
+{% if internal %}<details class="panel"><summary>Fornecimentos por emitente · {{ internal|length }} nota(s)</summary>
+{% for row in internal %}<p>{% if row.seller == 1 %}Mercadovet{% else %}MVet Agro{% endif %} · {{ row.day|date:"d/m/Y" }} · NF {{ row.number }}/{{ row.series }} · Receita R$ {{ row.revenue|floatformat:2 }} · CMV R$ {{ row.cmv|floatformat:6 }} · {% if row.problem %}{{ row.problem }} (fora da soma){% else %}Imposto R$ {{ row.tax_amount|floatformat:2 }} · Resultado R$ {{ row.contribution|floatformat:6 }}{% endif %}<br><small style="overflow-wrap:anywhere">{{ row.key }}</small></p>{% endfor %}
+</details>{% endif %}

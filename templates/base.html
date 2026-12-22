@@ -26,6 +26,7 @@
 
     {% if secondary_context %}
     {% include 'accounts/secondary_menu.html' %}
+    {% if company_context_selection == "2" and user.is_superuser %}<a href="{% url "group_review" %}">Conferência interempresas</a>{% endif %}
     {% else %}
     {% if perms.core.view_dashboard %}<a href="{% url 'dashboard' %}">Indicadores</a>{% else %}<a href="{% url 'home' %}">Início</a>{% endif %}
 
@@ -55,6 +56,7 @@
     {% if perms.core.view_finance or perms.core.operate_finance %}<a href="{% url 'financial_titles' %}">Títulos financeiros</a>{% endif %}
     {% if perms.core.operate_expenses or perms.core.view_expense_reports %}<a href="{% url 'expenses' %}">Despesas</a>{% endif %}</details>{% endif %}
     {% if perms.core.view_dre %}<a href="{% url 'dre' %}">DRE gerencial</a>{% endif %}
+    {% if company_context_enabled and user.is_superuser %}<a href="{% url "group_review" %}">Conferência interempresas</a>{% endif %}
     {% if can_manage_settings or user.is_staff or user.is_superuser %}<details class="nav-submenu" data-menu="settings"><summary>Configurações</summary>
     {% if can_manage_settings %}<a href="{% url 'configuration' %}">Central de configurações</a>{% endif %}
     {% if user.is_superuser %}<a href="{% url 'bling_connection' %}">Conexão Bling</a><a href="{% url 'user_access_list' %}">Funcionários e acessos</a><a href="{% url 'company_registry' %}">Empresas · preparação 3.0</a>{% endif %}

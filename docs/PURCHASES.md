@@ -213,3 +213,5 @@ O administrador confere a cobertura por venda antes de transferir a nota inteira
 Na Agro, o master pode filtrar por depósito, SKU ou nome, abrir as vendas de origem e conferir o saldo da Mercadovet no mesmo local. O sistema limita a proposta ao saldo disponível, avisa sobre XML importado ainda sem transferência e exclui da sugestão itens inativos ou sem rastreabilidade suficiente. Conferir esses documentos antes de emitir outra nota.
 
 Para simular o preço, selecionar a regra vigente da Mercadovet. Conferir os totais por linha e o resíduo de arredondamento. A consulta não emite NF, reserva estoque ou cria títulos. A transferência exige conferência separada com os valores reais da nota.
+
+Após a transferência, conferir na fornecedora o imposto da nota conforme a ADR 0125. Estornar o estoque não cancela a NF no Bling nem liquida duplicatas. A posição do grupo exibe a diferença interna remanescente e o valor sem essa diferença para quem pode consultar os custos dos dois CNPJs.
