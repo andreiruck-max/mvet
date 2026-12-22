@@ -200,3 +200,9 @@ Em “Com venda vinculada”, abra a nota para consultar a venda ou cancelar com
 Selecione a Agro em Contexto empresarial e abra Relatório de vendas da Agro. O relatório começa no mês corrente, em ordem de emissão. Para informar datas, escolha Personalizado. Filtre por canal, situação, número da nota, cliente ou SKU. Abra Produtos para conferir quantidades e o nome gravado na venda. A consulta pelo SKU considera a venda completa, uma única vez.
 
 Canceladas preservam os valores originais para conferência e ficam fora dos totais. O faturamento segue a emissão, independentemente de recebimentos. O relatório exige acesso a relatórios de vendas na Agro. Custos, margem, abertura da nota do Bling e exportação dependem das respectivas permissões. Excel e PDF incluem todas as vendas filtradas até os limites de 10.000 e 2.000 linhas, respectivamente.
+
+### Regularizar vendas da Agro com NF da Mercadovet
+
+No contexto da Agro, importe a NF da Mercadovet, confira os produtos e selecione o depósito da saída. Se houver estoque negativo, o administrador verá a proposta de cobertura antes de transferir. Confira as vendas, quantidades e diferenças. Volte sem confirmar se a proposta não corresponder à operação. A ordem é a de lançamento das saídas no estoque. Uma nova movimentação exige revisar a prévia.
+
+O custo efetivo e a contribuição são revistos na data de cada venda. O CMV original é preservado. A transferência não cria recebíveis na Mercadovet. Lance as duplicatas na Agro separadamente. Para cancelar uma venda já coberta, estorne antes a transferência, respeitando movimentos posteriores e pagamentos.

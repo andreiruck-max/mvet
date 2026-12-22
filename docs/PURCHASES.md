@@ -203,3 +203,7 @@ Após transferir a propriedade, o master pode selecionar **Lançar parcelas a pa
 O valor unitário da NF-e de compra admite até dez casas decimais. O sistema arredonda o preço gerencial para seis casas com Decimal e ROUND_HALF_UP. O bruto da linha usa a quantidade multiplicada pelo preço fiscal original, com arredondamento em centavos. Se houver perda de precisão, a conferência mostra o original, o bruto e a diferença entre o bruto fiscal e o calculado pelo preço gerencial. A origem aprovada e os componentes do item conservam esses valores. Na edição do rascunho, mantenha a quantidade e o unitário dessas linhas.
 
 Por exemplo, 100.000 unidades a 1,2345675000 resultam em R$ 123.456,75. O unitário gerencial de 1,234568 daria R$ 123.456,80. A diferença registrada de −R$ 0,05 não gera desconto, ajuste bancário ou despesa. Descontos, impostos e demais custos seguem a composição fiscal. Divergência no total da nota ou nas parcelas bloqueia o rascunho. Vendas e outros campos monetários mantêm seus limites.
+
+### NF de fornecimento com saldo negativo da Agro
+
+O administrador confere a cobertura por venda antes de transferir a nota inteira. As linhas repetidas de um produto são somadas. O saldo positivo remanescente fica no estoque a custo fiscal. As diferenças de custo das quantidades cobertas são apropriadas nas vendas originais. A nota mantém os vínculos para consulta após estorno. Consulte a ADR 0122.

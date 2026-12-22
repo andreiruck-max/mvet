@@ -70,7 +70,7 @@ def correct_cost(*, actor, sale_id, revision, key, reason, costs):
 
 def record_revision(sale, actor, key, reason, before, after):
     adjustment = Decimal(after['total']) - sale.cmv
-    entry = SaleCostRevision.objects.create(key=key, sale=sale, actor=actor, reason=reason,
+    entry = SaleCostRevision.objects.create(company_id=sale.company_id, key=key, sale=sale, actor=actor, reason=reason,
         before_revision=sale.revision, before_adjustment=sale.cmv_adjustment, after_adjustment=adjustment,
         before=before, after=after)
     if connection.vendor == 'postgresql':

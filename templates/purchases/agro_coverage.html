@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Regularização de vendas da Agro{% endblock %}
+{% block content %}
+<h1>Conferir regularização de vendas da Agro</h1>
+<p>NF {{ document.evidence.number }} / {{ document.evidence.series }} · {{ document.evidence.date }} · {{ location }}</p>
+{% if changed %}<p class="notice" role="alert">A prévia mudou. Nenhuma transferência foi feita. Confira novamente os vínculos.</p>{% endif %}
+<section class="panel">
+<h2>Transferência integral da Mercadovet para a Agro</h2>
+<div style="overflow-x:auto"><table><thead><tr><th>SKU</th><th>Quantidade</th><th>Custo de saída (R$)</th><th>Valor fiscal (R$)</th></tr></thead>
+<tbody>{% for product, qty, value, cost, delta in lines %}<tr><td>{{ product.sku }} · {{ product.name }}</td><td>{{ qty|floatformat:"-4" }}</td><td>{{ cost|floatformat:6 }}</td><td>{{ value|floatformat:2 }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section class="panel"><h2>Ajuste de CMV nas vendas de origem</h2>
+<p>A proposta atende primeiro as saídas mais antigas ainda descobertas no depósito. O excedente da NF fica em estoque. Confira os vínculos antes de prosseguir.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Emissão</th><th>Venda</th><th>NF / série</th><th>SKU</th><th>Qtd. coberta</th><th>Provisório (R$)</th><th>Documentado (R$)</th><th>Diferença (R$)</th></tr></thead>
+<tbody>{% for row in rows %}<tr><td>{{ row.date|date:"d/m/Y" }}</td><td>#{{ row.sale }}</td><td>{{ row.number }} / {{ row.series }}</td><td>{{ row.sku }}</td><td>{{ row.quantity|floatformat:"-4" }}</td><td>{{ row.provisional|floatformat:6 }}</td><td>{{ row.documented|floatformat:6 }}</td><td>{{ row.delta|floatformat:6 }}</td></tr>{% endfor %}</tbody></table></div>
+<p><strong>Ajuste total de CMV R$ {{ total_delta|floatformat:6 }}</strong> · Cada diferença afeta a data da venda. As parcelas da Agro são lançadas separadamente.</p>
+<form method="post" action="{% url 'agro_transfer' document.pk %}">{% csrf_token %}
+<input type="hidden" name="location" value="{{ location.pk|stringformat:'d' }}"><input type="hidden" name="approval" value="{{ approval }}">
+<button name="action" value="transfer">Confirmar vínculos e transferir</button>
+<a href="{% url 'agro_invoice_intake' %}">Voltar sem transferir</a></form></section>
+{% endblock %}

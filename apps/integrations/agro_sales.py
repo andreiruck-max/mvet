@@ -155,6 +155,9 @@ def cancel(actor, invoice_id, revision, sale_revision, reason):
     if (not sale or sale.status != 'CONFIRMED' or invoice.revision != revision
             or sale.revision != sale_revision or not reason.strip() or len(reason) > 500):
         raise ValidationError('Confira a situação da venda e informe o motivo do cancelamento.')
+    from apps.sales.models import AgroCoverage
+    if AgroCoverage.objects.filter(consumption__item__sale=sale, transfer__incoming__reversal__isnull=True).exists():
+        raise ValidationError('Estorne a transferência da NF da Mercadovet antes de cancelar esta venda.')
     from apps.sales.supply_postings import require_unposted
     require_unposted(match__origin__consumption__item__sale=sale)
     sales._cancel_sale(actor, sale, reason)

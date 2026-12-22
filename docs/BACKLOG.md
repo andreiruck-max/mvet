@@ -1,3 +1,5 @@
+MVet 3.0 — Transferência de NF com saldo negativo e revisão do CMV de origem disponíveis. Pendentes relatório consolidado e DRE completa da Agro.
+
 MVet 3.0 — Navegação de Agro e Grupo ajustada para os módulos habilitados, inclusive na seleção de empresa.
 
 MVet 3.0 — Relatório de vendas da Agro com permissões independentes de custo, margem e exportação.
