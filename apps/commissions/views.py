@@ -194,7 +194,13 @@ def settings(request,pk=None):
                 else:s.configure(actor=request.user,data=form.cleaned_data,pk=pk)
             except (ValidationError,IntegrityError) as exc:error(current,exc)
             else:messages.success(request,'Configuração salva. Percentuais de vendas anteriores foram preservados.');return redirect('commission_settings')
-    return render(request,'commissions/settings.html',{'form':form,'default_form':default,'payees':Payee.objects.select_related('user'),'editing':obj})
+    from django.db.models import Prefetch
+    from apps.sales.models import SalesChannel
+    channels = SalesChannel.objects.filter(active=True, company_id=1).order_by('name')
+    people = Payee.objects.select_related('user').prefetch_related(
+        Prefetch('sales_channels', queryset=channels, to_attr='active_channels'))
+    return render(request,'commissions/settings.html',{'form':form,'default_form':default,
+                  'payees':people,'editing':obj,'global_rate':config.default_rate if config else None})
 
 
 @login_required
@@ -231,5 +237,5 @@ def check_history(request):
     from apps.accounts.access import master
     master(request.user)
     person = get_object_or_404(q.payees(request.user), pk=request.POST['payee']) if request.POST.get('payee') else None
-    count, findings = check(request.user, person)
-    return render(request, 'commissions/check.html', {'count': count, 'findings': findings})
+    count, findings, fixed = check(request.user, person)
+    return render(request, 'commissions/check.html', {'count': count, 'findings': findings, 'fixed': fixed, 'automatic': count - len(fixed)})
