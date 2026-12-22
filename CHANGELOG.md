@@ -1,3 +1,5 @@
+MVet 3.0 — Menu da Agro e do Grupo limitado aos destinos disponíveis por permissão. Identificação de versão e ordem do menu por contexto.
+
 MVet 3.0 — Relatório de vendas da Agro por emissão, canal, situação, NF, cliente e SKU, com totais de confirmadas e exportação Excel e PDF.
 
 MVet 3.0 — Confirmação e cancelamento das saídas Bling da Agro com custo próprio, revisão tributária e segregação de vendas por emitente. Migrações sales 0029 e integrations 0018.

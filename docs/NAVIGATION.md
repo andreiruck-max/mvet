@@ -30,3 +30,7 @@ A navegação entre áreas e consultas continua na própria aba. Ações curtas 
 Novas ações devem ser classificadas nessa lista e ter teste de retorno à origem, validação e permissão. Não abrir modais dentro de modais. A revisão cobriu rotas, templates, scripts de navegação e fluxos de testes dos módulos acima; as páginas longas foram mantidas por decisão de uso, e não por conversão incompleta.
 
 16/11/2026: ficha da conta e lançamentos do dia abrem em modal ao clicar no banco ou saldo do fluxo. Filtros GET internos preservam o modal; fechar mantém o fluxo de origem. O cartão Saldo bancário atual dos indicadores usa a mesma entrada padrão do menu Financeiro (hoje até 15 dias à frente, somente realizado).
+
+### Menu por contexto no laboratório multiempresa
+
+Com o contexto empresarial habilitado, a barra identifica MVet 3.0. Na Agro, os links seguem o acesso ativo da empresa, inclusive na página de seleção. No Grupo, o estoque consolidado aparece quando há colunas autorizadas. O logotipo nesses contextos leva ao seletor. O navegador mantém a ordem da Mercadovet e guarda separadamente as preferências da Agro e do Grupo. A autorização de cada destino continua no servidor.

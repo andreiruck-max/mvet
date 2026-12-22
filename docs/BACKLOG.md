@@ -1,3 +1,5 @@
+MVet 3.0 — Navegação de Agro e Grupo ajustada para os módulos habilitados, inclusive na seleção de empresa.
+
 MVet 3.0 — Relatório de vendas da Agro com permissões independentes de custo, margem e exportação.
 
 MVet 3.0 — Vendas Bling da Agro disponíveis na conferência, inclusive cancelamento e revisão tributária. Pendentes vendas manuais, comissões da Agro, regularização de faltas e DRE completa.

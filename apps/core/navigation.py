@@ -1,4 +1,5 @@
 from urllib.parse import urlsplit, urlencode
+from django.conf import settings
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from config.version import VERSION
@@ -51,5 +52,8 @@ def navigation(request):
         if request.resolver_match and request.resolver_match.url_name == 'crm_detail':
             back = crm_return or back
     back = back or safe_return(request, request.META.get('HTTP_REFERER')) or fallback
-    return {'back_url': back, 'crm_return_url': crm_return or reverse('crm_queue'), 'inventory_return_url': return_url(request), 'show_back': request.path not in (reverse('home'), reverse('dashboard')),
-            'mvet_version':VERSION, 'can_manage_settings':can_manage_settings(request.user)}
+    multi = getattr(settings, 'COMPANY_CONTEXT_ENABLED', False)
+    if multi and request.session.get('company_selection', '1') != '1':
+        back = reverse('company_context')
+    return {'back_url': back, 'crm_return_url': crm_return or reverse('crm_queue'), 'inventory_return_url': return_url(request), 'show_back': request.path != reverse('company_context') and request.path not in (reverse('home'), reverse('dashboard')),
+            'mvet_version': '3.0' if multi else VERSION, 'can_manage_settings':can_manage_settings(request.user)}

@@ -1,0 +1,25 @@
+<a href="{% url 'company_context' %}">Empresas</a>
+{% if show_group_stock %}<a href="{% url 'group_stock' %}">Estoque do grupo</a>{% endif %}
+{% if show_agro_sales or show_agro_bling or show_agro_channels or show_agro_taxes %}
+<details class="nav-submenu" data-menu="sales"><summary>Vendas</summary>
+{% if show_agro_sales %}<a href="{% url 'agro_sales_report' %}">Relatório de vendas</a>{% endif %}
+{% if show_agro_bling %}<a href="{% url 'bling_queue' %}">Conferir saídas do Bling</a>{% endif %}
+{% if show_agro_channels %}<a href="{% url 'agro_sales_configuration' 'canais' %}">Canais de venda</a>{% endif %}
+{% if show_agro_taxes %}<a href="{% url 'agro_sales_configuration' 'impostos' %}">Regras tributárias</a>{% endif %}
+</details>
+{% endif %}
+{% if show_agro_intake %}
+<details class="nav-submenu" data-menu="purchases"><summary>Compras</summary>
+<a href="{% url 'bling_purchase_queue' %}">Conferir entradas do Bling</a>
+<a href="{% url 'agro_invoice_intake' %}">Importar NF-e da Mercadovet</a>
+</details>
+{% endif %}
+{% if show_agro_accounts or show_agro_expenses or show_agro_chart %}
+<details class="nav-submenu" data-menu="finance"><summary>Financeiro</summary>
+{% if show_agro_accounts %}<a href="{% url 'agro_accounts' %}">Contas bancárias</a>
+<a href="{% url 'company_payables' %}">Contas a pagar</a>{% endif %}
+{% if show_agro_expenses %}<a href="{% url 'agro_expenses' %}">Despesas de compras</a>{% endif %}
+{% if show_agro_chart %}<a href="{% url 'agro_chart' %}">Plano de contas</a>{% endif %}
+</details>
+{% endif %}
+{% if show_agro_connection %}<a href="{% url 'bling_connection' %}">Conexão Bling</a>{% endif %}

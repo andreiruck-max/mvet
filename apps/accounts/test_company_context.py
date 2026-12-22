@@ -74,3 +74,34 @@ class CompanySessionTests(CompanyContextTests):
         backend = AccessBackend()
         self.assertTrue(backend.has_perm(self.user, 'core.view_dashboard'))
         self.assertFalse(backend.has_perm(self.user, 'core.view_dashboard', obj=Company.objects.get(pk=1)))
+
+    def test_agro_menu_follows_grants_and_revocation_on_selector(self):
+        Company.objects.filter(pk=2).update(active=True, cnpj='12345678000299')
+        grant = UserCompanyAccess.objects.create(user=self.user, company_id=2, active=True,
+            rules={'core.view_sales_report': True, 'core.review_bling': True})
+        self.client.force_login(self.user)
+        url = reverse('company_context')
+        self.client.post(url, {'company': '2'})
+        for path in [url, reverse('agro_sales_report')]:
+            page = self.client.get(path)
+            self.assertContains(page, 'MVet 3.0')
+            self.assertContains(page, reverse('agro_sales_report'))
+            self.assertContains(page, 'href="' + reverse('bling_queue') + '"')
+            for name in ['sale_new', 'notifications', 'agro_accounts', 'bling_purchase_queue']:
+                self.assertNotContains(page, f'href="{reverse(name)}"')
+        grant.active = False
+        grant.save()
+        page = self.client.get(url)
+        self.assertNotContains(page, reverse('agro_sales_report'))
+        self.assertNotContains(page, 'href="' + reverse('bling_queue') + '"')
+
+    def test_group_menu_and_primary_return(self):
+        self.client.force_login(self.master)
+        url = reverse('company_context')
+        self.client.post(url, {'company': 'group'})
+        page = self.client.get(url)
+        self.assertContains(page, reverse('group_stock'))
+        self.assertNotContains(page, reverse('sale_new'))
+        self.assertNotContains(page, reverse('agro_sales_report'))
+        self.client.post(url, {'company': '1'})
+        self.assertContains(self.client.get(url), reverse('sale_new'))

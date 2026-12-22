@@ -106,26 +106,45 @@ def context_view(request):
     if not request.user.is_superuser:
         companies = companies.filter(pk__in=UserCompanyAccess.objects.filter(user=request.user,active=True).values('company_id'))
     try:
-        group_scope = resolve_scope(request.user,'group')
+        resolve_scope(request.user,'group')
         group_allowed = True
     except PermissionDenied:
         group_allowed = False
     selection = request.session.get('company_selection','1')
-    from apps.inventory.group_stock import stock_columns
-    show_stock = group_allowed and selection == 'group' and bool(stock_columns(request.user,group_scope))
     from .company_access import has_company_permission
-    show_payables = any(str(company.pk) == selection and
-                        has_company_permission(request.user, company.pk, 'core.view_finance')
-                        for company in companies)
-    return render(request, 'accounts/company_context.html', {'scope_companies':companies,'show_group_stock':show_stock, 'show_payables':show_payables, 'show_agro_accounts': selection == '2' and show_payables,
-        'show_agro_expenses': selection == '2' and any(has_company_permission(request.user, 2, code)
-            for code in ('core.operate_expenses','core.view_expense_reports')),
-        'show_agro_sales': selection == '2' and has_company_permission(request.user, 2, 'core.view_sales_report'),
-        'show_agro_channels': selection == '2' and has_company_permission(request.user, 2, 'core.manage_channels'),
-        'show_agro_taxes': selection == '2' and has_company_permission(request.user, 2, 'core.manage_taxes'),
-        'show_agro_chart': selection == '2' and has_company_permission(request.user, 2, 'core.manage_expense_rules'),
-        'show_agro_intake': selection == '2' and has_company_permission(request.user, 2, 'core.operate_purchases'),
-        'group_allowed':group_allowed,'selection':selection})
+    return render(request, 'accounts/company_context.html', {
+        'scope_companies': companies, 'group_allowed': group_allowed, 'selection': selection,
+        'show_payables': selection == '1' and has_company_permission(request.user, 1, 'core.view_finance'),
+    })
+
+
+def secondary_menu(request, selection):
+    if not request.user.is_authenticated or selection not in ('2', 'group'):
+        return {}
+    try:
+        scope = resolve_scope(request.user, selection)
+    except PermissionDenied:
+        return {}
+    if scope.group:
+        from apps.inventory.group_stock import stock_columns
+        return {'show_group_stock': bool(stock_columns(request.user, scope))}
+    rules = UserCompanyAccess.objects.filter(user=request.user, company_id=2, active=True).values_list(
+        'rules', flat=True).first() or {}
+
+    def allowed(code):
+        return request.user.is_superuser or rules.get('core.' + code) is True
+
+    return {
+        'show_agro_bling': allowed('review_bling'),
+        'show_agro_accounts': allowed('view_finance'),
+        'show_agro_expenses': allowed('operate_expenses') or allowed('view_expense_reports'),
+        'show_agro_sales': allowed('view_sales_report'),
+        'show_agro_channels': allowed('manage_channels'),
+        'show_agro_taxes': allowed('manage_taxes'),
+        'show_agro_chart': allowed('manage_expense_rules'),
+        'show_agro_intake': allowed('operate_purchases'),
+        'show_agro_connection': request.user.is_superuser,
+    }
 
 
 def template_context(request):
@@ -133,5 +152,6 @@ def template_context(request):
     enabled = getattr(settings, 'COMPANY_CONTEXT_ENABLED', False)
     selection = request.session.get('company_selection', '1') if enabled else '1'
     names = {'1': 'Mercadovet', '2': 'MVet Agro', 'group': 'Grupo MVet'}
-    return {'company_context_enabled': enabled, 'company_context_selection': selection,
+    return {**secondary_menu(request, selection), 'secondary_context': selection != '1',
+            'company_context_enabled': enabled, 'company_context_selection': selection,
             'company_context_name': names.get(selection, 'Selecionar empresa')}

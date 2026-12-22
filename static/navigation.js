@@ -3,7 +3,9 @@
   const nav = document.getElementById('main-navigation');
   const search = document.getElementById('navigation-search');
   if (!nav || !search) return;
-  const key = 'mvet-navigation-v2-' + document.body.dataset.userId;
+  const company = document.documentElement.dataset.company;
+  const suffix = company && company !== '1' ? '-' + company : '';
+  const key = 'mvet-navigation-v2-' + document.body.dataset.userId + suffix;
   const items = [...nav.children].filter(el => el.matches('a,details'));
   const menus = items.filter(el => el.matches('details'));
   const links = [...nav.querySelectorAll('a')];
