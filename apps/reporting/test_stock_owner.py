@@ -42,6 +42,7 @@ class StockOwnerConsumerTests(StockFixtures, TestCase):
 
     def test_secondary_variance_does_not_enter_primary_dre_or_sources(self):
         result=selectors.dre(self.period)
+        self.assertEqual(selectors.dre(self.period, company_id=2)["expenses"]["OPERATING"], D("999"))
         self.assertEqual(result['expenses']['OPERATING'],D('0'))
         token=signing.dumps({'kind':'inventory','label':'Estoque'},salt=drilldown.SALT)
         _, rows, total=drilldown.sources(token,self.period)

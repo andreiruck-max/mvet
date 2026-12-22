@@ -842,6 +842,12 @@ class AgroReviewTests(Fixture, TestCase):
             return [list(model.objects.order_by('pk').values()) for model in (
                 StockMovement, FinancialTitle, FinancialEntry, Purchase, PurchaseInvoiceImport)]
         before = snapshot()
+
+        def result_on(day):
+            page = self.client.get(reverse('agro_dre'), dict(start=day, end=day))
+            return page.context['columns'][0][1]['result']
+
+        self.assertEqual(result_on(order.date), -50)
         item = order.items.get(moves_stock=False)
         edit = reverse('agro_expense_edit',args=[item.pk])
         new = ChartOfAccount.objects.create(company_id=2,code='04.05',name='Material de uso',nature='OPERATING')
@@ -857,6 +863,8 @@ class AgroReviewTests(Fixture, TestCase):
         result = self.client.post(edit,post,follow=True)
         self.assertContains(result,'Material de uso')
         self.assertEqual(result.context['paid'],20)
+        self.assertEqual(result_on(order.date), 0)
+        self.assertEqual(result_on(post['competence']), -50)
         self.assertContains(self.client.get(url),'(corrigida)')
         self.assertContains(self.client.post(edit,post),'outra sessão')
         self.assertContains(self.client.get(edit),post['reason'])
@@ -1380,3 +1388,86 @@ class AgroReviewTests(Fixture, TestCase):
         self.select('2')
         self.assertEqual(self.client.get(needs).status_code, 403)
         self.assertNotContains(self.client.get(reverse('agro_invoice_intake')), needs)
+
+    def test_dre_coverage_competence_and_group(self):
+        from decimal import Decimal as D
+        from django.utils import timezone
+        self.outgoing['dataEmissao'] = '2026-11-26 09:00:00'
+        url, params = self.coverage_case()
+        period = dict(start='2026-11-01', end='2026-11-30')
+        agro = reverse('agro_dre')
+        group = reverse('group_dre')
+        before = self.client.get(agro, period).context['columns'][0][1]
+        self.assertEqual(before['sales']['cmv'], 225)
+        self.client.post(url, params)
+        page = self.client.get(agro, period)
+        self.assertContains(page, 'CMV efetivo')
+        after = page.context['columns'][0][1]
+        self.assertEqual(after['sales']['cmv'], D('137.50'))
+        self.assertEqual(after['result'] - before['result'], D('87.50'))
+        today = dict(start=timezone.localdate(), end=timezone.localdate())
+        self.assertEqual(self.client.get(agro, today).context['columns'][0][1]['expenses']['OPERATING'], 0)
+        self.assertEqual(self.client.get(group).status_code, 403)
+        self.select('group')
+        page = self.client.get(group, period)
+        self.assertContains(page, 'Soma do grupo')
+        self.assertEqual(page.context['rows'][-1][1], [0, after['result'], after['result']])
+        self.assertEqual(self.client.get(agro).status_code, 403)
+        self.select('2')
+        self.client.post(url, dict(action='reverse', reason='Teste de competência'))
+        self.assertEqual(self.client.get(agro, period).context['columns'][0][1], before)
+        self.assertEqual(self.client.get(agro, today).context['columns'][0][1]['expenses']['OPERATING'], 0)
+
+    def test_dre_expense_and_grants(self):
+        from apps.accounts.models import UserCompanyAccess
+        url, data = self.consumption()
+        self.client.post(url, data)
+        order = Purchase.objects.get()
+        self.buy.refresh_from_db()
+        self.client.post(url, dict(data, action='confirm', revision=self.buy.revision, purchase_revision=order.revision))
+        period = dict(start=self.buy.issued_on, end=self.buy.issued_on)
+        agro = reverse('agro_dre')
+        group = reverse('group_dre')
+        self.client.force_login(self.operator)
+        grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2, can_view_group=True,
+                                                 rules={'core.view_sales_report': True})
+        self.select('2')
+        self.assertEqual(self.client.get(agro).status_code, 403)
+        grant.rules = {'core.view_dre': True}
+        grant.save()
+        page = self.client.get(agro, period)
+        self.assertContains(page, 'Embalagens')
+        self.assertEqual(page.context['columns'][0][1]['result'], -50)
+        self.assertEqual(self.client.get(agro, {'start':'inválido'}).status_code, 400)
+        self.assertEqual(self.client.post(agro).status_code, 405)
+        self.select('group')
+        self.assertEqual(self.client.get(group).status_code, 403)
+        UserCompanyAccess.objects.update_or_create(user=self.operator, company_id=1,
+            defaults=dict(active=True, can_view_group=True, inherit_legacy=False, rules={'core.view_dre': True}))
+        page = self.client.get(group, period)
+        self.assertEqual(page.context['rows'][-1][1], [0, -50, -50])
+        self.select('1')
+        self.assertEqual(self.client.get(agro).status_code, 403)
+        self.assertEqual(self.client.get(group).status_code, 403)
+        with override_settings(COMPANY_CONTEXT_ENABLED=False):
+            self.assertEqual(self.client.get(group).status_code, 403)
+
+    def test_group_dre_suspends_sum_only_on_matching_key(self):
+        from apps.purchases.agro_invoices import receive_document
+        from apps.purchases.test_agro_invoices import XML, SELLER, BUYER, KEY
+        self.actor._mvet_company_scope = CompanyScope((1,))
+        sale = services.approve(actor=self.actor, invoice_id=self.other.pk, revision=self.other.revision,
+                                data=self.data(), extra_costs=[], reviewed=True)
+        self.actor._mvet_company_scope = CompanyScope((2,))
+        Company.objects.filter(pk=1).update(cnpj=SELLER)
+        xml = XML.replace(BUYER, self.sale.connection.issuer)
+        receive_document(self.actor, xml.encode())
+        self.select('group')
+        url = reverse('group_dre')
+        period = dict(start=sale.date, end=sale.date)
+        self.assertContains(self.client.get(url, period), 'Soma do grupo')
+        receive_document(self.actor, xml.replace(KEY, self.other.access_key).encode())
+        page = self.client.get(url, period)
+        self.assertContains(page, 'Soma suspensa')
+        self.assertNotContains(page, 'Soma do grupo')
+        self.assertEqual(page.context['rows'][-1][1], [sale.contribution, 0])

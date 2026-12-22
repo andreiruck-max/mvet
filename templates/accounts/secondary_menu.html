@@ -1,4 +1,6 @@
 <a href="{% url 'company_context' %}">Empresas</a>
+{% if show_agro_dre %}<a href="{% url 'agro_dre' %}">DRE da Agro</a>{% endif %}
+{% if show_group_dre %}<a href="{% url 'group_dre' %}">DRE do grupo</a>{% endif %}
 {% if show_group_stock %}<a href="{% url 'group_stock' %}">Estoque do grupo</a>{% endif %}
 {% if show_agro_sales or show_agro_bling or show_agro_channels or show_agro_taxes %}
 <details class="nav-submenu" data-menu="sales"><summary>Vendas</summary>

@@ -35,3 +35,11 @@ Fase 6 entrega Expense ativo por competência e natureza histórica (OPERATING, 
 O relatório consulta a situação atual dos registros, não uma versão congelada no fechamento do mês. Correções/cancelamentos autorizados podem alterar períodos anteriores. Fechamento contábil, razão oficial e ajustes de competência por apropriação diária ainda não fazem parte do ERP gerencial.
 
 A receita inclui ajuste gerencial explícito definido pelo master (ADR 0016): produtos − desconto + frete recebido + ajuste. A DRE e suas exportações mostram o ajuste em linha própria; não é CMV, imposto ou taxa. Rascunhos incompletos e vendas canceladas não integram os totais.
+
+## DRE da Agro e do grupo
+
+Com o contexto multiempresa habilitado, selecionar MVet Agro → DRE da Agro ou Grupo → DRE do grupo. A permissão de DRE inclui custos e margens. A soma requer acesso ao grupo e à DRE nos dois CNPJs. Selecionar o período ou deixar a opção de período em branco e informar as duas datas. O limite é 366 dias.
+
+A leitura por competência segue os critérios acima, inclusive depreciação classificada abaixo do EBITDA. Os itens de uso e consumo entram pela competência corrigida, mesmo com pagamento parcial. A diferença do fornecimento já coberta pelo CMV efetivo pertence à data da venda. A entrada e o estorno correspondentes não geram outra despesa. Diferenças de entradas comuns permanecem no resultado operacional.
+
+A coluna de soma gerencial usa valores sem arredondamento intermediário. Transferir propriedade não cria venda ou receita na DRE. A mesma chave em venda confirmada e documento de fornecimento suspende a soma até conferência. Ver ADR 0124 para os limites da consulta.
