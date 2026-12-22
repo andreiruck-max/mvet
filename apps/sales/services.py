@@ -8,7 +8,7 @@ from apps.core.models import Company
 from apps.core.services import require, audit
 from apps.products.models import Product
 from apps.inventory.models import StockLocation, StockOperation
-from apps.inventory.services import domain_lock, number, QTY, _fingerprint, _apply, _value_out, quant, _date, _require_owner, validate_operation_owner
+from apps.inventory.services import _check_stock_date, domain_lock, number, QTY, _fingerprint, _apply, _value_out, quant, _require_owner, validate_operation_owner
 from .models import Sale, SaleItem, SaleConsumption, SalesChannel, TaxRule, SaleExtraCost
 from .stock_origins import movement_origins, record_origins
 
@@ -132,6 +132,15 @@ def confirm(*,actor,sale_id,revision):
     if sale.status=='CONFIRMED': return sale
     if sale.status!='DRAFT': raise ValidationError('Venda cancelada não pode ser confirmada.')
     if sale.revision!=revision: raise ValidationError('A venda foi alterada. Revise os dados antes de confirmar.')
+    return _post_sale(actor, sale)
+
+
+def _post_sale(actor, sale):
+    """Called inside the locked confirmation transaction for the authorized document."""
+    if sale.company_id == 2:
+        from .tax_access import require_agro_configuration
+        require_agro_configuration(actor, 'core.operate_sales', 'core.confirm_sales',
+                                   'core.approve_bling', 'core.review_bling')
     company=validate(sale)
     items=list(sale.items.select_related('product'))
     if not items: raise ValidationError('Venda sem itens.')
@@ -146,7 +155,8 @@ def confirm(*,actor,sale_id,revision):
     ids={pid for _,parts in expanded for pid,_ in parts}
     products={p.pk:p for p in Product.objects.select_for_update().filter(pk__in=ids).order_by('pk')}
     if any(not p.active or p.kind!='SIMPLE' for p in products.values()):raise ValidationError('Componente inativo ou kit aninhado.')
-    today=timezone.localdate();_date(today,products.values(),company_id=sale.company_id)
+    today=timezone.localdate()
+    _check_stock_date(today,products.values(),company_id=sale.company_id)
     operation=StockOperation.objects.create(company_id=sale.company_id, kind='SALE_OUT',date=today,actor=actor,reason=sale.reference,fingerprint=_fingerprint(['sale',sale.pk]))
     cmv=Decimal('0')
     for item,parts in expanded:
@@ -164,8 +174,9 @@ def confirm(*,actor,sale_id,revision):
     sale.cmv=cmv;sale.minimum_margin=company.minimum_margin
     sale.status='CONFIRMED';sale.stock_operation=operation;sale.confirmed_by=actor;sale.confirmed_at=timezone.now();sale.revision+=1
     sale.save()
-    from apps.commissions.services import create_from_confirmed_sale
-    create_from_confirmed_sale(actor=actor,sale=sale)
+    if sale.company_id == 1:
+        from apps.commissions.services import create_from_confirmed_sale
+        create_from_confirmed_sale(actor=actor,sale=sale)
     sale.refresh_from_db()
     audit(actor,sale,'confirm_sale',{'status':'DRAFT'},{'status':sale.status,'cmv':str(cmv),'tax':sale.tax_snapshot,'tax_amount':str(sale.tax_amount),'stock_operation':operation.pk})
     return sale
@@ -183,12 +194,24 @@ def cancel(*,actor,sale_id,reason):
     if sale.status=='CANCELLED':return sale
     from apps.finance.services import cancel_origin
     cancel_origin(actor,reason,sale=sale)
+    return _cancel_sale(actor, sale, reason)
+
+
+def _cancel_sale(actor, sale, reason):
     previous=sale.status
     if previous=='CONFIRMED':
-        validate_operation_owner(sale.stock_operation,sale.company_id)
+        if sale.company_id == 1:
+            validate_operation_owner(sale.stock_operation, sale.company_id)
+        else:
+            from .tax_access import require_agro_configuration
+            require_agro_configuration(actor, 'core.operate_sales', 'core.cancel_sales')
+            if (sale.stock_operation.company_id != 2 or sale.stock_operation.kind != 'SALE_OUT'
+                    or sale.stock_operation.movements.exclude(company_id=2).exists()):
+                raise ValidationError('Movimentação incompatível com a venda da Agro.')
         moves=list(sale.stock_operation.movements.select_related('location').order_by('pk'))
         products={p.pk:p for p in Product.objects.select_for_update().filter(pk__in=[m.product_id for m in moves]).order_by('pk')}
-        today=timezone.localdate();_date(today,products.values(),company_id=sale.company_id)
+        today=timezone.localdate()
+        _check_stock_date(today,products.values(),company_id=sale.company_id)
         operation=StockOperation.objects.create(company_id=sale.company_id, kind='SALE_RETURN',date=today,actor=actor,reason=reason.strip(),fingerprint=_fingerprint(['cancel_sale',sale.pk]),reversal_of=sale.stock_operation)
         sources = movement_origins(sale, sale.stock_operation_id, moves)
         returned = []
@@ -198,8 +221,9 @@ def cancel(*,actor,sale_id,reason):
         record_origins(operation, returned)
         sale.return_operation=operation
     sale.status='CANCELLED';sale.cancelled_by=actor;sale.cancelled_at=timezone.now();sale.cancellation_reason=reason.strip();sale.revision+=1;sale.save()
-    from apps.commissions.services import sale_state_changed
-    sale_state_changed(sale,actor,reason)
+    if sale.company_id == 1:
+        from apps.commissions.services import sale_state_changed
+        sale_state_changed(sale,actor,reason)
     audit(actor,sale,'cancel_sale',{'status':previous},{'status':sale.status,'reason':reason,'stock_operation':sale.return_operation_id})
     return sale
 

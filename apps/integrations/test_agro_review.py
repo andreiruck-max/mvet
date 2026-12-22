@@ -1039,3 +1039,126 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertEqual(self.client.post(url, data).status_code, 403)
         self.sale.refresh_from_db()
         self.assertFalse(self.sale.review_overrides)
+
+    def ready_sale(self, quantity='2'):
+        receive_url, receive = self.receipt_data()
+        self.client.post(receive_url, receive)
+        self.outgoing['itens'][0]['quantidade'] = quantity
+        self.sale = services.stage(actor=self.actor, connection=self.sale.connection, payload=self.outgoing)
+        url, data = self.sale_preparation()
+        self.client.post(url, data)
+        self.sale.refresh_from_db()
+        return url, dict(data, revision=self.sale.revision, action='confirm_sale')
+
+    def test_agro_sale_confirm_repeat_and_cancel(self):
+        from decimal import Decimal
+        from apps.inventory.models import StockBalance
+        from apps.reporting.selectors import sale_rows
+        from apps.sales.selectors import sales
+        url, data = self.ready_sale()
+        titles = FinancialTitle.objects.count()
+        page = self.client.post(url, data, follow=True)
+        self.assertContains(page, 'Venda confirmada e estoque baixado')
+        self.client.post(url, data)
+        sale = Sale.objects.get()
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.sale_id, sale.pk)
+        self.assertEqual((sale.company_id, sale.cmv, sale.tax_amount), (2, Decimal('112.50'), Decimal('5.85')))
+        self.assertEqual(sale.items.get().consumptions.get().company_id, 2)
+        self.assertEqual(StockBalance.objects.get(company_id=1).quantity, 10)
+        self.assertEqual(StockBalance.objects.get(company_id=2).quantity, 0)
+        self.assertFalse(sale_rows(dict(start=sale.date, end=sale.date)).exists())
+        self.assertFalse(sales({}).exists())
+        cancel = dict(bling_company='2', action='cancel_sale', revision=self.sale.revision,
+                      sale_revision=sale.revision, reason='Duplicidade externa')
+        for _ in range(2):
+            self.client.post(url, cancel)
+        sale.refresh_from_db()
+        self.assertEqual(sale.status, 'CANCELLED')
+        self.assertEqual(StockBalance.objects.get(company_id=2).value, Decimal('112.50'))
+        self.assertEqual(StockBalance.objects.get(company_id=1).value, 50)
+        self.assertEqual(StockMovement.objects.filter(company_id=2).count(), 3)
+        self.assertEqual(FinancialTitle.objects.count(), titles)
+        self.assertEqual(self.client.get(url).context['invoice'].sale_id, sale.pk)
+
+    def test_agro_sale_shortage_uses_own_reference(self):
+        from decimal import Decimal
+        from apps.inventory.models import StockBalance
+        url, data = self.ready_sale('3')
+        self.client.post(url, data)
+        self.assertEqual(Sale.objects.get().cmv, Decimal('168.75'))
+        self.assertEqual(StockBalance.objects.get(company_id=2).quantity, -1)
+        self.assertEqual(StockBalance.objects.get(company_id=1).value, 50)
+
+    def test_agro_sale_no_cost_cannot_borrow_primary(self):
+        url, data = self.sale_preparation()
+        self.client.post(url, data)
+        self.sale.refresh_from_db()
+        self.client.post(url, dict(data, action='confirm_sale', revision=self.sale.revision))
+        self.assertFalse(Sale.objects.exists())
+        self.assertFalse(StockMovement.objects.filter(company_id=2).exists())
+
+    def test_agro_sale_stale_input_and_tax(self):
+        from apps.sales.models import TaxRateChange
+        url, data = self.ready_sale()
+        for changes in [dict(fees='10'), dict(revision=0), dict(channel=self.channel.pk)]:
+            self.client.post(url, dict(data, **changes))
+            self.assertFalse(Sale.objects.exists())
+        TaxRateChange.objects.create(company_id=2, rule_id=data['tax_rule'], effective_from=self.sale.issued_on,
+                                     rate='9', base='REVENUE', actor=self.actor, reason='Teste')
+        self.client.post(url, data)
+        self.assertFalse(Sale.objects.exists())
+
+    def test_agro_sale_explicit_permission_and_company(self):
+        from django.contrib.auth.models import User
+        from apps.accounts.models import UserCompanyAccess
+        url, data = self.ready_sale()
+        self.assertEqual(self.client.post(url, dict(data, bling_company='1')).status_code, 409)
+        user = User.objects.create_user('agro-prepare-only')
+        rules = {'core.review_bling': True, 'core.operate_sales': True, 'core.approve_bling': True}
+        grant = UserCompanyAccess.objects.create(user=user, company_id=2, rules=rules)
+        self.client.force_login(user)
+        self.select('2')
+        self.assertNotContains(self.client.get(url), 'Confirmar venda e baixar')
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.assertFalse(Sale.objects.exists())
+        grant.rules['core.confirm_sales'] = True
+        grant.save()
+        self.assertContains(self.client.post(url, data, follow=True), 'Venda confirmada e estoque baixado')
+        sale = Sale.objects.get()
+        self.assertEqual(sale.created_by, user)
+        self.assertEqual(self.client.post(url, dict(data, action='cancel_sale', sale_revision=sale.revision,
+                                                   reason='Teste')).status_code, 403)
+
+    def test_agro_sale_database_links_and_rate_revision(self):
+        from decimal import Decimal
+        from django.db import transaction, IntegrityError
+        from apps.sales.taxes import change_rate
+        from apps.sales.models import SaleItem
+        self.actor._mvet_company_scope = CompanyScope((1,))
+        draft = self.draft(invoice_number='123', invoice_series='1')
+        self.actor._mvet_company_scope = CompanyScope((2,))
+        url, data = self.ready_sale()
+        self.client.post(url, data)
+        sale = Sale.objects.get(company_id=2)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            type(self.other).objects.filter(pk=self.other.pk).update(sale=sale, status='IMPORTED')
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            SaleItem.objects.create(sale=draft, company_id=2, product=self.product, quantity=1)
+        change_rate(actor=self.actor, company_id=2, rule_id=sale.tax_rule_id, rate=Decimal('10'),
+                    revision=0, effective_from=sale.date, base='PRODUCTS', reason='Ajuste de teste')
+        sale.refresh_from_db()
+        self.assertEqual(sale.tax_amount, 9)
+        self.assertEqual(sale.tax_revisions.get().company_id, 2)
+        self.assertContains(self.client.get(reverse('bling_queue'), {'status':'IMPORTED'}), url)
+
+    def test_agro_sale_failure_after_stock_rolls_back(self):
+        from apps.inventory.models import StockBalance
+        url, data = self.ready_sale()
+        with patch('apps.integrations.agro_sales.audit', side_effect=RuntimeError('failed audit')):
+            with self.assertRaises(RuntimeError):
+                self.client.post(url, data)
+        self.sale.refresh_from_db()
+        self.assertFalse(Sale.objects.exists())
+        self.assertEqual(self.sale.status, 'PENDING')
+        self.assertEqual(StockBalance.objects.get(company_id=2).quantity, 2)

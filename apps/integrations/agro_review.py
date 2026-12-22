@@ -92,18 +92,35 @@ def review(request, kind, pk):
     invoice = get_object_or_404(model.objects.select_related('connection', 'connection__company'),
                                 pk=pk, connection__company_id=2)
     action = request.POST.get('action')
-    preparing = request.method == 'POST' and action == 'prepare_sale'
+    preparing = request.method == 'POST' and action in ('prepare_sale', 'confirm_sale')
+    if request.method == 'POST' and action == 'cancel_sale':
+        if purchase:
+            raise PermissionDenied
+        try:
+            agro_sales.cancel(request.user, pk, forms.IntegerField(min_value=1).clean(request.POST.get('revision')),
+                              forms.IntegerField(min_value=1).clean(request.POST.get('sale_revision')),
+                              request.POST.get('reason', ''))
+        except ValidationError as exc:
+            messages.error(request, ' '.join(exc.messages))
+        else:
+            messages.success(request, 'Venda cancelada na Agro e estoque devolvido. NF-e preservada no Bling.')
+        return redirect('bling_agro_review', kind=kind, pk=pk)
     preparation = None
     if preparing:
         if purchase:
             raise PermissionDenied
         try:
-            preparation = agro_sales.prepare(actor=request.user, invoice_id=pk, data=request.POST)
+            preparation = agro_sales.prepare(actor=request.user, invoice_id=pk, data=request.POST,
+                                               confirm=action == 'confirm_sale')
         except ValidationError as exc:
             messages.error(request, ' '.join(exc.messages))
             return redirect('bling_agro_review', kind=kind, pk=pk)
+        except IntegrityError:
+            messages.error(request, 'Falha de integridade. Confira vínculos, número e série da nota.')
+            return redirect('bling_agro_review', kind=kind, pk=pk)
         if preparation is None:
-            messages.success(request, 'Preparação salva na Agro. A nota continua pendente.')
+            messages.success(request, 'Venda confirmada e estoque baixado na Agro.' if action == 'confirm_sale'
+                             else 'Preparação salva na Agro. A nota continua pendente.')
             return redirect('bling_agro_review', kind=kind, pk=pk)
     if request.method == 'POST' and action in ('alias', 'ignore', 'reopen'):
         if purchase:

@@ -29,7 +29,7 @@ def sale_list(request):
 @login_required
 @permission_required('core.operate_sales',raise_exception=True)
 def sale_edit(request,pk=None):
-    obj=get_object_or_404(Sale,pk=pk) if pk else None
+    obj=get_object_or_404(Sale,company_id=1,pk=pk) if pk else None
     if obj and obj.status!='DRAFT':
         messages.error(request,'Somente rascunhos podem ser editados.');return redirect('sale_detail',pk=pk)
     form=SaleForm(request.POST if request.method=='POST' else None,instance=obj,actor=request.user)
@@ -68,7 +68,7 @@ def sale_detail(request,pk):
 @login_required
 def sale_recover(request,pk):
     if not request.user.is_active or not request.user.is_superuser: raise PermissionDenied
-    sale=get_object_or_404(Sale,pk=pk)
+    sale=get_object_or_404(Sale,company_id=1,pk=pk)
     form=RecoveryForm(request.POST or None,initial={'revision':sale.revision,'fees':sale.fees})
     if request.method=='POST' and form.is_valid():
         values=dict(form.cleaned_data)
@@ -86,7 +86,7 @@ def sale_correct(request,pk):
     from .forms import CorrectionForm
     from .corrections import correct_sale,FIELDS
     master(request.user)
-    sale=get_object_or_404(Sale,pk=pk)
+    sale=get_object_or_404(Sale,company_id=1,pk=pk)
     if sale.status!='CONFIRMED':
         messages.error(request,'Recupere a venda cancelada ou edite seu rascunho antes de corrigir os valores.')
         return redirect('sale_detail',pk=pk)
@@ -103,7 +103,7 @@ def sale_correct(request,pk):
 @permission_required('core.operate_sales',raise_exception=True)
 @require_POST
 def sale_confirm(request,pk):
-    get_object_or_404(Sale,pk=pk)
+    get_object_or_404(Sale,company_id=1,pk=pk)
     try:
         revision=int(request.POST.get('revision','-1'))
         confirm(actor=request.user,sale_id=pk,revision=revision)
@@ -115,7 +115,7 @@ def sale_confirm(request,pk):
 @permission_required('core.operate_sales',raise_exception=True)
 @require_POST
 def sale_cancel(request,pk):
-    get_object_or_404(Sale,pk=pk);form=CancelForm(request.POST)
+    get_object_or_404(Sale,company_id=1,pk=pk);form=CancelForm(request.POST)
     if form.is_valid():
         try:
             cancel(actor=request.user,sale_id=pk,reason=form.cleaned_data['reason']);messages.success(request,'Venda cancelada. Movimentos preservados e estoque reposto, quando aplicável.')
@@ -126,7 +126,7 @@ def sale_cancel(request,pk):
 @login_required
 @permission_required('core.view_margins',raise_exception=True)
 def sale_result(request,pk):
-    sale=get_object_or_404(Sale,pk=pk)
+    sale=get_object_or_404(Sale,company_id=1,pk=pk)
     if sale.status=='DRAFT':return JsonResponse({'status':sale.status,'detail':'Custo calculado na confirmação.'})
     result={'status':sale.status,'revenue':str(sale.revenue),'contribution':str(sale.contribution),'margin_percent':str(sale.margin_percent) if sale.margin_percent is not None else None}
     if request.user.has_perm('core.view_costs'):result['cmv']=str(sale.effective_cmv)
@@ -237,7 +237,7 @@ def sale_correct_cost(request, pk):
     from .forms import CostCorrectionForm
     from .cost_corrections import correct_cost, preview
     master(request.user)
-    sale = get_object_or_404(Sale, pk=pk)
+    sale = get_object_or_404(Sale, company_id=1, pk=pk)
     if sale.status != 'CONFIRMED':
         messages.error(request, 'Somente vendas confirmadas admitem correção de CMV.')
         return redirect('sale_detail', pk=pk)

@@ -1,4 +1,4 @@
-"""Preparação comercial da saída, mantida apenas na conferência do Bling."""
+"""Preparação, confirmação e cancelamento de vendas da Agro via Bling."""
 from decimal import Decimal, ROUND_HALF_UP
 
 from django import forms
@@ -9,7 +9,9 @@ from django.db.models import Q
 from apps.core.services import audit, require
 from apps.inventory.models import StockLocation
 from apps.inventory.services import domain_lock
-from apps.sales.models import Sale, SalesChannel, TaxRule
+from apps.sales import services as sales
+from apps.sales.models import Sale, SaleItem, SalesChannel, TaxRule
+from apps.sales.tax_access import require_agro_configuration
 from apps.sales.taxes import calculate_tax, suggested_rule
 from . import services
 from .normalization import eligibility
@@ -47,11 +49,16 @@ class PreparationForm(forms.Form):
 
 
 @transaction.atomic
-def prepare(*, actor, invoice_id, data):
+def prepare(*, actor, invoice_id, data, confirm=False):
+    if confirm:
+        require_agro_configuration(actor, 'core.confirm_sales', 'core.operate_sales',
+                                   'core.review_bling', 'core.approve_bling')
     for permission in ('core.review_bling', 'core.operate_sales', 'core.approve_bling'):
         require(actor, permission)
     domain_lock()
     invoice = services._lock_sale_review(actor, invoice_id, 2)
+    if confirm and invoice.sale_id:
+        raise ValidationError('A nota já possui uma venda vinculada. Confira a situação abaixo.')
     if (invoice.sale_id or invoice.status != 'PENDING' or invoice.error or invoice.discrepancy
             or not invoice.issued_on or invoice.access_key[6:20] != invoice.connection.issuer):
         raise ValidationError('A nota não está disponível para preparação. Reabra a conferência.')
@@ -82,8 +89,74 @@ def prepare(*, actor, invoice_id, data):
         'revenue': str(sale.revenue), 'tax': str(tax), 'terms': terms,
         'difference': str(sale.revenue - Decimal(invoice.source['total'])),
     }
+    if confirm:
+        old = form.saved
+        if not old or form.stale:
+            raise ValidationError('Salve a preparação da nota atual antes de confirmar.')
+        if any(getattr(values[k], 'pk', values[k]) != form.initial[k] for k in saved['fields']):
+            raise ValidationError('Valores alterados. Salve a preparação antes de confirmar.')
+        if (products != old['products'] or gross != Decimal(old['gross'])
+                or tax != Decimal(old['tax']) or any(terms[k] != old['terms'][k]
+                    for k in ('rule_id', 'rate', 'base_type', 'version_id', 'name'))):
+            raise ValidationError('Produtos ou tributação alterados. Salve e confira a preparação novamente.')
+        _confirm(actor, invoice, sale, products)
+        return None
     invoice.review_overrides = {**invoice.review_overrides, 'agro_sale': saved}
     invoice.revision += 1
     invoice.save()
     audit(actor, invoice, 'bling_prepare_agro_sale', form.saved, saved)
     return None
+
+
+def _confirm(actor, invoice, sale, products):
+    source = invoice.source
+    if (source['key'] != invoice.access_key or source['number'] != invoice.number
+            or source['series'] != invoice.series or source['date'] != invoice.issued_on.isoformat()):
+        raise ValidationError('A identificação da nota diverge da origem. Atualize a conferência.')
+    if sale.channel.commission_payee_id:
+        raise ValidationError('O canal requer comissão automática ainda indisponível na Agro.')
+    if Sale.objects.filter(company_id=2, invoice_number=invoice.number, invoice_series=invoice.series).exists():
+        raise ValidationError('Número e série já utilizados em uma venda da Agro.')
+    sale.created_by = actor
+    sale.source = 'bling'
+    sale.external_id = invoice.external_id
+    sale.invoice_number = invoice.number
+    sale.invoice_series = invoice.series
+    sale.customer_name = source.get('customer_name', '')
+    sale.commission_installments = source.get('commission_installments', [])
+    sale.creation_fingerprint = invoice.fingerprint
+    sale.revision = 1
+    sale.full_clean(exclude=['stock_operation', 'return_operation', 'confirmed_by', 'cancelled_by',
+                             'confirmed_at', 'cancelled_at', 'tax_snapshot'])
+    sale.save()
+    for pid, row in zip(products, source['items'], strict=True):
+        item = SaleItem(company_id=2, sale=sale, product_id=pid, quantity=Decimal(row['quantity']))
+        item.full_clean()
+        item.save()
+    sales._post_sale(actor, sale)
+    invoice.sale = sale
+    invoice.approved_source = source
+    invoice.status = 'IMPORTED'
+    invoice.revision += 1
+    invoice.save()
+    audit(actor, invoice, 'bling_approve', after={
+        'company_id': 2, 'sale': sale.pk, 'fingerprint': invoice.fingerprint,
+        'purpose_missing': not bool(source.get('purpose')), 'purpose_reviewed': True,
+        'review_action': 'confirm_sale',
+    })
+
+
+@transaction.atomic
+def cancel(actor, invoice_id, revision, sale_revision, reason):
+    require_agro_configuration(actor, 'core.review_bling', 'core.operate_sales', 'core.cancel_sales')
+    domain_lock()
+    invoice = services._lock_sale_review(actor, invoice_id, 2)
+    sale = Sale.objects.select_for_update().filter(pk=invoice.sale_id, company_id=2, source='bling').first()
+    if (not sale or sale.status != 'CONFIRMED' or invoice.revision != revision
+            or sale.revision != sale_revision or not reason.strip() or len(reason) > 500):
+        raise ValidationError('Confira a situação da venda e informe o motivo do cancelamento.')
+    from apps.sales.supply_postings import require_unposted
+    require_unposted(match__origin__consumption__item__sale=sale)
+    sales._cancel_sale(actor, sale, reason)
+    invoice.revision += 1
+    invoice.save(update_fields=['revision'])

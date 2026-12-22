@@ -22,6 +22,7 @@
   {% if kind == 'venda' %}
   <option value="all">Todas</option>
   <option value="PENDING" {% if request.GET.status == 'PENDING' %}selected{% endif %}>Pendentes</option>
+  <option value="IMPORTED" {% if request.GET.status == "IMPORTED" %}selected{% endif %}>Com venda vinculada</option>
   <option value="IGNORED" {% if request.GET.status == 'IGNORED' %}selected{% endif %}>Ignoradas</option>
   <option value="ERROR" {% if request.GET.status == 'ERROR' %}selected{% endif %}>Com erro</option>
   {% else %}
@@ -33,7 +34,7 @@
   <button>Filtrar fila</button><a href="{% url queue_url %}">Limpar</a>
 </form>
 <table><thead><tr><th>NF / série</th><th>Emissão</th><th>Conferência</th></tr></thead>
-<tbody>{% for item in page %}<tr><td><a href="{% url 'bling_agro_review' kind item.pk %}">{% if item.number %}{{ item.number }} / {{ item.series }}{% else %}ID {{ item.external_id }}{% endif %}</a></td><td>{{ item.issued_on|date:'d/m/Y' }}</td><td>{% if kind == 'venda' %}{{ item.get_status_display }}{% elif item.purchase_id %}{{ item.purchase.get_status_display }}{% elif item.rejected %}Rejeitada{% else %}Aguardando conferência{% endif %}
+<tbody>{% for item in page %}<tr><td><a href="{% url 'bling_agro_review' kind item.pk %}">{% if item.number %}{{ item.number }} / {{ item.series }}{% else %}ID {{ item.external_id }}{% endif %}</a></td><td>{{ item.issued_on|date:'d/m/Y' }}</td><td>{% if kind == 'venda' %}{{ item.get_status_display }}{% if item.sale_id %} · {{ item.sale.get_status_display }}{% endif %}{% elif item.purchase_id %}{{ item.purchase.get_status_display }}{% elif item.rejected %}Rejeitada{% else %}Aguardando conferência{% endif %}
 {% if item.error %} · {{ item.error }}{% endif %}{% if item.discrepancy %} · Divergência{% endif %}</td></tr>
 {% empty %}<tr><td colspan="3">Nenhuma nota localizada.</td></tr>{% endfor %}</tbody></table>
 {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Anterior</a>{% endif %}

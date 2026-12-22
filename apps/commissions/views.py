@@ -66,7 +66,7 @@ def create(request,sale_id=None):
         if previous:return redirect('commission_detail',pk=previous.pk)
     initial={'sale':sale_id,'reason':'Comissão definida para a venda.'}
     if sale_id:
-        sale=get_object_or_404(Sale,pk=sale_id)
+        sale=get_object_or_404(Sale,company_id=1,pk=sale_id)
         imported=getattr(sale,'bling_import',None)
         initial['customer']=sale.customer_name or (imported.source.get('customer_name','') if imported else '')
         if sale.commission_installments:

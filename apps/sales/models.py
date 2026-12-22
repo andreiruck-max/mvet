@@ -80,7 +80,7 @@ class Sale(models.Model):
     source = models.CharField(max_length=40, default='manual')
     class Meta:
         ordering = ['-date','-pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='sale_document_primary_transition'), models.UniqueConstraint(fields=['company','invoice_number','invoice_series'],condition=~models.Q(invoice_number=''),name='sales_unique_company_invoice'), models.CheckConstraint(condition=models.Q(discount__lte=models.F('products_amount')),name='sales_valid_discount'),
+        constraints = [models.CheckConstraint(condition=models.Q(company_id=1) | models.Q(company_id=2, source='bling', commission_payee__isnull=True, commission_manual_total__isnull=True, commission=0), name='sale_document_enabled_owner'), models.UniqueConstraint(fields=['company','invoice_number','invoice_series'],condition=~models.Q(invoice_number=''),name='sales_unique_company_invoice'), models.CheckConstraint(condition=models.Q(discount__lte=models.F('products_amount')),name='sales_valid_discount'),
             models.CheckConstraint(condition=models.Q(products_amount__gte=models.F('discount')-models.F('shipping_received')-models.F('revenue_adjustment')), name='sales_nonnegative_revenue'),
             models.CheckConstraint(condition=models.Q(status='DRAFT') | models.Q(status='CANCELLED') | models.Q(channel__isnull=False, location__isnull=False), name='sales_confirmed_context')]
         indexes = [models.Index(fields=['channel','date'])]
@@ -111,7 +111,7 @@ class SaleItem(models.Model):
     cmv = models.DecimalField(max_digits=24, decimal_places=6, default=0)
     class Meta:
         ordering = ['pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='sale_item_primary_transition'), models.CheckConstraint(condition=models.Q(quantity__gt=0),name='sales_positive_quantity')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1, 2)), name='sale_item_enabled_owner'), models.CheckConstraint(condition=models.Q(quantity__gt=0),name='sales_positive_quantity')]
 
 class SaleConsumption(Immutable):
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
@@ -120,7 +120,7 @@ class SaleConsumption(Immutable):
 
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='sale_consumption_primary_transition')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1, 2)), name='sale_consumption_enabled_owner')]
 
 class SaleMovementOrigin(Immutable):
     """Original sale line for a return, recovery, or replacement issue."""
@@ -186,7 +186,7 @@ class SaleTaxRevision(Immutable):
     before_snapshot = models.JSONField()
     after_snapshot = models.JSONField()
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='sales_tax_revision_primary_transition'), models.UniqueConstraint(fields=['sale','change'],name='sales_unique_tax_revision')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1, 2)), name='sales_tax_revision_enabled_owner'), models.UniqueConstraint(fields=['sale','change'],name='sales_unique_tax_revision')]
 
 
 class SaleCorrection(Immutable):
