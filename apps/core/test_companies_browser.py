@@ -109,6 +109,8 @@ class CompanyRegistryBrowser(StaticLiveServerTestCase):
             page.get_by_label('SKU ou nome').fill('22')
             page.get_by_role('button',name='Consultar',exact=True).click()
             row=page.get_by_role('row').filter(has_text='Produto com dois proprietários')
+            self.assertEqual(row.locator('td').nth(-3).inner_text(),'0,000000')
+            self.assertEqual(row.locator('td').nth(-2).inner_text(),'36,000000')
             self.assertEqual(row.locator('td').last.inner_text(),'8')
             response=page.goto(self.live_server_url+reverse('dashboard'))
             self.assertEqual(response.status,403)
