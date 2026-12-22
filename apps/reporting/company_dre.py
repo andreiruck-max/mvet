@@ -11,7 +11,8 @@ from apps.accounts.company_access import has_company_permission
 from apps.purchases.models import GroupInvoiceDocument
 from apps.sales.models import Sale, SupplyInvoiceMatch
 from .forms import PeriodForm
-from .selectors import dre
+from .selectors import dre, ZERO
+from .intercompany import invoices, pending_sales, trace
 
 
 class StatementForm(PeriodForm):
@@ -20,8 +21,13 @@ class StatementForm(PeriodForm):
 
 def allowed(user, scope):
     expected = (1, 2) if scope.group else (2,)
-    return scope.company_ids == expected and all(
-        has_company_permission(user, pk, 'core.view_dre') for pk in expected)
+    if scope.company_ids != expected:
+        return False
+    # Legacy permissions for the primary company must be evaluated individually.
+    if scope.group and not user.is_superuser:
+        from django.contrib.auth import get_user_model
+        user = get_user_model().objects.get(pk=user.pk)
+    return all(has_company_permission(user, pk, 'core.view_dre') for pk in expected)
 
 
 def statement_lines(report):
@@ -62,19 +68,46 @@ def internal_sales(data):
 
 def project(data, scope):
     names = {1: 'Mercadovet', 2: 'MVet Agro'}
-    columns = [(names[pk], dre(data, company_id=pk)) for pk in scope.company_ids]
+    docs = invoices(None if scope.group else 2)
+    columns = [(names[pk], dre(data, company_id=pk, docs=docs)) for pk in scope.company_ids]
     conflicts = list(internal_sales(data)) if scope.group else []
+    internal = [row for _, report in columns for row in report['internal']]
+    warnings = {row['problem'] for row in internal if row['problem']}
+    pending = []
+    realized = ZERO
+    if scope.group:
+        pending = list(pending_sales(1, data['start'], data['end']))
+        if pending:
+            warnings.add('Vendas sem chave precisam de conferência ou correção na Mercadovet.')
+        ledger = trace(docs)
+        warnings.update(ledger.warnings)
+        realized = sum((amount for day, amount in ledger.realized.items()
+                        if data['start'] <= day <= data['end']), ZERO)
     combine = scope.group and not conflicts
+    consolidated = combine and not warnings
+    revenue = sum((row['revenue'] for row in internal if not row['problem']), ZERO)
+    cost = sum((row['cmv'] for row in internal if not row['problem']), ZERO)
+    delta = cost + realized - revenue
+    adjustments = {'Produtos': -revenue, 'Receita operacional': -revenue,
+                   'CMV efetivo': cost + realized, 'Margem de contribuição': delta,
+                   'EBITDA gerencial': delta, 'Resultado gerencial': delta}
     rows = []
+    display = []
     for entries in zip(*(statement_lines(report) for _, report in columns), strict=True):
         label = entries[0][0]
         amounts = [entry[1] for entry in entries]
         if combine:
             amounts.append(sum(amounts))
-        rows.append((label, amounts, label in {
-            'Receita operacional', 'Margem de contribuição', 'EBITDA gerencial', 'Resultado gerencial'}))
-    return dict(columns=columns, rows=rows, combine=combine, conflicts=conflicts,
-                provisional=any(report['provisional'] for _, report in columns))
+        subtotal = label in {'Receita operacional', 'Margem de contribuição', 'EBITDA gerencial', 'Resultado gerencial'}
+        rows.append((label, amounts, subtotal))
+        adjustment = adjustments.get(label, ZERO)
+        if consolidated:
+            amounts = amounts + [adjustment, amounts[-1] + adjustment]
+        display.append((label, amounts, subtotal))
+    return dict(columns=columns, rows=rows, display=display, combine=combine, conflicts=conflicts,
+                consolidated=consolidated, warnings=sorted(warnings), pending=pending, internal=internal,
+                realized=realized, eliminated_revenue=revenue, eliminated_cost=cost,
+                provisional=bool(warnings or conflicts) or any(report['provisional'] for _, report in columns))
 
 
 @login_required

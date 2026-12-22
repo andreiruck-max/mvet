@@ -14,11 +14,19 @@
 <p>Há vendas confirmadas com chave de fornecimento interno. Confira os lançamentos antes de somar os resultados.</p>
 <ul>{% for sale in conflicts %}<li>{% if sale.company_id == 1 %}Mercadovet{% else %}MVet Agro{% endif %} · NF {{ sale.invoice_number }} / {{ sale.invoice_series }}</li>{% endfor %}</ul></section>
 {% elif group %}
-<p>Soma gerencial dos dois CNPJs. O fornecimento interno transfere estoque e não gera receita nesta consulta. O CMV reflete o custo da compradora. Vendas manuais sem chave e margens internas no estoque exigem conciliação separada.</p>
+<p>A soma inclui fornecimentos com imposto confirmado. O consolidado elimina a operação interna e mantém os tributos da fornecedora.</p>
 {% endif %}
+{% if warnings %}<section class="notice">{% if group %}<strong>Consolidação suspensa</strong>{% endif %}
+<ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+{% if pending %}<details><summary>{{ pending|length }} venda(s) para conferir</summary>
+{% for sale in pending %}<p>#{{ sale.pk }} · {{ sale.date|date:"d/m/Y" }} · {{ sale.reference }} · R$ {{ sale.revenue|floatformat:2 }} {% if sale.internal_key %}· Duplicidade com {{ sale.internal_key }}{% endif %}</p>{% endfor %}</details>{% endif %}</section>{% endif %}
+{% if consolidated %}<div class="panel"><strong>Memória das eliminações</strong>
+<p>Receita interna retirada R$ {{ eliminated_revenue|floatformat:2 }} · CMV da fornecedora retirado R$ {{ eliminated_cost|floatformat:6 }} · Ajuste do custo nas vendas externas R$ {{ realized|floatformat:6 }}</p>
+<p>Cada venda externa usa o custo de origem na sua competência. O imposto permanece na data da nota interna. O estoque retém apenas o custo de origem na visão consolidada.</p></div>{% endif %}
+{% include 'reporting/internal_docs.html' %}
 <div class="panel" style="overflow-x:auto">
-<table><thead><tr><th>Valores em R$</th>{% for name, report in columns %}<th style="text-align:right">{{ name }}</th>{% endfor %}{% if combine %}<th style="text-align:right">Soma do grupo</th>{% endif %}</tr></thead>
-<tbody>{% for label, amounts, subtotal in rows %}
+<table><thead><tr><th>Valores em R$</th>{% for name, report in columns %}<th style="text-align:right">{{ name }}</th>{% endfor %}{% if combine %}<th style="text-align:right">Soma do grupo</th>{% endif %}{% if consolidated %}<th>Eliminações</th><th>Consolidado</th>{% endif %}</tr></thead>
+<tbody>{% for label, amounts, subtotal in display %}
 <tr{% if subtotal %} style="font-weight:700;background:rgba(90,130,160,.12)"{% endif %}><th scope="row">{{ label }}</th>
 {% for amount in amounts %}<td style="text-align:right;font-variant-numeric:tabular-nums">{{ amount|floatformat:2 }}</td>{% endfor %}</tr>
 {% endfor %}</tbody></table>

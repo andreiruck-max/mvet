@@ -1,8 +1,10 @@
+from apps.reporting.group_review import review
 from apps.reporting.company_dre import statement
 from apps.reporting.agro_sales import report as agro_sales_report
 from django.urls import path
 from . import supply_views, views
 urlpatterns=[
+    path('fornecimentos/conferencia/', review, name='group_review'),
     path('agro/dre/', statement, name='agro_dre'),
     path('grupo/dre/', statement, {'group': True}, name='group_dre'),
     path('agro/relatorio/', agro_sales_report, name='agro_sales_report'),

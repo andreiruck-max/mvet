@@ -1404,6 +1404,19 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertContains(page, 'CMV efetivo')
         after = page.context['columns'][0][1]
         self.assertEqual(after['sales']['cmv'], D('137.50'))
+        from apps.reporting.intercompany import invoices, trace
+        self.assertEqual(trace(invoices()).realized[Sale.objects.get().date], 15)
+        self.select('1')
+        doc = next(iter(invoices().values()))
+        tax = dict(owner=1, key=doc.key, digest=doc.digest, previous=0,
+                   decision='TAX', amount='2.50', evidence='Apuração de dezembro')
+        self.assertEqual(self.client.post(reverse('group_review'), tax).status_code, 302)
+        self.select('group')
+        nov = self.client.get(group, period)
+        self.assertEqual(nov.context['display'][-1][1][-1], after['result'] + 15)
+        dec = self.client.get(group, dict(start='2026-12-01', end='2026-12-31'))
+        self.assertEqual(dec.context['display'][-1][1][-1], D('-2.50'))
+        self.select('2')
         self.assertEqual(after['result'] - before['result'], D('87.50'))
         today = dict(start=timezone.localdate(), end=timezone.localdate())
         self.assertEqual(self.client.get(agro, today).context['columns'][0][1]['expenses']['OPERATING'], 0)

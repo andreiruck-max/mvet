@@ -79,8 +79,17 @@ def financial_result(d, *, company_id=1):
     discounts=(direct['discount'] or ZERO)+(reversals['discount'] or ZERO)
     return dict(income=income,expense=expense,unresolved=unresolved,discounts=discounts)
 
-def dre(d, *, company_id=1):
+def dre(d, *, company_id=1, docs=None):
     sales=sales_summary(sale_rows({**d,'status':'CONFIRMED'}, company_id=company_id))
+    from .intercompany import supplier_rows
+    internal = [] if d.get('channel') else supplier_rows(company_id, d['start'], d['end'], docs)
+    for row in internal:
+        if not row['problem']:
+            sales['products_amount'] += row['revenue']
+            sales['cmv'] += row['cmv']
+            sales['tax_amount'] += row['tax_amount']
+    if internal:
+        sales = metrics(sales)
     groups,expenses=expense_report({'start':d['start'],'end':d['end']}, company_id=company_id)
     from apps.inventory.models import StockMovement
     movements = StockMovement.objects.filter(
@@ -97,12 +106,12 @@ def dre(d, *, company_id=1):
         expenses['OPERATING']+=variances['amount']
     for group in groups:group['nature_label']={'OPERATING':'Operacional','FINANCIAL':'Financeira','NONE':'A classificar','DEPRECIATION':'Depreciação / amortização'}[group['nature']]
     financial=financial_result(d, company_id=company_id)
-    provisional=bool(expenses['NONE'] or financial['unresolved'] or financial['discounts'])
+    provisional=any(row['problem'] for row in internal) or bool(expenses['NONE'] or financial['unresolved'] or financial['discounts'])
     # A channel report has contribution only. Unassigned corporate expenses are
     # shown separately, never subtracted from each channel.
     ebitda=None if d.get('channel') else sales['contribution']-expenses['OPERATING']
     result=None if ebitda is None else ebitda-expenses['DEPRECIATION']-expenses['FINANCIAL']+financial['income']-financial['expense']
-    return dict(sales=sales,groups=groups,expenses=expenses,financial=financial,ebitda=ebitda,result=result,provisional=provisional,channel_only=bool(d.get('channel')))
+    return dict(internal=internal,sales=sales,groups=groups,expenses=expenses,financial=financial,ebitda=ebitda,result=result,provisional=provisional,channel_only=bool(d.get('channel')))
 
 
 def payable_groups(rows):

@@ -168,6 +168,10 @@ class SupplyInvoiceTests(SupplyInvoiceFixture, TestCase):
             self.component.refresh_from_db()
             self.assertEqual(self.component.quantity, 1)
             self.assertEqual(results(), (56, 0))
+            from apps.reporting.intercompany import invoices, trace
+            docs = invoices()
+            self.assertEqual(docs[self.invoice.access_key].seller, 2)
+            self.assertEqual(trace(docs).realized[self.sold_on], 6)
             self.sale.refresh_from_db()
             self.assertEqual(self.sale.cmv, 50)
             with self.assertRaises(ValidationError):
@@ -176,6 +180,7 @@ class SupplyInvoiceTests(SupplyInvoiceFixture, TestCase):
             self.assertEqual(settle(self.actor, self.sale.pk, match.pk, reverse=True, reason='NF incorreta'), reversal)
             self.assertEqual((quantity(self.company), quantity(self.supplier_company)), (-1, 2))
             self.assertEqual(results(), (50, 0))
+            self.assertFalse(invoices())
             self.assertFalse(FinancialEntry.objects.exists())
 
     def test_payables_require_entire_invoice_and_survive_stock_reversal(self):

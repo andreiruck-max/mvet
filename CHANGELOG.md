@@ -1,3 +1,5 @@
+MVet 3.0 — Conferência interempresas, imposto da fornecedora, valorização do grupo e eliminações da DRE. Migração sales 0032.
+
 MVet 3.0 — DRE da Agro por competência e soma gerencial do grupo com conferência de chaves internas e vínculo ao CMV corrigido. Sem mudança de esquema.
 
 MVet 3.0 — Faltas da Agro por depósito, vendas de origem e simulação de fornecimento a margem zero. A migração sales 0031 evita permissões extras no histórico.

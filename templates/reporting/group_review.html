@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}Conferência interempresas{% endblock %}
+{% block content %}
+<h1>Conferência interempresas · {{ company_context_name }}</h1>
+<p>Registre o tributo próprio da fornecedora conforme a apuração da nota, inclusive quando for zero. Não repita valores já lançados como despesa. A conferência não emite nota, movimenta estoque ou gera títulos.</p>
+{% if docs != None %}
+<section class="panel"><h2>Fornecimentos ativos · todas as datas</h2>
+{% for doc in docs %}<details><summary>{{ doc.day|date:"d/m/Y" }} · NF {{ doc.number }}/{{ doc.series }} · R$ {{ doc.amount|floatformat:2 }} · {% if doc.tax == None %}Imposto pendente{% else %}Imposto R$ {{ doc.tax|floatformat:2 }}{% endif %}</summary>
+<p>Chave {{ doc.key }} · Custo de saída R$ {{ doc.cost|floatformat:6 }}</p>
+{% if doc.complete %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="owner" value="{{ owner }}"><input type="hidden" name="key" value="{{ doc.key }}">
+<input type="hidden" name="digest" value="{{ doc.digest }}"><input type="hidden" name="previous" value="{{ doc.review.pk|default:0|stringformat:'d' }}">
+<label>Imposto total da nota (R$) <input name="amount" inputmode="decimal"></label>
+<label>Comprovante ou justificativa <input name="evidence" maxlength="500" required></label>
+<button name="decision" value="TAX">Confirmar imposto</button> <button name="decision" value="PENDING">Reabrir</button>
+</form>{% else %}<p>Confira todas as linhas da nota antes de informar o imposto.</p>{% endif %}
+</details>{% empty %}<p>Nenhum fornecimento ativo.</p>{% endfor %}</section>
+{% endif %}
+<h2>Vendas manuais sem chave</h2>
+<form method="get" class="panel"><div class="form-grid">{{ form.as_p }}</div><button>Consultar vendas</button></form>
+{% if sales != None %}
+<p>Compare o documento com a operação real. Uma venda interna com baixa própria exige corrigir a duplicidade na origem. Até lá, a consolidação permanece suspensa.</p>
+{% for sale in sales %}<details class="panel"><summary>{{ sale.date|date:"d/m/Y" }} · #{{ sale.pk }} · {{ sale.reference }} / {{ sale.invoice_series }} · {{ sale.customer_name }} · R$ {{ sale.revenue|floatformat:2 }} · {% if sale.review.source_digest == sale.digest %}{{ sale.review.get_decision_display }}{% else %}A conferir{% endif %}</summary>
+<a href="{% url 'sale_detail' sale.pk %}">Abrir venda</a>
+<form method="post">{% csrf_token %}
+<input type="hidden" name="owner" value="{{ owner }}"><input type="hidden" name="sale" value="{{ sale.pk|stringformat:'d' }}">
+<input type="hidden" name="digest" value="{{ sale.digest }}"><input type="hidden" name="previous" value="{{ sale.review.pk|default:0|stringformat:'d' }}">
+<label>Decisão <select required name="decision"><option value="">Selecione</option><option value="EXTERNAL">Venda externa comprovada</option><option value="INTERNAL">Duplicidade interna</option><option value="PENDING">Reabrir</option></select></label>
+<label>Nota para duplicidade interna <select name="key"><option value="">Sem vínculo</option>{% for doc in docs %}<option value="{{ doc.key }}">{{ doc.day|date:"d/m/Y" }} · {{ doc.number }}/{{ doc.series }} · R$ {{ doc.amount|floatformat:2 }}</option>{% endfor %}</select></label>
+<label>Evidência <input name="evidence" maxlength="500" required></label><button>Registrar decisão</button>
+</form></details>{% empty %}<p>Nenhuma venda manual no período.</p>{% endfor %}
+{% if page.has_previous %}<a href="?{{ dates }}&amp;page={{ page.previous_page_number }}">Anterior</a>{% endif %}
+{% if page.has_next %}<a href="?{{ dates }}&amp;page={{ page.next_page_number }}">Próxima</a>{% endif %}
+<details class="panel"><summary>Últimas 30 decisões</summary>
+{% for r in history %}<p>{{ r.created_at|date:"d/m/Y H:i" }} · {{ r.actor }} · {% if r.sale_id %}Venda #{{ r.sale_id }}{% endif %} {{ r.access_key }} · {{ r.get_decision_display }} {% if r.amount != None %}R$ {{ r.amount|floatformat:2 }}{% endif %} · {{ r.evidence }}</p>{% endfor %}</details>
+{% endif %}
+{% endblock %}

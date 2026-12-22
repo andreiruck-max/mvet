@@ -43,3 +43,9 @@ Com o contexto multiempresa habilitado, selecionar MVet Agro → DRE da Agro ou 
 A leitura por competência segue os critérios acima, inclusive depreciação classificada abaixo do EBITDA. Os itens de uso e consumo entram pela competência corrigida, mesmo com pagamento parcial. A diferença do fornecimento já coberta pelo CMV efetivo pertence à data da venda. A entrada e o estorno correspondentes não geram outra despesa. Diferenças de entradas comuns permanecem no resultado operacional.
 
 A coluna de soma gerencial usa valores sem arredondamento intermediário. Transferir propriedade não cria venda ou receita na DRE. A mesma chave em venda confirmada e documento de fornecimento suspende a soma até conferência. Ver ADR 0124 para os limites da consulta.
+
+## Resultado interempresas · ADR 0125
+
+No contexto individual da emitente, o master abre **Conferência interempresas**, informa o imposto próprio apurado na nota e a evidência. O valor é o total da nota referente ao imposto da fornecedora, sem repetir despesas. Para corrigir, registrar outra versão. Em Vendas manuais sem chave, selecionar o período e justificar a classificação externa ou vincular a duplicidade a um fornecimento ativo. Corrigir duplicidades na origem.
+
+Em **Grupo → DRE do grupo**, comparar as empresas, a soma, as eliminações e o consolidado. Abrir a memória por emitente e verificar as pendências. A consolidação substitui a soma simples da ADR 0124 quando não houver impedimentos. O imposto permanece no resultado e a diferença realizada corrige o custo da venda ao cliente, inclusive em mês anterior.
