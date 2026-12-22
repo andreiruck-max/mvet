@@ -308,6 +308,7 @@ class AgroCoverage(Immutable):
         return self.documented - self.provisional
 
     class Meta:
+        default_permissions = ()
         ordering = ['pk']
         constraints = [
             models.UniqueConstraint(fields=['transfer', 'consumption'], name='agro_coverage_once'),
