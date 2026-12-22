@@ -4,22 +4,30 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core import signing
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.accounts.access import master
 from apps.inventory.models import StockLocation, StockOperation
-from apps.inventory.services import _apply, _value_out, domain_lock
+from apps.inventory.services import _apply, _value_out, domain_lock, _fingerprint
 from apps.products.models import Product
+from . import agro_coverage
 from .agro_invoices import installment_review, require_buyer
 from .models import GroupInvoiceDocument, GroupInvoiceTransfer
 
 
+class CoverageReview(ValidationError):
+    def __init__(self, context):
+        self.context = context
+        super().__init__('Confira as vendas e a diferença de custo antes de transferir.')
+
+
 @transaction.atomic
-def transfer(actor, document_id, location_id=None, *, reverse=False, reason=''):
+def transfer(actor, document_id, location_id=None, *, reverse=False, reason='', approval=''):
     master(actor)
     domain_lock()
     require_buyer(actor)
@@ -42,9 +50,11 @@ def transfer(actor, document_id, location_id=None, *, reverse=False, reason=''):
                 if product.movements.filter(pk__gt=move.pk, operation__reversal__isnull=True,
                         operation__reversal_of__isnull=True).exclude(operation__in=[prior.incoming, prior.outgoing]).exists():
                     raise ValidationError(f'{product.sku}: há movimento posterior à transferência.')
-                _apply(reversal, product, prior.location, -move.quantity, -move.value, variance_override=0,
+                _apply(reversal, product, prior.location, -move.quantity, -(move.value + move.cost_variance),
+                       variance_override=-move.cost_variance,
                        local_average_override=move.before_local_average, average_override=move.before_average,
                        unit_cost=move.unit_cost)
+        agro_coverage.undo_coverage(actor, prior, reason.strip())
         return prior
     if prior:
         if str(prior.location_id) != str(location_id) or hasattr(prior.incoming, 'reversal'):
@@ -52,6 +62,9 @@ def transfer(actor, document_id, location_id=None, *, reverse=False, reason=''):
         return prior
     if not str(location_id).isascii() or not str(location_id).isdigit() or len(str(location_id)) > 18:
         raise ValidationError('Selecione o depósito físico.')
+    if (not doc.supplier.active or doc.supplier.cnpj != doc.evidence['seller']
+            or doc.buyer.cnpj != doc.evidence['buyer']):
+        raise ValidationError('Os CNPJs da nota não correspondem às empresas ativas.')
     location = get_object_or_404(StockLocation, pk=location_id, active=True)
     if today < max(date.fromisoformat(doc.evidence['date']), doc.buyer.cutover_date, doc.supplier.cutover_date):
         raise ValidationError('A nota ou o corte da empresa está no futuro.')
@@ -69,19 +82,38 @@ def transfer(actor, document_id, location_id=None, *, reverse=False, reason=''):
         amount[1] += value
     if sum(v for q,v in amounts.values()) != Decimal(doc.evidence['total']):
         raise ValidationError('Os valores das linhas divergem do total da NF.')
-    operations = [StockOperation.objects.create(company_id=company, kind=kind, actor=actor,
-        date=today, reason=f'NF de fornecimento {doc.access_key}', fingerprint=doc.access_key)
-        for company, kind in [(1,'SUPPLY_ISSUE'), (2,'SUPPLY_RECEIPT')]]
+    rows, lines = [], []
     for product in Product.objects.select_for_update().filter(pk__in=amounts).order_by('pk'):
         if not product.active or product.movements.filter(operation__date__gt=today).exists():
             raise ValidationError(f'{product.sku}: produto inativo ou com movimento futuro.')
-        if product.balances.filter(company_id=2, location=location, quantity__lt=0).exists():
-            raise ValidationError(f'{product.sku}: saldo negativo exige conciliar a venda de origem.')
         quantity, value = amounts[product.pk]
         cost = _value_out(product, quantity, location, company_id=1)
+        coverage = agro_coverage.plan(product, location, quantity, value)
+        rows.extend(coverage)
+        lines.append((product, quantity, value, cost, sum(row['delta'] for row in coverage)))
+    if rows or approval:
+        state = [actor.pk, doc.pk, location.pk, today, rows,
+                 [(p.pk, qty, value, cost, p.movements.order_by('-pk').values_list('pk', flat=True).first())
+                  for p, qty, value, cost, delta in lines]]
+        token = signing.Signer(salt='agro-coverage').sign(_fingerprint(state))
+        if not rows:
+            raise ValidationError('Saldo alterado. Reabra a nota antes de transferir.')
+        if approval != token:
+            raise CoverageReview(dict(document=doc, location=location, rows=rows, lines=lines,
+                                      approval=token, changed=bool(approval),
+                                      total_delta=sum(row['delta'] for row in rows)))
+    operations = [StockOperation.objects.create(company_id=company, kind=kind, actor=actor,
+        date=today, reason=f'NF de fornecimento {doc.access_key}', fingerprint=doc.access_key)
+        for company, kind in [(1,'SUPPLY_ISSUE'), (2,'SUPPLY_RECEIPT')]]
+    for product, quantity, value, cost, delta in lines:
         _apply(operations[0], product, location, -quantity, -cost)
-        _apply(operations[1], product, location, quantity, value)
-    return GroupInvoiceTransfer.objects.create(document=doc, location=location, outgoing=operations[0], incoming=operations[1])
+        receipt = _apply(operations[1], product, location, quantity, value)
+        if receipt.cost_variance != delta:
+            raise ValidationError(f'{product.sku}: diferença entre o custo da entrada e o das vendas.')
+    posting = GroupInvoiceTransfer.objects.create(document=doc, location=location, outgoing=operations[0],
+                                                   incoming=operations[1])
+    agro_coverage.apply_coverage(actor, posting, rows)
+    return posting
 
 
 @login_required
@@ -91,7 +123,10 @@ def post_transfer(request, pk):
         action = request.POST.get('action')
         if action not in ('transfer','reverse'):
             raise ValidationError('Ação inválida.')
-        transfer(request.user, pk, request.POST.get('location'), reverse=action=='reverse', reason=request.POST.get('reason',''))
+        transfer(request.user, pk, request.POST.get('location'), reverse=action=='reverse', reason=request.POST.get('reason',''),
+                 approval=request.POST.get('approval', ''))
+    except CoverageReview as review:
+        return render(request, 'purchases/agro_coverage.html', review.context)
     except ValidationError as exc:
         messages.error(request, ' '.join(exc.messages))
     else:

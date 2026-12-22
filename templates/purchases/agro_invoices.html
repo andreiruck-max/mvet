@@ -9,6 +9,7 @@
 {% if doc.pending_products %}<p>Linhas pendentes: {{ doc.pending_products }}. Confira se o SKU e a unidade correspondem a um produto simples e ativo.</p>
 <form method="post" action="{% url 'agro_invoice_reconcile' doc.pk %}">{% csrf_token %}<button>Rever produtos pendentes</button></form>{% endif %}
 {% if doc.transfer %}<p>Transferência em {{ doc.transfer.location }} · {% if doc.transfer.incoming.reversal %}Estornada{% else %}Registrada{% endif %}</p>{% endif %}
+{% if user.is_superuser and doc.transfer %}{% for link in doc.transfer.coverages.all %}<p>Venda #{{ link.consumption.item.sale_id }} · {{ link.consumption.item.sale.date|date:'d/m/Y' }} · {{ link.consumption.movement.product.sku }} · Quantidade {{ link.quantity|floatformat:'-4' }} · Ajuste de CMV R$ {{ link.difference|floatformat:6 }}{% if doc.transfer.incoming.reversal %} (estornado){% endif %}</p>{% endfor %}{% endif %}
 {% if request.user.is_superuser and not doc.pending_products %}
 {% if not doc.transfer %}<form method="post" action="{% url 'agro_transfer' doc.pk %}">{% csrf_token %}
 <label>Depósito físico <select name="location" required><option value="">Selecione</option>{% for location in locations %}<option value="{{ location.pk }}">{{ location }}</option>{% endfor %}</select></label>

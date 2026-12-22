@@ -254,7 +254,7 @@ class SaleCostRevision(Immutable):
 
     class Meta:
         ordering = ['-pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='sales_cost_revision_primary_transition'), models.UniqueConstraint(fields=['sale', 'before_revision'], name='sales_unique_cost_revision')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1, 2)), name='sales_cost_revision_enabled_owner'), models.UniqueConstraint(fields=['sale', 'before_revision'], name='sales_unique_cost_revision')]
 
 
 class SupplyInvoiceMatch(Immutable):
@@ -292,3 +292,25 @@ class SupplyPosting(Immutable):
     class Meta:
         constraints = [models.UniqueConstraint(fields=['match'], condition=models.Q(reversal_of__isnull=True),
                                                name='one_post_per_supply_match')]
+
+
+class AgroCoverage(Immutable):
+    """Part of an Agro sale issue priced by a Mercadovet invoice."""
+    transfer = models.ForeignKey('purchases.GroupInvoiceTransfer', on_delete=models.PROTECT, related_name='coverages')
+    consumption = models.ForeignKey(SaleConsumption, on_delete=models.PROTECT, related_name='agro_coverages')
+    quantity = models.DecimalField(max_digits=18, decimal_places=4)
+    provisional = models.DecimalField(max_digits=24, decimal_places=6)
+    documented = models.DecimalField(max_digits=24, decimal_places=6)
+    revision = models.OneToOneField(SaleCostRevision, null=True, on_delete=models.PROTECT, related_name='agro_coverage')
+
+    @property
+    def difference(self):
+        return self.documented - self.provisional
+
+    class Meta:
+        ordering = ['pk']
+        constraints = [
+            models.UniqueConstraint(fields=['transfer', 'consumption'], name='agro_coverage_once'),
+            models.CheckConstraint(condition=models.Q(quantity__gt=0, provisional__gte=0, documented__gte=0),
+                                   name='agro_coverage_positive'),
+        ]

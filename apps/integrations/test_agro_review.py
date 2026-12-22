@@ -1227,3 +1227,113 @@ class AgroReviewTests(Fixture, TestCase):
         grant.rules = {'core.export_sales': True}
         grant.save()
         self.assertEqual(self.client.get(report, {'export':'pdf'}).status_code, 403)
+
+    def coverage_case(self, quantity='4'):
+        from apps.purchases.test_agro_invoices import XML, SELLER, BUYER
+        from apps.purchases.agro_invoices import receive_document
+        from apps.purchases.models import GroupInvoiceDocument
+        sale_url, data = self.ready_sale(quantity)
+        self.client.post(sale_url, data)
+        self.sale.refresh_from_db()
+        Company.objects.filter(pk=1).update(cnpj=SELLER)
+        raw = XML.replace(BUYER, self.sale.connection.issuer).replace('SKU42', self.product.sku)
+        receive_document(self.actor, raw.encode())
+        doc = GroupInvoiceDocument.objects.get()
+        url = reverse('agro_transfer', args=[doc.pk])
+        params = dict(action='transfer', location=self.location.pk)
+        preview = self.client.post(url, params)
+        self.assertContains(preview, 'Confirmar vínculos e transferir')
+        self.assertFalse(hasattr(doc, 'transfer'))
+        return url, dict(params, approval=preview.context['approval'])
+
+    def test_coverage_full_repeat_cancel_and_reversal(self):
+        from decimal import Decimal as D
+        from apps.sales.models import AgroCoverage
+        from apps.inventory.models import StockBalance
+        from django.db import DatabaseError, transaction
+        url, params = self.coverage_case()
+        sale = Sale.objects.get()
+        self.assertEqual(sale.cmv, 225)
+        for _ in range(2):
+            self.assertEqual(self.client.post(url, params).status_code, 302)
+        sale.refresh_from_db()
+        link = AgroCoverage.objects.get()
+        self.assertEqual(link.quantity, 2)
+        self.assertEqual(link.revision.company_id, 2)
+        self.assertEqual(sale.effective_cmv, D('137.50'))
+        self.assertEqual(sale.cmv, 225)
+        self.assertEqual(StockBalance.objects.get(company_id=2).quantity, 0)
+        self.assertEqual(StockBalance.objects.get(company_id=1).quantity, 8)
+        self.assertFalse(FinancialTitle.objects.filter(group_transfer=link.transfer).exists())
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            AgroCoverage.objects.update(quantity=5)
+        self.client.post(reverse('bling_agro_review', args=['venda', self.sale.pk]),
+            dict(bling_company='2', action='cancel_sale', reason='Teste', revision=self.sale.revision,
+                 sale_revision=sale.revision))
+        sale.refresh_from_db()
+        self.assertEqual(sale.status, 'CONFIRMED')
+        for _ in range(2):
+            self.client.post(url, dict(action='reverse', reason='Conferência'))
+        sale.refresh_from_db()
+        self.assertEqual(sale.effective_cmv, 225)
+        self.assertEqual(StockBalance.objects.get(company_id=2).value, D('-112.50'))
+        self.assertEqual(StockBalance.objects.get(company_id=1).value, 50)
+        self.assertEqual(sale.cost_revisions.count(), 2)
+
+    def test_coverage_surplus_and_invalid_approval(self):
+        from decimal import Decimal as D
+        from apps.inventory.models import StockBalance
+        from apps.sales.models import AgroCoverage
+        url, params = self.coverage_case('3')
+        self.assertContains(self.client.post(url, dict(params, approval='outro')), 'A prévia mudou')
+        self.assertFalse(AgroCoverage.objects.exists())
+        self.client.post(url, params)
+        self.assertEqual(AgroCoverage.objects.get().quantity, 1)
+        self.assertEqual(Sale.objects.get().effective_cmv, 125)
+        self.assertEqual(StockBalance.objects.get(company_id=2).value, D('12.50'))
+
+    def test_coverage_partial_and_failure_rolls_back(self):
+        from decimal import Decimal as D
+        from apps.inventory.models import StockBalance
+        from apps.sales.models import AgroCoverage
+        url, params = self.coverage_case('5')
+        with patch('apps.purchases.agro_coverage.revise', side_effect=RuntimeError('Teste')):
+            with self.assertRaises(RuntimeError):
+                self.client.post(url, params)
+        self.assertEqual(StockBalance.objects.get(company_id=1).quantity, 10)
+        self.assertFalse(AgroCoverage.objects.exists())
+        self.client.post(url, params)
+        self.assertEqual(Sale.objects.get().effective_cmv, D('193.75'))
+        balance = StockBalance.objects.get(company_id=2)
+        self.assertEqual((balance.quantity, balance.value), (-1, D('-56.25')))
+
+    def test_coverage_multiple_sales_rechecks_preview_and_preserves_month(self):
+        from decimal import Decimal as D
+        from datetime import date
+        from apps.sales.models import AgroCoverage
+        from apps.reporting.selectors import sales_summary
+        self.outgoing['dataEmissao'] = '2026-11-26 09:00:00'
+        url, params = self.coverage_case('3')
+        first = Sale.objects.get()
+        self.outgoing.update(id=2001, numero='124', chaveAcesso=self.outgoing['chaveAcesso'].replace(
+            '000000123', '000000124'), dataEmissao='2026-12-01 10:00:00')
+        self.outgoing['itens'][0]['quantidade'] = '2'
+        second = services.stage(actor=self.actor, connection=self.sale.connection, payload=self.outgoing)
+        review = reverse('bling_agro_review', args=['venda', second.pk])
+        sale_params = dict(bling_company='2', action='prepare_sale', revision=second.revision,
+                           channel=first.channel_id, location=first.location_id, tax_rule=first.tax_rule_id,
+                           discount='0', shipping_received='0', shipping_paid='0', fees='0', difal='0')
+        self.client.post(review, sale_params)
+        second.refresh_from_db()
+        self.client.post(review, dict(sale_params, action='confirm_sale', revision=second.revision))
+        self.assertEqual(Sale.objects.count(), 2)
+        changed = self.client.post(url, params)
+        self.assertContains(changed, 'A prévia mudou')
+        self.assertFalse(AgroCoverage.objects.exists())
+        self.assertEqual([r['date'] for r in changed.context['rows']], [date(2026,11,26), date(2026,12,1)])
+        self.client.post(url, dict(params, approval=changed.context['approval']))
+        self.assertEqual(AgroCoverage.objects.count(), 2)
+        self.assertEqual(sales_summary(Sale.objects.filter(company_id=2, date__month=11))['cmv'], 125)
+        self.assertEqual(sales_summary(Sale.objects.filter(company_id=2, date__month=12))['cmv'], D('68.75'))
+        self.client.post(url, dict(action='reverse', reason='Conferência'))
+        self.assertEqual(sales_summary(Sale.objects.filter(company_id=2))['cmv'], D('281.25'))
