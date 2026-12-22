@@ -72,7 +72,7 @@ class CompanyContextMiddleware:
         elif name == 'group_stock':
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
-        elif name in {'agro_sales_configuration', 'agro_sales_configuration_edit', 'agro_tax_change',
+        elif name in {'agro_sales_report', 'agro_sales_configuration', 'agro_sales_configuration_edit', 'agro_tax_change',
                        'agro_expense_edit', 'agro_expenses', 'agro_chart', 'agro_chart_edit', 'agro_invoice_intake', 'agro_invoice_reconcile', 'agro_transfer', 'agro_payables', 'agro_accounts', 'agro_account_edit', 'agro_payment', 'agro_payment_reverse', 'agro_statement'}:
             if scope.group or scope.company_ids != (2,):
                 raise PermissionDenied
@@ -120,6 +120,7 @@ def context_view(request):
     return render(request, 'accounts/company_context.html', {'scope_companies':companies,'show_group_stock':show_stock, 'show_payables':show_payables, 'show_agro_accounts': selection == '2' and show_payables,
         'show_agro_expenses': selection == '2' and any(has_company_permission(request.user, 2, code)
             for code in ('core.operate_expenses','core.view_expense_reports')),
+        'show_agro_sales': selection == '2' and has_company_permission(request.user, 2, 'core.view_sales_report'),
         'show_agro_channels': selection == '2' and has_company_permission(request.user, 2, 'core.manage_channels'),
         'show_agro_taxes': selection == '2' and has_company_permission(request.user, 2, 'core.manage_taxes'),
         'show_agro_chart': selection == '2' and has_company_permission(request.user, 2, 'core.manage_expense_rules'),

@@ -1,3 +1,5 @@
+MVet 3.0 — Relatório de vendas da Agro por emissão, canal, situação, NF, cliente e SKU, com totais de confirmadas e exportação Excel e PDF.
+
 MVet 3.0 — Confirmação e cancelamento das saídas Bling da Agro com custo próprio, revisão tributária e segregação de vendas por emitente. Migrações sales 0029 e integrations 0018.
 
 15/12/2026 — Comissão automática sobre lucro em Vendas e Bling com confirmação para fixar valor, canais visíveis no cadastro e separação dos planos manuais na conferência.
