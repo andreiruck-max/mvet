@@ -1162,3 +1162,68 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertFalse(Sale.objects.exists())
         self.assertEqual(self.sale.status, 'PENDING')
         self.assertEqual(StockBalance.objects.get(company_id=2).quantity, 2)
+
+    def test_agro_report_isolated_totals_filters_and_exports(self):
+        from decimal import Decimal
+        from io import BytesIO
+        from zipfile import ZipFile
+        self.actor._mvet_company_scope = CompanyScope((1,))
+        self.confirmed(customer_name='Cliente primário')
+        self.actor._mvet_company_scope = CompanyScope((2,))
+        url, data = self.ready_sale()
+        self.client.post(url, data)
+        report = reverse('agro_sales_report')
+        self.assertContains(self.client.get(reverse('company_context')), report)
+        for q in ['123', 'Cliente Agro', self.product.sku]:
+            page = self.client.get(report, {'q': q})
+            self.assertContains(page, url)
+            self.assertNotContains(page, 'Cliente primário')
+            self.assertEqual(page.context['totals']['count'], 1)
+            self.assertEqual(page.context['totals']['revenue'], 95)
+            self.assertEqual(page.context['totals']['contribution'], Decimal('-31.35'))
+        self.assertEqual(self.client.get(report, {'channel':self.channel.pk}).status_code, 400)
+        self.assertContains(self.client.get(report, {'period':'previous_month'}), 'Nenhuma venda encontrada')
+        book = self.client.get(report, {'export':'xlsx'})
+        with ZipFile(BytesIO(book.content)) as archive:
+            sheet = archive.read('xl/worksheets/sheet1.xml').decode()
+            self.assertIn('Cliente Agro', sheet)
+            self.assertNotIn('Cliente primário', sheet)
+            self.assertIn('CMV', sheet)
+        self.assertTrue(self.client.get(report, {'export':'pdf'}).content.startswith(b'%PDF'))
+        self.sale.refresh_from_db()
+        self.client.post(url, dict(action='cancel_sale', reason='Teste', bling_company='2',
+                                    revision=self.sale.revision, sale_revision=self.sale.sale.revision))
+        page = self.client.get(report, {'status':'all'})
+        self.assertContains(page, 'Fora do resultado')
+        self.assertEqual(page.context['totals']['revenue'], 0)
+        self.assertNotContains(self.client.get(report), 'Cliente Agro')
+        for scope in ('1', 'group'):
+            self.select(scope)
+            self.assertEqual(self.client.get(report).status_code, 403)
+
+    def test_agro_report_permission_projection(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        from apps.accounts.models import UserCompanyAccess
+        url, data = self.ready_sale()
+        self.client.post(url, data)
+        report = reverse('agro_sales_report')
+        grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2,
+                                                 rules={'core.view_sales_report': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        page = self.client.get(report)
+        self.assertContains(page, 'Cliente Agro')
+        for term in ['CMV', 'Contribuição', 'Exportar Excel', url]:
+            self.assertNotContains(page, term)
+        self.assertEqual(self.client.get(report, {'export':'xlsx'}).status_code, 403)
+        grant.rules['core.export_sales'] = True
+        grant.save()
+        with ZipFile(BytesIO(self.client.get(report, {'export':'xlsx'}).content)) as archive:
+            for path in archive.namelist():
+                content = archive.read(path).decode()
+                self.assertNotIn('CMV', content)
+                self.assertNotIn('Contribuição', content)
+        grant.rules = {'core.export_sales': True}
+        grant.save()
+        self.assertEqual(self.client.get(report, {'export':'pdf'}).status_code, 403)

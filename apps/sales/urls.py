@@ -1,6 +1,8 @@
+from apps.reporting.agro_sales import report as agro_sales_report
 from django.urls import path
 from . import supply_views, views
 urlpatterns=[
+    path('agro/relatorio/', agro_sales_report, name='agro_sales_report'),
     path('agro/configuracoes/<str:kind>/', views.configuration, {'agro': True}, name='agro_sales_configuration'),
     path('agro/configuracoes/<str:kind>/<int:pk>/', views.configuration, {'agro': True}, name='agro_sales_configuration_edit'),
     path('agro/impostos/<int:pk>/aliquota/', views.tax_change, {'agro': True}, name='agro_tax_change'),

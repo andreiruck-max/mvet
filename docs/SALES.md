@@ -194,3 +194,9 @@ Na empresa Agro, abra a saída pendente na fila do Bling. Salve a preparação e
 A saída ocorre hoje no depósito escolhido. A venda e o imposto seguem a emissão. A baixa permite saldo negativo quando já existe referência de custo local da Agro. Se não houver histórico, confira o recebimento da compra no depósito. O sistema não usa o custo da Mercadovet por aproximação.
 
 Em “Com venda vinculada”, abra a nota para consultar a venda ou cancelar com motivo e permissão de cancelamento. O cancelamento devolve os itens ao depósito de origem, preserva a vinculação e não cancela a NF-e no Bling. A venda não cria título nem comissão automática na Agro.
+
+### Relatório de vendas da Agro
+
+Selecione a Agro em Contexto empresarial e abra Relatório de vendas da Agro. O relatório começa no mês corrente, em ordem de emissão. Para informar datas, escolha Personalizado. Filtre por canal, situação, número da nota, cliente ou SKU. Abra Produtos para conferir quantidades e o nome gravado na venda. A consulta pelo SKU considera a venda completa, uma única vez.
+
+Canceladas preservam os valores originais para conferência e ficam fora dos totais. O faturamento segue a emissão, independentemente de recebimentos. O relatório exige acesso a relatórios de vendas na Agro. Custos, margem, abertura da nota do Bling e exportação dependem das respectivas permissões. Excel e PDF incluem todas as vendas filtradas até os limites de 10.000 e 2.000 linhas, respectivamente.
