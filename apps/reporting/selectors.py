@@ -10,8 +10,8 @@ ZERO=Decimal('0')
 COST_FIELDS=['cmv','shipping_paid','fees','extra_costs_total','tax_amount','difal','commission','other_costs']
 FIELDS=['products_amount','discount','shipping_received','revenue_adjustment',*COST_FIELDS]
 
-def sale_rows(d):
-    rows=Sale.objects.filter(company_id=1,date__range=(d['start'],d['end'])).select_related('channel','location')
+def sale_rows(d, *, company_id=1):
+    rows=Sale.objects.filter(company_id=company_id,date__range=(d['start'],d['end'])).select_related('channel','location')
     if d.get('channel'):rows=rows.filter(channel=d['channel'])
     if d.get('q'):rows=rows.filter(invoice_number__icontains=d['q'])
     status=d.get('status') or 'CONFIRMED'
@@ -60,16 +60,16 @@ def payable_totals(rows):
     result=rows.aggregate(total_amount=Sum('amount'),paid=Sum('settled'),pending=Sum(F('amount')-F('settled')),commitment_total=Sum('commitment'))
     return dict(commitment=result['commitment_total'] or ZERO,amount=result['total_amount'] or ZERO,paid=result['paid'] or ZERO,pending=result['pending'] or ZERO)
 
-def financial_result(d):
+def financial_result(d, *, company_id=1):
     """Manual financial titles accrue on origin date, additional interest when assessed.
     Reversals negate additional interest on their own effective date. Principal
     linked to an expense/sale/purchase is never recognized a second time.
     Abatements are unresolved (may already be marketplace costs), not guessed.
     """
-    titles=Title.objects.filter(company_id=1,status='OPEN',opening=False,source='manual',sale__isnull=True,purchase_installment__isnull=True,expense__isnull=True,date__range=(d['start'],d['end']))
+    titles=Title.objects.filter(company_id=company_id,status='OPEN',opening=False,source='manual',sale__isnull=True,purchase_installment__isnull=True,expense__isnull=True,date__range=(d['start'],d['end']))
     financial=titles.filter(category='FINANCIAL').aggregate(income=Sum('amount',filter=Q(direction='RECEIVE')),expense=Sum('amount',filter=Q(direction='PAY')))
     income=financial['income'] or ZERO;expense=financial['expense'] or ZERO
-    ops=Operation.objects.filter(company_id=1,status='POSTED',date__range=(d['start'],d['end']))
+    ops=Operation.objects.filter(company_id=company_id,status='POSTED',date__range=(d['start'],d['end']))
     direct=ops.filter(kind='SETTLEMENT').aggregate(income=Sum('interest',filter=Q(title__direction='RECEIVE')),expense=Sum('interest',filter=Q(title__direction='PAY')),discount=Sum('discount'))
     reversals=ops.filter(kind='REVERSAL',reversal_of__kind='SETTLEMENT').aggregate(income=Sum('reversal_of__interest',filter=Q(reversal_of__title__direction='RECEIVE')),expense=Sum('reversal_of__interest',filter=Q(reversal_of__title__direction='PAY')),discount=Sum('reversal_of__discount'))
     income+=(direct['income'] or ZERO)-(reversals['income'] or ZERO)
@@ -79,16 +79,24 @@ def financial_result(d):
     discounts=(direct['discount'] or ZERO)+(reversals['discount'] or ZERO)
     return dict(income=income,expense=expense,unresolved=unresolved,discounts=discounts)
 
-def dre(d):
-    sales=sales_summary(sale_rows({**d,'status':'CONFIRMED'}))
-    groups,expenses=expense_report({'start':d['start'],'end':d['end']})
+def dre(d, *, company_id=1):
+    sales=sales_summary(sale_rows({**d,'status':'CONFIRMED'}, company_id=company_id))
+    groups,expenses=expense_report({'start':d['start'],'end':d['end']}, company_id=company_id)
     from apps.inventory.models import StockMovement
-    variances=StockMovement.objects.filter(company_id=1, operation__date__range=(d['start'],d['end']), supply_receipt__isnull=True).exclude(cost_variance=0).aggregate(amount=Sum('cost_variance'),count=Count('pk'))
+    movements = StockMovement.objects.filter(
+        company_id=company_id, operation__date__range=(d['start'], d['end']),
+        supply_receipt__isnull=True,
+    ).exclude(cost_variance=0)
+    if company_id == 2:
+        # ADR 0122. The sale revision already recognizes this variance (and its reversal).
+        movements = movements.filter(operation__agro_receipt__isnull=True,
+                                     operation__reversal_of__agro_receipt__isnull=True)
+    variances = movements.aggregate(amount=Sum('cost_variance'), count=Count('pk'))
     if variances['count']:
         groups.append(dict(label='Diferença de custo · estoque negativo',nature='OPERATING',amount=variances['amount'],count=variances['count'],source_kind='inventory'))
         expenses['OPERATING']+=variances['amount']
     for group in groups:group['nature_label']={'OPERATING':'Operacional','FINANCIAL':'Financeira','NONE':'A classificar','DEPRECIATION':'Depreciação / amortização'}[group['nature']]
-    financial=financial_result(d)
+    financial=financial_result(d, company_id=company_id)
     provisional=bool(expenses['NONE'] or financial['unresolved'] or financial['discounts'])
     # A channel report has contribution only. Unassigned corporate expenses are
     # shown separately, never subtracted from each channel.

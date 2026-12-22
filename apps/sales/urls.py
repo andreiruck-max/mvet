@@ -1,7 +1,10 @@
+from apps.reporting.company_dre import statement
 from apps.reporting.agro_sales import report as agro_sales_report
 from django.urls import path
 from . import supply_views, views
 urlpatterns=[
+    path('agro/dre/', statement, name='agro_dre'),
+    path('grupo/dre/', statement, {'group': True}, name='group_dre'),
     path('agro/relatorio/', agro_sales_report, name='agro_sales_report'),
     path('agro/configuracoes/<str:kind>/', views.configuration, {'agro': True}, name='agro_sales_configuration'),
     path('agro/configuracoes/<str:kind>/<int:pk>/', views.configuration, {'agro': True}, name='agro_sales_configuration_edit'),

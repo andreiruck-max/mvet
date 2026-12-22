@@ -1,3 +1,5 @@
+MVet 3.0 — DRE da Agro por competência e soma gerencial do grupo com conferência de chaves internas e vínculo ao CMV corrigido. Sem mudança de esquema.
+
 MVet 3.0 — Faltas da Agro por depósito, vendas de origem e simulação de fornecimento a margem zero. A migração sales 0031 evita permissões extras no histórico.
 
 MVet 3.0 — Regularização de saídas negativas da Agro na transferência de NF da Mercadovet, com prévia, ajuste do CMV por venda e estorno. Migração sales 0030.

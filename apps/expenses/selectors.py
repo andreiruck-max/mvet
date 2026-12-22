@@ -28,8 +28,8 @@ def period_dates(data):
     return start,end
 
 
-def expenses(data):
-    rows=Expense.objects.filter(company_id=1).select_related('category','title','supplier')
+def expenses(data, *, company_id=1):
+    rows=Expense.objects.filter(company_id=company_id).select_related('category','title','supplier')
     if data.get('origin') == 'Compra':
         return rows.none()
     if data.get('origin') in ('Manual','Recorrente'):
@@ -57,8 +57,8 @@ def expenses(data):
     return rows.order_by('-competence','-pk')
 
 
-def expense_report(data):
-    rows=expenses(data).filter(status='ACTIVE').order_by()
+def expense_report(data, *, company_id=1):
+    rows=expenses(data, company_id=company_id).filter(status='ACTIVE').order_by()
     from itertools import chain
     import json
     from .purchase_rows import NATURES, filtered_items, purchase_rows
@@ -67,9 +67,9 @@ def expense_report(data):
     manual = rows.values(snapshot=F('category_snapshot')).annotate(value=Sum('amount'), count=Count('pk'))
     period = period_dates(data)
     if data.get('status') in ('paid','pending','overdue'):
-        purchases = (dict(snapshot=r.category_snapshot,value=r.amount,count=1) for r in purchase_rows(data,*period))
+        purchases = (dict(snapshot=r.category_snapshot,value=r.amount,count=1) for r in purchase_rows(data,*period,company_id=company_id))
     else:
-        purchases = filtered_items(data,*period).order_by().values('snapshot').annotate(value=Sum('nonstock_total'),count=Count('pk'))
+        purchases = filtered_items(data,*period,company_id=company_id).order_by().values('snapshot').annotate(value=Sum('nonstock_total'),count=Count('pk'))
     for row in chain(manual, purchases):
         snapshot = row['snapshot']
         path = snapshot.get('path', [])

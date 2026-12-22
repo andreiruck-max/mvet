@@ -69,10 +69,10 @@ class CompanyContextMiddleware:
                 if request.headers.get('Accept') == 'application/json':
                     return JsonResponse({'message': message}, status=409)
                 return HttpResponse(message, content_type='text/plain; charset=utf-8', status=409)
-        elif name == 'group_stock':
+        elif name in {'group_stock', 'group_dre'}:
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
-        elif name in {'agro_needs', 'agro_sales_report', 'agro_sales_configuration', 'agro_sales_configuration_edit', 'agro_tax_change',
+        elif name in {'agro_dre', 'agro_needs', 'agro_sales_report', 'agro_sales_configuration', 'agro_sales_configuration_edit', 'agro_tax_change',
                        'agro_expense_edit', 'agro_expenses', 'agro_chart', 'agro_chart_edit', 'agro_invoice_intake', 'agro_invoice_reconcile', 'agro_transfer', 'agro_payables', 'agro_accounts', 'agro_account_edit', 'agro_payment', 'agro_payment_reverse', 'agro_statement'}:
             if scope.group or scope.company_ids != (2,):
                 raise PermissionDenied
@@ -127,7 +127,9 @@ def secondary_menu(request, selection):
         return {}
     if scope.group:
         from apps.inventory.group_stock import stock_columns
-        return {'show_group_stock': bool(stock_columns(request.user, scope))}
+        from apps.reporting.company_dre import allowed as can_read_dre
+        return {'show_group_stock': bool(stock_columns(request.user, scope)),
+                'show_group_dre': can_read_dre(request.user, scope)}
     rules = UserCompanyAccess.objects.filter(user=request.user, company_id=2, active=True).values_list(
         'rules', flat=True).first() or {}
 
@@ -135,6 +137,7 @@ def secondary_menu(request, selection):
         return request.user.is_superuser or rules.get('core.' + code) is True
 
     return {
+        'show_agro_dre': allowed('view_dre'),
         'show_agro_bling': allowed('review_bling'),
         'show_agro_accounts': allowed('view_finance'),
         'show_agro_expenses': allowed('operate_expenses') or allowed('view_expense_reports'),

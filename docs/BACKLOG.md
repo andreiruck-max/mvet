@@ -1,3 +1,5 @@
+MVet 3.0 — DRE da Agro e comparação dos dois CNPJs por competência. Pendentes conciliação de vendas sem chave, tributos internos sem lançamento próprio e eliminação de margens internas no estoque.
+
 MVet 3.0 — Consulta de faltas com custo e tributo da fornecedora disponível para master. Emissão fiscal e reserva permanecem fora da consulta.
 
 MVet 3.0 — Transferência de NF com saldo negativo e revisão do CMV de origem disponíveis. Pendentes relatório consolidado e DRE completa da Agro.
