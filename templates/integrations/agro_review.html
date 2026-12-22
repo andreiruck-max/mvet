@@ -144,7 +144,25 @@
 {% if not purchase %}
 <section class="panel">
 <h2>Conferência da saída · {{ invoice.get_status_display }}</h2>
-<p>Estas ações alteram apenas a conferência no MVet. Nenhuma venda ou saída de estoque será registrada.</p>
+{% if invoice.sale_id %}
+<h3>Venda #{{ invoice.sale_id }} · {{ invoice.sale.get_status_display }}</h3>
+{% if invoice.discrepancy %}<p class="notice">A nota mudou no Bling. A venda preserva os valores confirmados.</p>{% endif %}
+{% if perms.core.view_sales or perms.core.operate_sales %}
+<p>{{ invoice.sale.channel }} · {{ invoice.sale.location }} · Receita R$ {{ invoice.sale.revenue|floatformat:2 }} · Imposto R$ {{ invoice.sale.tax_amount|floatformat:2 }}</p>
+{% if perms.core.view_costs %}<p>CMV R$ {{ invoice.sale.effective_cmv|floatformat:2 }}</p>{% endif %}
+{% if perms.core.view_margins %}<p>Contribuição R$ {{ invoice.sale.contribution|floatformat:2 }}</p>{% endif %}
+{% if invoice.sale.status == 'CANCELLED' %}<p>Motivo do cancelamento · {{ invoice.sale.cancellation_reason }}</p>
+{% elif perms.core.cancel_sales and perms.core.operate_sales %}
+<details><summary>Cancelar venda na Agro</summary>
+<form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
+<input type="hidden" name="revision" value="{{ invoice.revision|stringformat:'d' }}">
+<input type="hidden" name="sale_revision" value="{{ invoice.sale.revision|stringformat:'d' }}">
+<label>Motivo do cancelamento <textarea name="reason" maxlength="500" required></textarea></label>
+<p>A devolução repõe o estoque na Agro e mantém a nota vinculada. O Bling não será alterado.</p>
+<button name="action" value="cancel_sale">Cancelar venda e devolver estoque</button></form></details>
+{% endif %}
+{% endif %}
+{% else %}<p>Salvar a preparação mantém a nota pendente. A confirmação registra a venda e baixa o estoque da Agro.</p>{% endif %}
 {% if preparation %}
 <h3>Preparação comercial da Agro</h3>
 <p>Confira o desconto e o frete. Informe zero nos custos que não se aplicam.</p>
@@ -162,6 +180,10 @@
 <form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
 <div class="form-grid">{{ preparation.as_p }}</div>
 <button name="action" value="prepare_sale">Salvar preparação e calcular imposto</button>
+{% if preparation.saved and not preparation.stale and perms.core.confirm_sales %}
+<p>Ao confirmar, você valida a finalidade normal de venda, os produtos e todos os valores, inclusive zeros. A saída usa o custo da Agro e pode gerar saldo negativo. Sem comissão ou título automático.</p>
+<button name="action" value="confirm_sale">Confirmar venda e baixar estoque da Agro</button>
+{% endif %}
 </form>
 {% endif %}
 {% if alias_form %}

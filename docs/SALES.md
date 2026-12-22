@@ -181,8 +181,16 @@ Para mudar o percentual ou a base, use **Alíquota e vigência** e informe o mot
 
 Na fila de vendas da Agro, abra uma nota pendente e confira os vínculos e unidades. Selecione canal, depósito e regra vigente na emissão. Confira desconto e frete recebido. Informe frete pago, taxas e DIFAL, inclusive quando forem zero. Salve para ver a estimativa de imposto e a diferença entre receita e total fiscal. O imposto considera a versão da regra na data da emissão. Frete pago, taxas e DIFAL ficam registrados separadamente e não reduzem a base.
 
-A estimativa retrata o último salvamento. Salve novamente após revisar uma regra. Mudanças comerciais na NF-e invalidam a sugestão anterior. O documento continua pendente e não participa da DRE, das comissões, do financeiro ou do estoque. A confirmação de venda da Agro permanece indisponível.
+A estimativa retrata o último salvamento. Salve novamente após revisar uma regra. Mudanças comerciais na NF-e invalidam a sugestão anterior. O documento continua pendente e não participa da DRE, das comissões, do financeiro ou do estoque.
 
 ### Identificação da nota de venda no MVet 3.0
 
-A migração 0028 substitui o índice global por um índice único de empresa, número e série para vendas com número de NF. Uma venda cancelada continua reservando a numeração na própria empresa. Vendas manuais sem número continuam permitidas. A alteração não habilita gravação de vendas da Agro.
+A migração 0028 substitui o índice global por um índice único de empresa, número e série para vendas com número de NF. Uma venda cancelada continua reservando a numeração na própria empresa. Vendas manuais sem número continuam permitidas.
+
+### Confirmar e cancelar saídas Bling da Agro
+
+Na empresa Agro, abra a saída pendente na fila do Bling. Salve a preparação e confira os valores, inclusive diferenças entre receita e nota. Use “Confirmar venda e baixar estoque da Agro”. Se algo mudou, salve novamente antes de confirmar. São necessárias as permissões de conferir e aprovar Bling, operar e confirmar vendas.
+
+A saída ocorre hoje no depósito escolhido. A venda e o imposto seguem a emissão. A baixa permite saldo negativo quando já existe referência de custo local da Agro. Se não houver histórico, confira o recebimento da compra no depósito. O sistema não usa o custo da Mercadovet por aproximação.
+
+Em “Com venda vinculada”, abra a nota para consultar a venda ou cancelar com motivo e permissão de cancelamento. O cancelamento devolve os itens ao depósito de origem, preserva a vinculação e não cancela a NF-e no Bling. A venda não cria título nem comissão automática na Agro.

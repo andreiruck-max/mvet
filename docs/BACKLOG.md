@@ -1,3 +1,5 @@
+MVet 3.0 — Vendas Bling da Agro disponíveis na conferência, inclusive cancelamento e revisão tributária. Pendentes vendas manuais, comissões da Agro, regularização de faltas, DRE completa e relatórios próprios.
+
 15/12/2026 — Comissão automática sobre lucro em Vendas e Bling com confirmação para fixar valor, canais visíveis no cadastro e separação dos planos manuais na conferência.
 
 15/12/2026 — Comissões. Apuração líquida por parcela e comissionado, filtros de situação, ajustes com impostos e saldo residual, conferência histórica auditada e detalhamento em PDF e Excel.

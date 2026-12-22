@@ -28,7 +28,7 @@ class PlanForm(ActionForm):
         help_text='Uma por linha: DD/MM/AAAA;valor. Ex.: 10/11/2026;475,00. Se preenchido, substitui as parcelas iguais.',widget=forms.Textarea(attrs={'rows':3}))
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
-        self.fields['sale'].queryset=Sale.objects.filter(status='CONFIRMED',commission_plan__isnull=True).order_by('-date','-pk')
+        self.fields['sale'].queryset=Sale.objects.filter(company_id=1,status='CONFIRMED',commission_plan__isnull=True).order_by('-date','-pk')
         self.fields['sale'].label_from_instance=lambda s:f'{s.reference} / {s.invoice_series or "—"} · {s.date:%d/%m/%Y} · R$ {s.products_amount-s.discount+s.shipping_received:.2f}'
     def clean(self):
         from datetime import datetime,timedelta

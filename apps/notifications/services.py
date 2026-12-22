@@ -36,7 +36,7 @@ def conditions(config, now):
         for p in products.filter(active=True, kind='SIMPLE', commercial_minimum__gt=0, owner_quantity__lte=F('commercial_minimum')).iterator():
             yield 'STOCK', p.pk, f'Estoque mínimo: {p.sku}', f'{p.name}: {p.owner_quantity} {p.unit} no total dos estoques da empresa; mínimo {p.commercial_minimum}.', 'WARNING'
     if config.margin:
-        for sale in Sale.objects.filter(status='CONFIRMED').iterator():
+        for sale in Sale.objects.filter(company_id=1,status='CONFIRMED').iterator():
             if sale.margin_label not in ('ALERTA', 'MARGEM NEGATIVA'):
                 continue
             percent = f'{sale.margin_percent:.2f}%' if sale.margin_percent is not None else 'sem percentual (receita zero)'

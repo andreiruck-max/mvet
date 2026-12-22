@@ -11,7 +11,7 @@ COST_FIELDS=['cmv','shipping_paid','fees','extra_costs_total','tax_amount','difa
 FIELDS=['products_amount','discount','shipping_received','revenue_adjustment',*COST_FIELDS]
 
 def sale_rows(d):
-    rows=Sale.objects.filter(date__range=(d['start'],d['end'])).select_related('channel','location')
+    rows=Sale.objects.filter(company_id=1,date__range=(d['start'],d['end'])).select_related('channel','location')
     if d.get('channel'):rows=rows.filter(channel=d['channel'])
     if d.get('q'):rows=rows.filter(invoice_number__icontains=d['q'])
     status=d.get('status') or 'CONFIRMED'

@@ -107,7 +107,13 @@ def _apply(operation, product, location, quantity, value, *, average_override=No
                           or (operation.kind == 'PUR_RETURN' and operation.actor.has_perm('core.cancel_purchases')
                               and operation.reversal_of_id and operation.reversal_of.company_id == 2
                               and operation.reversal_of.kind == 'PUR_RECEIPT')))
-    if scope is not None and not agro_transfer and not agro_purchase and scope.require_operation() != company_id and not (
+    agro_sale = (scope is not None and scope.company_ids == (2,) and not scope.group
+                 and company_id == 2 and operation.actor.has_perm('core.operate_sales')
+                 and ((operation.kind == 'SALE_OUT' and operation.actor.has_perm('core.confirm_sales'))
+                      or (operation.kind == 'SALE_RETURN' and operation.actor.has_perm('core.cancel_sales')
+                          and operation.reversal_of_id and operation.reversal_of.company_id == 2
+                          and operation.reversal_of.kind == 'SALE_OUT')))
+    if scope is not None and not agro_transfer and not agro_purchase and not agro_sale and scope.require_operation() != company_id and not (
             operation.kind == 'SUPPLY_ISSUE' and operation.actor.is_superuser or
             operation.kind == 'REVERSAL' and operation.actor.is_superuser and operation.reversal_of_id
             and operation.reversal_of.kind == 'SUPPLY_ISSUE'):

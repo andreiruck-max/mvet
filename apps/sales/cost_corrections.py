@@ -45,7 +45,7 @@ def correct_cost(*, actor, sale_id, revision, key, reason, costs):
     if not reason or len(reason) > 500:
         raise ValidationError('Informe o motivo da correção (até 500 caracteres).')
     costs = {pk: number(value, Decimal('.000001'), zero=True) for pk, value in costs.items()}
-    sale = Sale.objects.select_for_update().get(pk=sale_id)
+    sale = Sale.objects.select_for_update().get(pk=sale_id, company_id=1)
     prior = SaleCostRevision.objects.filter(key=key).first()
     if prior:
         previous_costs = {row['id']: Decimal(row['unit_cost']) for row in prior.after['items']}

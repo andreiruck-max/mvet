@@ -122,6 +122,8 @@ def create_plan(*,actor,sale_id,payee_id,customer,rate,installments,key,reason,o
 def _create_plan(*,actor,sale_id,payee_id,customer,rate,installments,key,reason,override_total=None):
     domain_lock()
     sale=Sale.objects.select_for_update().get(pk=sale_id)
+    if sale.company_id != 1:
+        raise ValidationError('Comissões disponíveis somente na Mercadovet.')
     rows=[(date,number(amount,CENT)) for date,amount in installments]
     payload=[sale_id,payee_id,customer,str(rate),[(str(d),str(a)) for d,a in rows]]
     if override_total is not None:
