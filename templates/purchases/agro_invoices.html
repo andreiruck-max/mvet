@@ -1,5 +1,6 @@
 {% extends 'base.html' %}{% block content %}
 <h1>NF-e da Mercadovet recebidas pela Agro</h1>
+{% if user.is_superuser %}<a href="{% url 'agro_needs' %}">Conferir faltas e simular fornecimento</a>{% endif %}
 <p>Importe o XML para conferir os produtos e as duplicatas informadas. A importação apenas registra o documento. O master pode confirmar a transferência e lançar as parcelas separadamente.</p>
 <form method="post" enctype="multipart/form-data" class="panel">{% csrf_token %}{{ form.as_p }}<button>Importar NF-e</button></form>
 {% for doc in page %}<details class="panel"><summary>NF {{ doc.evidence.number }} · Série {{ doc.evidence.series }} · {{ doc.evidence.date }} · R$ {{ doc.evidence.total }}</summary>

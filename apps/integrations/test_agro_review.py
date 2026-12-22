@@ -1337,3 +1337,46 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertEqual(sales_summary(Sale.objects.filter(company_id=2, date__month=12))['cmv'], D('68.75'))
         self.client.post(url, dict(action='reverse', reason='Conferência'))
         self.assertEqual(sales_summary(Sale.objects.filter(company_id=2))['cmv'], D('281.25'))
+
+    def test_agro_needs_quote_scope_and_resolution(self):
+        from decimal import Decimal as D
+        url, params = self.coverage_case()
+        needs = reverse('agro_needs')
+        count = StockMovement.objects.count()
+        self.assertNotContains(self.client.get(needs), 'Fornecimento estimado')
+        page = self.client.get(needs, {'rule':self.rule.pk, 'q':self.product.sku})
+        self.assertContains(page, 'NF já importada sem transferência')
+        self.assertContains(page, reverse('bling_agro_review', args=['venda', self.sale.pk]))
+        self.assertEqual(page.context['total_cost'], 10)
+        self.assertEqual(page.context['total_gross'], D('10.53'))
+        self.assertEqual(page.context['total_tax'], D('0.53'))
+        self.assertEqual(page.context['residual'], 0)
+        self.assertEqual(self.client.get(needs, {'rule':Sale.objects.get().tax_rule_id}).status_code, 400)
+        self.assertEqual(count, StockMovement.objects.count())
+        self.client.post(url, params)
+        self.assertContains(self.client.get(needs), 'Nenhum saldo negativo')
+        self.client.post(url, dict(action='reverse', reason='Teste'))
+        self.assertEqual(self.client.get(needs).context['rows'][0]['shortage'], 2)
+        for scope in ('1','group'):
+            self.select(scope)
+            self.assertEqual(self.client.get(needs).status_code, 403)
+
+    def test_agro_needs_limits_to_same_location_and_explicit_access(self):
+        from apps.accounts.models import UserCompanyAccess
+        from apps.sales.models import TaxRateChange
+        from decimal import Decimal as D
+        url, params = self.ready_sale('15')
+        self.client.post(url, params)
+        needs = reverse('agro_needs')
+        TaxRateChange.objects.create(company_id=1, rule=self.rule, effective_from=self.sale.issued_on,
+                                     rate='10', base='REVENUE', actor=self.actor, reason='Teste')
+        page = self.client.get(needs, {'rule': self.rule.pk, 'location':self.location.pk})
+        row = page.context['rows'][0]
+        self.assertEqual((row['shortage'], row['quantity'], row['missing']), (13, 10, 3))
+        self.assertEqual((row['cost'], row['gross'], row['tax']), (50, D('55.56'), D('5.56')))
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2,
+                                         rules={'core.operate_purchases':True, 'core.view_stock':True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.get(needs).status_code, 403)
+        self.assertNotContains(self.client.get(reverse('agro_invoice_intake')), needs)

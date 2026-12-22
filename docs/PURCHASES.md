@@ -207,3 +207,9 @@ Por exemplo, 100.000 unidades a 1,2345675000 resultam em R$ 123.456,75. O unitá
 ### NF de fornecimento com saldo negativo da Agro
 
 O administrador confere a cobertura por venda antes de transferir a nota inteira. As linhas repetidas de um produto são somadas. O saldo positivo remanescente fica no estoque a custo fiscal. As diferenças de custo das quantidades cobertas são apropriadas nas vendas originais. A nota mantém os vínculos para consulta após estorno. Consulte a ADR 0122.
+
+## Faltas da Agro
+
+Na Agro, o master pode filtrar por depósito, SKU ou nome, abrir as vendas de origem e conferir o saldo da Mercadovet no mesmo local. O sistema limita a proposta ao saldo disponível, avisa sobre XML importado ainda sem transferência e exclui da sugestão itens inativos ou sem rastreabilidade suficiente. Conferir esses documentos antes de emitir outra nota.
+
+Para simular o preço, selecionar a regra vigente da Mercadovet. Conferir os totais por linha e o resíduo de arredondamento. A consulta não emite NF, reserva estoque ou cria títulos. A transferência exige conferência separada com os valores reais da nota.

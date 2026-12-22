@@ -1,6 +1,7 @@
 from django.urls import path
-from . import agro_invoices, agro_transfers, views
+from . import agro_invoices, agro_needs, agro_transfers, views
 urlpatterns=[
+    path("agro/necessidades/", agro_needs.needs, name="agro_needs"),
     path('agro/notas/<int:pk>/parcelas/', agro_transfers.post_payables, name='agro_payables'),
     path('agro/notas/<int:pk>/transferencia/', agro_transfers.post_transfer, name='agro_transfer'),
     path('agro/notas/<int:pk>/produtos/', agro_invoices.reconcile, name='agro_invoice_reconcile'),
