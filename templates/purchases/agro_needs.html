@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}Faltas da Agro{% endblock %}
+{% block content %}
+<h1>Faltas da Agro por depósito</h1>
+<p>Confira as saídas com saldo negativo e a quantidade que a Mercadovet pode fornecer no mesmo depósito. Esta consulta não reserva estoque nem emite nota.</p>
+<form method="get" class="panel">
+<div class="form-grid">{{ form.as_p }}</div>
+<button>Consultar</button> <a href="{% url 'agro_needs' %}">Limpar filtros</a>
+</form>
+{% if not form.errors %}
+{% if rows %}
+<section class="panel">
+<h2>Custo de saída disponível · R$ {{ total_cost|floatformat:2 }}</h2>
+{% if rate != None %}
+<p>Alíquota vigente em {{ form.day|date:'d/m/Y' }} · {{ rate|floatformat:"-4" }}%</p>
+<p><strong>Fornecimento estimado R$ {{ total_gross|floatformat:2 }}</strong> · Imposto R$ {{ total_tax|floatformat:2 }} · Diferença de arredondamento R$ {{ residual|floatformat:6 }}</p>
+<p>Simulação de margem zero por SKU e depósito. O preço cobre o CMV e o imposto sobre o próprio preço. Considera apenas a quantidade disponível, sem frete, descontos ou outras despesas. O total da linha prevalece sobre o unitário arredondado.</p>
+{% else %}<p>Selecione uma regra da Mercadovet para estimar o preço de margem zero.</p>{% endif %}
+</section>
+<div style="overflow-x:auto"><table>
+<thead><tr><th>Depósito</th><th>SKU e produto</th><th>Falta na Agro</th><th>Saldo da Mercadovet</th><th>A fornecer</th><th>Falta restante</th><th>CMV (R$)</th>
+{% if rate != None %}<th>Unitário (R$)</th><th>Imposto (R$)</th><th>Total (R$)</th>{% endif %}</tr></thead>
+<tbody>{% for row in rows %}
+<tr><td>{{ row.location }}</td><td>{{ row.product.sku }} · {{ row.product.name }} ({{ row.product.unit }})
+{% if row.warning %}<p class="notice">{{ row.warning }}</p>{% endif %}
+{% if row.pending %}<p class="notice">NF já importada sem transferência · {{ row.pending|join:", " }}. Confira antes de emitir outra. A simulação ainda inclui a falta.</p>{% endif %}
+{% if row.issues %}<details><summary>Vendas de origem</summary><ul>{% for issue, qty in row.issues %}
+<li>{{ issue.item.sale.date|date:"d/m/Y" }} · {% if issue.item.sale.bling_import %}<a href="{% url 'bling_agro_review' 'venda' issue.item.sale.bling_import.pk %}">NF {{ issue.item.sale.invoice_number }} / {{ issue.item.sale.invoice_series }}</a>{% else %}Venda #{{ issue.item.sale_id }}{% endif %} · {{ qty|floatformat:"-4" }}</li>
+{% endfor %}</ul></details>{% endif %}</td>
+<td>{{ row.shortage|floatformat:"-4" }}</td><td>{{ row.available|floatformat:"-4" }}</td>
+<td>{{ row.quantity|floatformat:"-4" }}</td><td>{{ row.missing|floatformat:"-4" }}</td>
+<td>{{ row.cost|floatformat:6|default:"—" }}</td>
+{% if rate != None %}<td>{{ row.unit|floatformat:6|default:"—" }}</td><td>{{ row.tax|floatformat:2|default:"—" }}</td><td>{{ row.gross|floatformat:2|default:"—" }}</td>{% endif %}
+</tr>{% endfor %}</tbody></table></div>
+{% else %}<p>Nenhum saldo negativo nos filtros selecionados.</p>{% endif %}
+{% endif %}
+<p><a href="{% url 'agro_invoice_intake' %}">Conferir ou importar NF da Mercadovet</a></p>
+{% endblock %}

@@ -1,3 +1,5 @@
+MVet 3.0 — Consulta de faltas com custo e tributo da fornecedora disponível para master. Emissão fiscal e reserva permanecem fora da consulta.
+
 MVet 3.0 — Transferência de NF com saldo negativo e revisão do CMV de origem disponíveis. Pendentes relatório consolidado e DRE completa da Agro.
 
 MVet 3.0 — Navegação de Agro e Grupo ajustada para os módulos habilitados, inclusive na seleção de empresa.
