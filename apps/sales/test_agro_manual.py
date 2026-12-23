@@ -45,7 +45,9 @@ class ManualAgroTests(Fixture, TestCase):
         self.post = {'sales_company': '2', 'revision': 1, 'action': 'confirm'}
 
     def test_lifecycle(self):
-        self.assertContains(self.client.get(self.url), 'Loja Agro')
+        form = self.client.get(self.url).context['form']
+        self.assertEqual(form['channel'].value(), self.data['channel'])
+        self.assertEqual(form['tax_rule'].value(), self.data['tax_rule'])
         self.assertNotContains(self.client.get(self.url), self.channel.name)
         self.create()
         self.assertRedirects(self.client.post(self.url, self.data), self.detail)

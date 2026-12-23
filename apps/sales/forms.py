@@ -54,9 +54,11 @@ class SaleForm(forms.ModelForm):
         model=Sale
         fields=EDIT_FIELDS
         widgets={'date':forms.DateInput(attrs={'type':'date'},format='%Y-%m-%d'),'notes':forms.Textarea(attrs={'rows':2})}
-    def __init__(self,*args,actor=None,**kwargs):
+    def __init__(self,*args,actor=None,company_id=1,**kwargs):
         self.actor=actor
         super().__init__(*args,**kwargs)
+        if not self.instance.pk:
+            self.instance.company_id = company_id
         from apps.commissions.models import Payee
         self.fields['commission_payee'].queryset=Payee.objects.filter(active=True,company_id=self.instance.company_id)
         self.fields['commission_payee'].empty_label='Usar comissionado do canal'

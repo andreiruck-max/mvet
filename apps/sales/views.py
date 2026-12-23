@@ -41,7 +41,7 @@ def _edit(request, pk, owner):
     obj=get_object_or_404(queryset,pk=pk) if pk else None
     if obj and obj.status!='DRAFT':
         messages.error(request,'Somente rascunhos podem ser editados.');return redirect(detail,pk=pk)
-    form=SaleForm(request.POST if request.method=='POST' else None,instance=obj or Sale(company_id=owner),actor=request.user)
+    form=SaleForm(request.POST if request.method=='POST' else None,instance=obj,actor=request.user,company_id=owner)
     initial=[{'product':i.product_id,'quantity':i.quantity} for i in obj.items.all()] if obj else []
     item_class=MasterItems if request.user.is_superuser else Items
     formset=item_class(request.POST if request.method=='POST' else None,initial=initial)
