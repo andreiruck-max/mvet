@@ -20,7 +20,8 @@
 {% endif %}
 {% if show_agro_accounts or show_agro_expenses or show_agro_chart %}
 <details class="nav-submenu" data-menu="finance"><summary>Financeiro</summary>
-{% if show_agro_accounts %}<a href="{% url 'agro_accounts' %}">Contas bancárias</a>
+{% if show_agro_accounts %}<a href="{% url 'agro_receivables' %}">Contas a receber</a>
+<a href="{% url 'agro_accounts' %}">Contas bancárias</a>
 <a href="{% url 'company_payables' %}">Contas a pagar</a>{% endif %}
 {% if show_agro_expenses %}<a href="{% url 'agro_expenses' %}">Despesas de compras</a>{% endif %}
 {% if show_agro_chart %}<a href="{% url 'agro_chart' %}">Plano de contas</a>{% endif %}

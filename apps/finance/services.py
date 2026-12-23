@@ -167,7 +167,13 @@ def settle(*, actor, key, title_id, account_id, date, principal, interest, disco
     title = Title.objects.select_for_update().get(company_id=company_id,pk=title_id)
     require(actor, 'core.pay_titles' if title.direction=='PAY' else 'core.receive_titles')
     if company_id == 2:
-        if title.source == 'purchase' and title.purchase_installment_id:
+        if title.source == 'sale':
+            from apps.sales.tax_access import require_agro_configuration
+            require_agro_configuration(actor, 'core.operate_finance', 'core.receive_titles')
+            if (title.direction != 'RECEIVE' or title.sale.company_id != 2
+                    or title.sale.status != 'CONFIRMED'):
+                raise ValidationError('Recebimento exige uma venda confirmada da Agro.')
+        elif title.source == 'purchase' and title.purchase_installment_id:
             term = title.purchase_installment
             order = term.purchase
             if (term.status != 'PENDING' or order.status not in ('ORDERED', 'RECEIVED') or order.source != 'bling'
@@ -243,6 +249,9 @@ def reverse(*, actor, pk, date, reason, company_id=1):
     require(actor,'core.operate_finance'); domain_lock()
     if not reason.strip() or len(reason)>500: raise ValidationError('Informe motivo de até 500 caracteres.')
     op=Operation.objects.select_for_update().get(company_id=company_id,pk=pk)
+    if company_id == 2 and op.title_id and op.title.source == 'sale':
+        from apps.sales.tax_access import require_agro_configuration
+        require_agro_configuration(actor, 'core.operate_finance', 'core.reverse_finance')
     if op.kind=='REVERSAL': raise ValidationError('Não estorne um estorno; registre nova operação.')
     if hasattr(op,'reversal'): return op.reversal
     if op.status=='CANCELLED': return op
@@ -333,3 +342,31 @@ def _book_purchase_installments(purchase, actor):
 
 def cancel_origin(actor, reason, **filters):
     _cancel_titles(actor,Title.objects.filter(company_id=1, **filters),reason)
+
+
+@transaction.atomic
+def register_agro_receivable(*, actor, sale_id, revision, due_date):
+    from apps.sales.models import Sale
+    from apps.sales.tax_access import require_agro_configuration
+    require_agro_configuration(actor, 'core.view_sales', 'core.view_finance',
+                               'core.operate_finance', 'core.receive_titles')
+    domain_lock()
+    sale = Sale.objects.select_for_update().filter(pk=sale_id, company_id=2, status='CONFIRMED').first()
+    if not sale or sale.revision != revision:
+        raise ValidationError('Venda alterada ou indisponível. Confira novamente.')
+    amount = sale.products_amount - sale.discount + sale.shipping_received
+    if amount <= 0 or due_date < sale.date:
+        raise ValidationError('Confira o valor positivo e o vencimento a partir da venda.')
+    previous = Title.objects.filter(company_id=2, sale=sale).first()
+    if previous:
+        if previous.due_date != due_date or previous.amount != amount or previous.status != 'OPEN':
+            raise ValidationError('Já existe um título diferente para esta venda.')
+        return previous
+    title = Title(company_id=2, sale=sale, source='sale', category='PRINCIPAL', actor=actor,
+                  direction='RECEIVE', date=sale.date, due_date=due_date, amount=amount,
+                  description=f'{sale.reference} · venda {sale.pk}', counterparty=sale.customer_name)
+    title.full_clean()
+    title.save()
+    audit(actor, title, 'register_agro_receivable', {}, {
+        'company_id': 2, 'sale': sale.pk, 'due_date': str(due_date), 'amount': str(amount)})
+    return title

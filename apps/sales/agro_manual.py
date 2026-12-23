@@ -97,4 +97,9 @@ def detail(request, pk):
         return redirect('agro_manual_detail', pk=pk)
     sale = get_object_or_404(manual().select_related('channel', 'location'), pk=pk)
     return render(request, 'sales/agro_detail.html', {
-        'sale': sale, 'items': sale.items.select_related('product'), 'access': permissions(request.user)})
+        'sale': sale, 'items': sale.items.select_related('product'), 'access': permissions(request.user),
+        'can_collect': has_company_permission(request.user, 2, 'core.view_finance') and (
+            hasattr(sale, 'financial_title') or (
+                has_company_permission(request.user, 2, 'core.operate_finance')
+                and has_company_permission(request.user, 2, 'core.receive_titles')
+                and sale.products_amount - sale.discount + sale.shipping_received > 0))})

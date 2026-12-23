@@ -16,6 +16,7 @@
 {% if sale.status == 'CONFIRMED' and access.view_margins %}<p>Contribuição R$ {{ sale.contribution|floatformat:2 }}</p>{% endif %}
 {% if sale.notes %}<p>{{ sale.notes }}</p>{% endif %}
 {% if sale.status == 'CANCELLED' %}<p>Cancelamento · {{ sale.cancellation_reason }}</p>{% endif %}</section>
+{% if can_collect and sale.status == 'CONFIRMED' %}<a class="button" href="{% url 'agro_receivable' sale.pk %}">Contas a receber</a>{% endif %}
 {% if user.is_superuser and sale.status == 'CONFIRMED' %}<a class="button" href="{% url 'agro_manual_cost' sale.pk %}">Corrigir CMV</a>{% endif %}
 {% if access.operate_sales and sale.status != 'CANCELLED' %}
 <form class="panel" method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2"><input type="hidden" name="revision" value="{{ sale.revision }}">

@@ -70,6 +70,10 @@ class FinancialTitle(models.Model):
         ordering = ['due_date','pk']
         constraints = [models.CheckConstraint(
             condition=models.Q(company_id=1, group_transfer__isnull=True) | models.Q(
+                company_id=2, source='sale', direction='RECEIVE', category='PRINCIPAL',
+                sale__isnull=False, group_transfer__isnull=True, purchase_installment__isnull=True,
+                account__isnull=True, opening=False, due_date__gte=models.F('date')
+            ) | models.Q(
                 company_id=2, source='purchase', direction='PAY', group_transfer__isnull=True,
                 category__in=('PRINCIPAL','OPERATING','FINANCIAL','OTHER'), purchase_installment__isnull=False, sale__isnull=True, opening=False
             ) | models.Q(source='purchase', direction='PAY', group_transfer__isnull=True,
@@ -77,7 +81,7 @@ class FinancialTitle(models.Model):
                 sale__isnull=True, opening=False, settled=0) | models.Q(company_id=2, group_transfer__isnull=False,
                 source='group_invoice', direction='PAY', category='PRINCIPAL', purchase_installment__isnull=True,
                 account__isnull=True, sale__isnull=True, opening=False),
-            name='finance_secondary_mixed_payable'), models.UniqueConstraint(fields=['group_transfer','external_id'],
+            name='finance_agro_title_origin'), models.UniqueConstraint(fields=['group_transfer','external_id'],
             name='finance_group_transfer_term'), models.CheckConstraint(condition=models.Q(amount__gt=0, settled__gte=0, settled__lte=models.F('amount')), name='finance_title_amounts'), models.CheckConstraint(condition=models.Q(purchase_installment__isnull=True)|models.Q(sale__isnull=True), name='finance_single_origin')]
         indexes = [models.Index(fields=['status','due_date'])]
 

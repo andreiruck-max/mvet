@@ -1,3 +1,5 @@
+MVet 3.0 — Agro permite registrar um título por venda confirmada, baixar parcial ou integralmente, estornar e abrir a origem pelo extrato. Migração finance 0017. Restauradas as sugestões de canal e regra tributária no formulário de nova venda por empresa.
+
 MVet 3.0 — Vendas manuais da Agro com rascunho, taxas extras, estoque por proprietário, cancelamento integral e correção histórica do CMV. Migração sales 0033.
 
 MVet 3.0 — Conferência interempresas, imposto da fornecedora, valorização do grupo e eliminações da DRE. Migração sales 0032.

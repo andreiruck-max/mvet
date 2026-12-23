@@ -1484,3 +1484,16 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertContains(page, 'Soma suspensa')
         self.assertNotContains(page, 'Soma do grupo')
         self.assertEqual(page.context['rows'][-1][1], [sale.contribution, 0])
+
+    def test_explicit_receivable_follows_bling_cancellation(self):
+        url, data = self.ready_sale()
+        self.client.post(url, data)
+        self.sale.refresh_from_db()
+        sale = self.sale.sale
+        self.assertFalse(FinancialTitle.objects.filter(sale=sale).exists())
+        receipt = reverse('agro_receivable', args=[sale.pk])
+        self.assertRedirects(self.client.post(receipt, dict(sales_company='2', action='register',
+                             revision=sale.revision, due_date=sale.date)), receipt)
+        self.client.post(url, dict(bling_company='2', action='cancel_sale', revision=self.sale.revision,
+                                   sale_revision=sale.revision, reason='Cancelamento de teste'))
+        self.assertEqual(FinancialTitle.objects.get(sale=sale).status, 'CANCELLED')

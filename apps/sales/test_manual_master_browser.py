@@ -173,6 +173,10 @@ class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
         from apps.inventory.models import StockBalance
         from .models import SalesChannel
         Company.objects.update_or_create(pk=2, defaults={'active': True, 'cnpj': '12345678000299'})
+        from apps.finance.models import FinancialAccount
+        from django.utils import timezone
+        account = FinancialAccount.objects.create(company_id=2, name='Banco Agro', kind='BANK',
+                                                   opening_date=timezone.localdate())
         channel = SalesChannel.objects.create(company_id=2, name='Loja Agro')
         StockBalance.objects.create(company_id=2, location=self.location, product=self.product,
                                     quantity=3, value=30, average_cost=10)
@@ -196,5 +200,15 @@ class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
             page.get_by_role('button', name='Salvar e revisar').click()
             page.get_by_role('button', name='Confirmar venda', exact=True).click()
             page.get_by_text('CMV original', exact=False).wait_for()
+            page.locator('a.button', has_text='Contas a receber').click()
+            page.locator('#id_due_date').fill(timezone.localdate().isoformat())
+            page.get_by_role('button', name='Registrar título').click()
+            page.locator('#id_account').select_option(str(account.pk))
+            page.get_by_role('button', name='Registrar recebimento').click()
+            page.get_by_text('Recebimento registrado.', exact=True).wait_for()
+            page.get_by_text('Estornar recebimento', exact=True).click()
+            page.locator('#id_reason').fill('Estorno de teste')
+            page.get_by_role('button', name='Confirmar estorno').click()
+            page.get_by_text('Recebimento estornado.', exact=True).wait_for()
             browser.close()
         self.assertEqual(Sale.objects.get(company_id=2).cmv, 10)

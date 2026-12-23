@@ -131,3 +131,107 @@ class ManualAgroTests(Fixture, TestCase):
         self.sale.refresh_from_db()
         self.assertEqual(self.sale.customer_name, 'Cliente')
         self.assertFalse(StockMovement.objects.filter(company_id=2).exists())
+
+    def test_receivable_collection_replay_reversal_and_cancellation(self):
+        from apps.finance.models import FinancialAccount, FinancialEntry
+        self.data.update(discount='4', shipping_received='6', revenue_target='80')
+        self.create()
+        self.client.post(self.detail, self.post)
+        self.sale.refresh_from_db()
+        today = self.sale.date
+        self.assertEqual(self.sale.revenue, 80)
+        self.assertFalse(FinancialTitle.objects.exists())
+        url = reverse('agro_receivable', args=[self.sale.pk])
+        listing = reverse('agro_receivables')
+        self.assertContains(self.client.get(listing, {'mode': 'new'}), url)
+        self.assertContains(self.client.get(url), '102,00')
+        data = dict(action='register', sales_company='2', revision=2, due_date=today)
+        self.assertRedirects(self.client.post(url, data), url)
+        self.client.post(url, data)
+        title = FinancialTitle.objects.get()
+        self.assertEqual((title.amount, title.company_id, title.sale_id), (102, 2, self.sale.pk))
+        self.assertFalse(FinancialEntry.objects.exists())
+        account = FinancialAccount.objects.create(company_id=2, name='Banco Agro', kind='BANK', opening_date=today)
+        foreign = FinancialAccount.objects.create(company_id=1, name='Banco principal', kind='BANK', opening_date=today)
+        payment = dict(action='receive', sales_company='2', key=uuid4(), revision=0, date=today,
+                       principal='50', interest='2', discount='1', actual='51', notes='Teste', account=account.pk)
+        self.assertEqual(self.client.post(url, dict(payment, sales_company='1')).status_code, 409)
+        self.client.post(url, dict(payment, account=foreign.pk))
+        self.client.post(url, dict(payment, principal='104', actual='105'))
+        self.assertFalse(FinancialEntry.objects.exists())
+        for _ in range(2):
+            self.assertRedirects(self.client.post(url, payment), url)
+        entry = FinancialEntry.objects.get()
+        self.assertEqual((entry.amount, entry.account_id, entry.company_id), (51, account.pk, 2))
+        from apps.reporting.selectors import financial_result
+        period = {'start': today, 'end': today}
+        self.assertEqual(financial_result(period, company_id=2)['income'], 2)
+        self.assertEqual(financial_result(period, company_id=1)['income'], 0)
+        statement = reverse('agro_statement', args=[account.pk])
+        self.assertEqual(self.client.get(statement).context['closing'], 51)
+        self.assertContains(self.client.get(statement), url)
+        self.assertEqual(self.client.get(listing).context['total'], 52)
+        cancel = dict(self.post, action='cancel', reason='Devolução', revision=2)
+        self.client.post(self.detail, cancel)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status, 'CONFIRMED')
+        final = dict(payment, key=uuid4(), revision=1, principal=52, actual=52, discount=0, interest=0)
+        self.assertRedirects(self.client.post(url, final), url)
+        self.assertEqual(self.client.get(listing).context['total'], 0)
+        self.assertContains(self.client.get(url), 'Recebido')
+        for op in title.operations.all():
+            undo = reverse('agro_receive_reverse', args=[self.sale.pk, op.pk])
+            self.assertRedirects(self.client.post(undo, dict(date=today, reason='Erro', sales_company='2')), url)
+        self.assertEqual(self.client.get(statement).context['closing'], 0)
+        self.assertContains(self.client.get(statement), url, count=4)
+        self.assertEqual(financial_result(period, company_id=2)['income'], 0)
+        self.assertEqual(sum(e.amount for e in FinancialEntry.objects.all()), 0)
+        self.assertEqual(self.client.get(listing).context['total'], 102)
+        self.client.post(self.detail, cancel)
+        title.refresh_from_db()
+        self.assertEqual((title.status, title.settled), ('CANCELLED', 0))
+        self.assertEqual(self.client.get(listing).context['total'], 0)
+
+    def test_receivable_permissions_and_database_origin(self):
+        from django.db import IntegrityError, transaction
+        self.create()
+        self.client.post(self.detail, self.post)
+        self.sale.refresh_from_db()
+        url = reverse('agro_receivable', args=[self.sale.pk])
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            FinancialTitle.objects.create(sale=self.sale, company_id=2, source='sale', category='PRINCIPAL',
+                direction='RECEIVE', amount=99, actor=self.actor, date=self.sale.date, due_date=self.sale.date)
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2, active=True,
+                                       rules={'core.view_finance': True, 'core.view_sales': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.get(reverse('agro_receivables')).status_code, 200)
+        self.assertEqual(self.client.post(url, dict(sales_company='2', action='register',
+                         revision=2, due_date=self.sale.date)).status_code, 403)
+        self.assertFalse(FinancialTitle.objects.exists())
+
+    def test_future_receipt_reserves_principal_without_cash_today(self):
+        from datetime import timedelta
+        from apps.finance.models import FinancialAccount, FinancialEntry
+        self.create()
+        self.client.post(self.detail, self.post)
+        today = self.sale.date
+        future = today + timedelta(days=2)
+        url = reverse('agro_receivable', args=[self.sale.pk])
+        data = dict(action='register', sales_company='2', revision=2, due_date=future)
+        self.client.post(url, dict(data, due_date=today - timedelta(days=1)))
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.client.post(url, data)
+        account = FinancialAccount.objects.create(company_id=2, name='Banco Agro', kind='BANK', opening_date=today)
+        payment = dict(action='receive', sales_company='2', key=uuid4(), revision=0, date=future,
+                       principal=100, interest=0, discount=0, actual=100, account=account.pk)
+        self.assertRedirects(self.client.post(url, payment), url)
+        title = FinancialTitle.objects.get()
+        self.assertEqual(title.display_status, 'Baixa futura')
+        self.assertEqual(title.remaining, 0)
+        self.assertFalse(FinancialEntry.objects.filter(operation__date__lte=today).exists())
+        undo = reverse('agro_receive_reverse', args=[self.sale.pk, title.operations.get().pk])
+        self.client.post(undo, dict(date=today, reason='Antecipado', sales_company='2'))
+        self.assertEqual(FinancialEntry.objects.filter(operation__date=future).count(), 2)
+        title.refresh_from_db()
+        self.assertEqual(title.remaining, 100)

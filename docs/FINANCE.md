@@ -1,3 +1,11 @@
+## Contas a receber da MVet Agro
+
+Em Financeiro → Contas a receber, abra Registrar título de venda. Filtre por cliente ou NF, selecione a venda confirmada, confira o valor e informe o vencimento. A lista de vendas sem título inclui vendas manuais e do Bling. Ela não integra o total em aberto. A venda manual também tem um atalho para o título.
+
+Para baixar, abra o título, selecione a conta da Agro e confira principal, juros, abatimento e entrada efetiva. Na baixa parcial, ajuste o principal e a entrada. Informe o motivo quando houver diferenças. O histórico permite estornar por operação. O extrato abre o título tanto pela baixa quanto pelo estorno.
+
+Cada venda admite um vencimento. O saldo em aberto desconta as baixas futuras reservadas. Consulte Todos os títulos para localizar recebimentos futuros, liquidados e cancelados. As baixas futuras só afetam o extrato na data indicada.
+
 Agro — Uma compra mista preserva o total devido ao fornecedor em suas parcelas. A parte de consumo é consultada em Despesas por competência. O pagamento é registrado uma vez em Contas a pagar.
 
 ## Parcelas de compras externas da Agro

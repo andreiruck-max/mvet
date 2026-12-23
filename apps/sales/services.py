@@ -207,6 +207,9 @@ def cancel(*,actor,sale_id,reason):
 
 
 def _cancel_sale(actor, sale, reason):
+    if sale.company_id == 2:
+        from apps.finance.services import _cancel_titles, Title
+        _cancel_titles(actor, Title.objects.filter(company_id=2, sale=sale), reason)
     previous=sale.status
     if previous=='CONFIRMED':
         if sale.company_id == 1:

@@ -1,3 +1,7 @@
+## Recebimento opcional da Agro
+
+Vendas confirmadas, manuais ou do Bling, admitem registro explícito de um título em Financeiro → Contas a receber. Não há lançamento automático. Para cancelar uma venda com baixas, estorne os recebimentos antes. Ver ADR 0127.
+
 ## MVet Agro — vendas manuais
 
 Selecione MVet Agro e abra Vendas manuais. Use Nova venda, informe canal, depósito, produtos, valores e regra tributária ou imposto manual. Salve e revise. A confirmação baixa o estoque da Agro na data de hoje. O relatório usa a data comercial. Vendas do Bling continuam na conferência de documentos.
