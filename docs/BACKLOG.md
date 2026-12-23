@@ -1,3 +1,5 @@
+MVet 3.0 — Etapa 2, vendas manuais da Agro, cancelamento integral, correção do CMV e revisão de imposto pela regra vigente (ADR 0126). Pendentes contas a receber com baixa e estorno, comissões automáticas por CNPJ e devoluções parciais. Preservar a ADR 0022 até definir o vínculo financeiro explícito.
+
 MVet 3.0 — Etapa interempresas implementada na ADR 0125. Homologar apuração e saldos em cópia representativa, incluindo baixas avulsas e reavaliações que exigem conferência.
 
 MVet 3.0 — DRE da Agro e comparação dos dois CNPJs por competência. Pendentes conciliação de vendas sem chave, tributos internos sem lançamento próprio e eliminação de margens internas no estoque.

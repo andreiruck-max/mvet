@@ -1,3 +1,9 @@
+## MVet Agro — vendas manuais
+
+Selecione MVet Agro e abra Vendas manuais. Use Nova venda, informe canal, depósito, produtos, valores e regra tributária ou imposto manual. Salve e revise. A confirmação baixa o estoque da Agro na data de hoje. O relatório usa a data comercial. Vendas do Bling continuam na conferência de documentos.
+
+O master pode corrigir o CMV na venda confirmada após conferir a prévia. Mudanças de alíquota seguem a vigência da regra da Agro. Cancelar venda exige motivo e devolve todos os componentes consumidos. Estorne antes qualquer cobertura interempresas ativa. A venda não gera recebível nem comissão nesta entrega.
+
 ## Vendas — correção individual do imposto (19/10/2026)
 
 Corrigir venda oferece manter tratamento atual, informar nova alíquota ou informar valor direto do imposto. Master pode aplicar inclusive zero, com motivo e histórico antes/depois; usa SaleCorrection e as proteções PostgreSQL existentes. A alíquota específica utiliza a base histórica (receita incluindo ajuste gerencial ou produtos menos desconto), já considerando as correções da tela. Sem base histórica, usar valor direto. Valor manual fica fixo; alíquota específica acompanha futuras correções da base. Alteração geral da regra não sobrescreve correções individuais. Não altera outras vendas, CMV ou estoque. DRE e relatórios refletem a correção na data original. ADR 0047.

@@ -29,17 +29,26 @@ def sale_list(request):
 @login_required
 @permission_required('core.operate_sales',raise_exception=True)
 def sale_edit(request,pk=None):
-    obj=get_object_or_404(Sale,company_id=1,pk=pk) if pk else None
+    return _edit(request, pk, 1)
+
+
+def _edit(request, pk, owner):
+    agro = owner == 2
+    detail = 'agro_manual_detail' if agro else 'sale_detail'
+    queryset = Sale.objects.filter(company_id=owner)
+    if agro:
+        queryset = queryset.filter(source='manual')
+    obj=get_object_or_404(queryset,pk=pk) if pk else None
     if obj and obj.status!='DRAFT':
-        messages.error(request,'Somente rascunhos podem ser editados.');return redirect('sale_detail',pk=pk)
-    form=SaleForm(request.POST if request.method=='POST' else None,instance=obj,actor=request.user)
+        messages.error(request,'Somente rascunhos podem ser editados.');return redirect(detail,pk=pk)
+    form=SaleForm(request.POST if request.method=='POST' else None,instance=obj or Sale(company_id=owner),actor=request.user)
     initial=[{'product':i.product_id,'quantity':i.quantity} for i in obj.items.all()] if obj else []
     item_class=MasterItems if request.user.is_superuser else Items
     formset=item_class(request.POST if request.method=='POST' else None,initial=initial)
     extra_initial=list(obj.extra_costs.values('name','amount')) if obj else []
     extra_class=MasterExtraCosts if request.user.is_superuser else ExtraCosts
     extra_formset=extra_class(request.POST or None,initial=extra_initial,prefix='extras')
-    terms_post=request.POST if request.method=='POST' and 'terms-TOTAL_FORMS' in request.POST else None
+    terms_post=request.POST if not agro and request.method=='POST' and 'terms-TOTAL_FORMS' in request.POST else None
     terms=CommissionTerms(terms_post,initial=obj.commission_installments if obj else [],prefix='terms')
     if request.method=='POST':
         valid=form.is_valid();items_valid=formset.is_valid();extras_valid=extra_formset.is_valid()
@@ -49,13 +58,13 @@ def sale_edit(request,pk=None):
                 items=[(f.cleaned_data['product'].pk,f.cleaned_data['quantity']) for f in formset if f.cleaned_data and f.cleaned_data.get('product') and not f.cleaned_data.get('DELETE')]
                 extras=[(f.cleaned_data['name'],f.cleaned_data['amount']) for f in extra_formset if f.cleaned_data and f.cleaned_data.get('name') and not f.cleaned_data.get('DELETE')]
                 term_rows=[{'due_date':str(f.cleaned_data['due_date']),'amount':str(f.cleaned_data['amount'])} for f in terms if f.cleaned_data and not f.cleaned_data.get('DELETE')] if terms_post is not None else None
-                sale=save_draft(actor=request.user,key=form.cleaned_data['key'],data={k:form.cleaned_data[k] for k in EDIT_FIELDS},items=items,sale_id=pk,revision=form.cleaned_data['revision'],extra_costs=extras,commission_installments=term_rows)
+                sale=save_draft(company_id=owner,actor=request.user,key=form.cleaned_data['key'],data={k:form.cleaned_data[k] for k in EDIT_FIELDS},items=items,sale_id=pk,revision=form.cleaned_data['revision'],extra_costs=extras,commission_installments=term_rows)
                 messages.success(request,'Rascunho salvo. Revise e confirme para baixar o estoque.')
-                return redirect('sale_detail',pk=sale.pk)
+                return redirect(detail,pk=sale.pk)
             except ValidationError as exc:form.add_error(None,'; '.join(exc.messages))
             except IntegrityError:form.add_error(None,'NF e série já utilizadas. Verifique as vendas cadastradas.')
     labels={str(i.product_id):str(i.product) for i in obj.items.select_related('product')} if obj else {}
-    return render(request,'sales/edit.html',{'form':form,'formset':formset,'extra_formset':extra_formset,'commission_terms':terms,'labels':labels,'sale':obj})
+    return render(request,'sales/edit.html',{'form':form,'formset':formset,'extra_formset':extra_formset,'commission_terms':terms,'labels':labels,'sale':obj,'agro':agro})
 
 @login_required
 def sale_detail(request,pk):
@@ -231,19 +240,29 @@ def tax_change(request, pk, company_id=None, agro=False):
 
 
 @login_required
-def sale_correct_cost(request, pk):
+def sale_correct_cost(request, pk, agro=False):
     from django.core import signing
     from apps.accounts.access import master
     from .forms import CostCorrectionForm
     from .cost_corrections import correct_cost, preview
     master(request.user)
-    sale = get_object_or_404(Sale, company_id=1, pk=pk)
+    detail = 'agro_manual_detail' if agro else 'sale_detail'
+    if agro:
+        from .tax_access import require_agro_configuration
+        require_agro_configuration(request.user, 'core.view_sales', 'core.view_costs')
+        conflict = _check_agro_request(request)
+        if conflict:
+            return conflict
+        sale = get_object_or_404(Sale, company_id=2, source='manual', pk=pk)
+    else:
+        sale = get_object_or_404(Sale, company_id=1, pk=pk)
     if sale.status != 'CONFIRMED':
         messages.error(request, 'Somente vendas confirmadas admitem correção de CMV.')
-        return redirect('sale_detail', pk=pk)
+        return redirect(detail, pk=pk)
     form = CostCorrectionForm(request.POST if request.method == 'POST' else None,
                               sale=sale, initial={'revision': sale.revision})
-    context = {'sale': sale, 'form': form}
+    context = {'sale': sale, 'form': form, 'agro': agro, 'detail_url': detail,
+               'cost_url': 'agro_manual_cost' if agro else 'sale_correct_cost'}
     if request.method == 'POST' and form.is_valid():
         try:
             costs = form.costs()
@@ -255,9 +274,9 @@ def sale_correct_cost(request, pk):
                 if signed != payload:
                     raise ValidationError('Os valores mudaram. Gere uma nova prévia.')
                 correct_cost(actor=request.user, sale_id=pk, revision=form.cleaned_data['revision'],
-                             key=form.cleaned_data['key'], reason=form.cleaned_data['reason'], costs=costs)
+                             key=form.cleaned_data['key'], reason=form.cleaned_data['reason'], costs=costs, agro=agro)
                 messages.success(request, 'CMV corrigido nos resultados. Histórico preservado; estoque atual não foi alterado.')
-                return redirect('sale_detail', pk=pk)
+                return redirect(detail, pk=pk)
             if sale.revision != form.cleaned_data['revision']:
                 raise ValidationError('A venda mudou. Reabra a página.')
             before, after = preview(sale, costs)

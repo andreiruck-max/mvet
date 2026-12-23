@@ -80,7 +80,7 @@ class Sale(models.Model):
     source = models.CharField(max_length=40, default='manual')
     class Meta:
         ordering = ['-date','-pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1) | models.Q(company_id=2, source='bling', commission_payee__isnull=True, commission_manual_total__isnull=True, commission=0), name='sale_document_enabled_owner'), models.UniqueConstraint(fields=['company','invoice_number','invoice_series'],condition=~models.Q(invoice_number=''),name='sales_unique_company_invoice'), models.CheckConstraint(condition=models.Q(discount__lte=models.F('products_amount')),name='sales_valid_discount'),
+        constraints = [models.CheckConstraint(condition=models.Q(company_id=1) | models.Q(company_id=2, source__in=('bling','manual'), commission_payee__isnull=True, commission_manual_total__isnull=True, commission=0), name='sale_document_enabled_owner'), models.UniqueConstraint(fields=['company','invoice_number','invoice_series'],condition=~models.Q(invoice_number=''),name='sales_unique_company_invoice'), models.CheckConstraint(condition=models.Q(discount__lte=models.F('products_amount')),name='sales_valid_discount'),
             models.CheckConstraint(condition=models.Q(products_amount__gte=models.F('discount')-models.F('shipping_received')-models.F('revenue_adjustment')), name='sales_nonnegative_revenue'),
             models.CheckConstraint(condition=models.Q(status='DRAFT') | models.Q(status='CANCELLED') | models.Q(channel__isnull=False, location__isnull=False), name='sales_confirmed_context')]
         indexes = [models.Index(fields=['channel','date'])]
@@ -161,7 +161,7 @@ class SaleExtraCost(models.Model):
     amount = money('Valor (R$)')
     class Meta:
         ordering = ['pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='sale_extra_primary_transition'), models.CheckConstraint(condition=models.Q(amount__gte=0), name='sales_extra_nonnegative')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1,2)), name='sale_extra_enabled_owner'), models.CheckConstraint(condition=models.Q(amount__gte=0), name='sales_extra_nonnegative')]
 
 class TaxRateChange(Immutable):
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)

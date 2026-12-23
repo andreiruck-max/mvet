@@ -4,6 +4,7 @@
 {% if show_group_stock %}<a href="{% url 'group_stock' %}">Estoque do grupo</a>{% endif %}
 {% if show_agro_sales or show_agro_bling or show_agro_channels or show_agro_taxes %}
 <details class="nav-submenu" data-menu="sales"><summary>Vendas</summary>
+{% if show_agro_manual %}<a href="{% url 'agro_manual' %}">Vendas manuais</a>{% endif %}
 {% if show_agro_sales %}<a href="{% url 'agro_sales_report' %}">Relatório de vendas</a>{% endif %}
 {% if show_agro_bling %}<a href="{% url 'bling_queue' %}">Conferir saídas do Bling</a>{% endif %}
 {% if show_agro_channels %}<a href="{% url 'agro_sales_configuration' 'canais' %}">Canais de venda</a>{% endif %}

@@ -1,3 +1,5 @@
+MVet 3.0 — Vendas manuais da Agro com rascunho, taxas extras, estoque por proprietário, cancelamento integral e correção histórica do CMV. Migração sales 0033.
+
 MVet 3.0 — Conferência interempresas, imposto da fornecedora, valorização do grupo e eliminações da DRE. Migração sales 0032.
 
 MVet 3.0 — DRE da Agro por competência e soma gerencial do grupo com conferência de chaves internas e vínculo ao CMV corrigido. Sem mudança de esquema.

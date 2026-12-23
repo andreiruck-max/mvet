@@ -159,3 +159,42 @@ class ManualMasterBrowser(Fixture, StaticLiveServerTestCase):
             expect(amount).to_have_value('')
             expect(amount).to_be_hidden()
             browser.close()
+
+
+@skipUnless(os.environ.get('MVET_BROWSER_TESTS') == '1', 'Browser acceptance enabled in CI')
+@override_settings(COMPANY_CONTEXT_ENABLED=True, STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}})
+class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
+    def test_product_search_and_confirmation(self):
+        from django.urls import reverse
+        from playwright.sync_api import sync_playwright
+        from apps.core.models import Company
+        from apps.inventory.models import StockBalance
+        from .models import SalesChannel
+        Company.objects.update_or_create(pk=2, defaults={'active': True, 'cnpj': '12345678000299'})
+        channel = SalesChannel.objects.create(company_id=2, name='Loja Agro')
+        StockBalance.objects.create(company_id=2, location=self.location, product=self.product,
+                                    quantity=3, value=30, average_cost=10)
+        self.client.force_login(self.actor)
+        session = self.client.session
+        session['company_selection'] = '2'
+        session.save()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context()
+            context.add_cookies([{'name': 'sessionid', 'value': self.client.cookies['sessionid'].value,
+                                  'url': self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('agro_manual'))
+            page.get_by_role('link', name='Nova venda', exact=True).click()
+            page.locator('#id_location').select_option(str(self.location.pk))
+            page.locator('#id_channel').select_option(str(channel.pk))
+            page.locator('#id_products_amount').fill('100')
+            page.get_by_role('searchbox', name='Produto', exact=True).fill('TEST-1')
+            page.get_by_role('button', name='TEST-1 · Produto teste', exact=True).click()
+            page.get_by_role('button', name='Salvar e revisar').click()
+            page.get_by_role('button', name='Confirmar venda', exact=True).click()
+            page.get_by_text('CMV original', exact=False).wait_for()
+            browser.close()
+        self.assertEqual(Sale.objects.get(company_id=2).cmv, 10)

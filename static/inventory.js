@@ -1,5 +1,5 @@
 (() => {
- const endpoint='/api/v1/produtos/';
+ const endpoint=document.getElementById('agro-products')?.value || '/api/v1/produtos/';
  const labels=JSON.parse(document.getElementById('component-labels')?.textContent || '{}');
  function enhance(root=document) {
   root.querySelectorAll('input[data-product-lookup]:not([data-ready])').forEach(hidden=>{
@@ -21,7 +21,7 @@
       const response=await fetch(endpoint+'?q='+encodeURIComponent(input.value)+'&location='+encodeURIComponent(document.getElementById('id_location')?.value || ''),{signal:controller.signal});
       if(!response.ok)throw new Error();
       const data=await response.json();
-      for(const p of data.results){if(document.getElementById('transfer-batch-form') && p.kind!=='SIMPLE')continue;const button=document.createElement('button');button.type='button';button.textContent=p.label;button.addEventListener('click',()=>{hidden.value=p.id;input.value=p.label;hint.textContent='Disponível: '+p.quantity+(p.cost!==undefined?' · Custo: R$ '+p.cost:'');results.replaceChildren();});results.append(button);}
+      for(const p of data.results){if(document.getElementById('transfer-batch-form') && p.kind!=='SIMPLE')continue;const button=document.createElement('button');button.type='button';button.textContent=p.label;button.addEventListener('click',()=>{hidden.value=p.id;input.value=p.label;hint.textContent=p.quantity===undefined?'': 'Disponível: '+p.quantity+(p.cost!==undefined?' · Custo: R$ '+p.cost:'');results.replaceChildren();});results.append(button);}
       if(!data.results.length)hint.textContent='Nenhum produto encontrado.';
      }catch(e){if(e.name!=='AbortError')hint.textContent='Não foi possível pesquisar. Tente novamente.';}
     },200);

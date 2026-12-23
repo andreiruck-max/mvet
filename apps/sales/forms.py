@@ -58,7 +58,7 @@ class SaleForm(forms.ModelForm):
         self.actor=actor
         super().__init__(*args,**kwargs)
         from apps.commissions.models import Payee
-        self.fields['commission_payee'].queryset=Payee.objects.filter(active=True)
+        self.fields['commission_payee'].queryset=Payee.objects.filter(active=True,company_id=self.instance.company_id)
         self.fields['commission_payee'].empty_label='Usar comissionado do canal'
         self.fields['commission_payee'].help_text='Em branco, usa o vínculo do canal. Sem vínculo, não cria controle de comissão.'
         self.fields['commission_manual_total'].help_text='Vazio: percentual do comissionado ou padrão global. Preenchido, inclusive zero: substitui o cálculo percentual. Sem comissionado, registra apenas o custo na venda.'
@@ -80,21 +80,25 @@ class SaleForm(forms.ModelForm):
             self.fields['channel'].required=True
             self.fields['location'].required=True
         self.fields['date'].initial=timezone.localdate
-        self.fields['channel'].queryset=SalesChannel.objects.filter(company_id=1,active=True)
+        self.fields['channel'].queryset=SalesChannel.objects.filter(company_id=self.instance.company_id,active=True)
         self.fields['location'].queryset=StockLocation.objects.filter(active=True)
-        self.fields['tax_rule'].queryset=TaxRule.objects.filter(company_id=1,active=True)
+        self.fields['tax_rule'].queryset=TaxRule.objects.filter(company_id=self.instance.company_id,active=True)
         for name in ['channel']:
             if self.fields[name].queryset.count()==1:self.fields[name].initial=self.fields[name].queryset.first()
         if not self.instance.pk and 'tax_rule' not in self.initial:
             from .taxes import suggested_rule
-            self.initial['tax_rule']=suggested_rule(self.initial.get('date') or timezone.localdate())
-        company=Company.objects.select_related('default_stock_location').filter(pk=1).first()
+            self.initial['tax_rule']=suggested_rule(self.initial.get('date') or timezone.localdate(), company_id=self.instance.company_id)
+        company=Company.objects.select_related('default_stock_location').filter(pk=self.instance.company_id).first()
         if not self.instance.pk and company and company.default_stock_location and company.default_stock_location.active:
             self.initial['location']=company.default_stock_location_id
         elif not self.instance.pk and company and not company.default_stock_location_id and self.fields['location'].queryset.count()==1:
             self.initial['location']=self.fields['location'].queryset.first().pk
         self.fields['location'].label='Estoque da venda'
         self.basic_fields=[self[name] for name in ['date','invoice_number','invoice_series','customer_name','channel','commission_payee','commission_manual_total','location','products_amount','tax_rule']]
+        if self.instance.company_id == 2:
+            self.basic_fields = [field for field in self.basic_fields if not field.name.startswith('commission')]
+            for name in ('commission_payee', 'commission_manual_total', 'commission'):
+                self.fields[name].disabled = True
         self.optional_fields=[self[name] for name in [*FINANCIAL_FIELDS[1:],'tax_override','tax_reason','notes'] if name!='commission']
         for name in FINANCIAL_FIELDS[1:]:self.fields[name].required=False
         if self.instance.pk:
