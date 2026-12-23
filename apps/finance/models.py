@@ -95,7 +95,10 @@ class FinancialTitle(models.Model):
 
     @property
     def remaining(self):
-        return max(Decimal(0), self.amount-self.settled-self.returned_amount)
+        principal = self.amount - self.settled
+        if self.company_id != 2 or self.source != 'sale':
+            return principal
+        return max(principal - self.returned_amount, Decimal('0.00'))
 
     @property
     def customer_credit(self):

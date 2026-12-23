@@ -526,3 +526,14 @@ class ManualAgroTests(Fixture, TestCase):
                               reason='Revisão após retorno', revision=0))
         self.sale.refresh_from_db()
         self.assertEqual((self.sale.tax_amount, self.sale.commission), (D('4.50'), D('2.05')))
+
+    def test_settled_title_preserves_export_precision(self):
+        from decimal import Decimal
+        for owner in (1, 2):
+            title = FinancialTitle(company_id=owner, source='sale', amount=Decimal('20.00'),
+                                   settled=Decimal('20.00'))
+            title.returned_total = Decimal('0.00')
+            self.assertEqual(str(title.remaining), '0.00')
+            title.returned_total = Decimal('1.00')
+            self.assertEqual(str(title.remaining), '0.00')
+            self.assertEqual(title.customer_credit, 1 if owner == 2 else 0)
