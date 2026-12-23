@@ -137,6 +137,9 @@ class AgroPartner(Immutable):
     """Separate registry so the legacy Mercadovet reports cannot select Agro partners."""
     name = models.CharField('Comissionado', max_length=180, unique=True)
 
+    class Meta:
+        default_permissions = ()
+
     def __str__(self):
         return self.name
 
@@ -151,6 +154,7 @@ class AgroRule(Immutable):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        default_permissions = ()
         constraints = [models.CheckConstraint(condition=(
             models.Q(partner__isnull=True, percent=0) |
             models.Q(partner__isnull=False, percent__gt=0, percent__lte=100)
@@ -161,6 +165,9 @@ class AgroPlan(Immutable):
     sale = models.OneToOneField('sales.Sale', on_delete=models.PROTECT, related_name='agro_plan')
     rule = models.ForeignKey(AgroRule, on_delete=models.PROTECT)
     original = money()
+
+    class Meta:
+        default_permissions = ()
 
 
 class AgroPayment(Immutable):
@@ -173,6 +180,7 @@ class AgroPayment(Immutable):
     reversal_of = models.OneToOneField('self', null=True, on_delete=models.PROTECT, related_name='reversal')
 
     class Meta:
+        default_permissions = ()
         constraints = [models.CheckConstraint(condition=(
             models.Q(amount__gt=0, reversal_of__isnull=True) |
             models.Q(amount__lt=0, reversal_of__isnull=False)), name='agro_payment_sign')]

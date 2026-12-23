@@ -16,4 +16,6 @@ O gestor registra pagamentos já efetuados e estornos vinculados com justificati
 
 ## Implantação
 
-Aplicar commissions 0009 e sales 0034 juntas com as demais migrações do 3.0. Não reverter em base com regras, planos, correções ou pagamentos da Agro. A consulta apresenta posição acumulada atual. Fechamento mensal histórico e vínculo a títulos de pagamento da Agro ficam para outra entrega.
+Os quatro modelos da Agro usam a autorização existente core.manage_commissions por empresa. Não gerar permissões CRUD individuais no post_migrate. A migração de opções preserva autorizações já existentes.
+
+Aplicar commissions 0009, commissions 0010 e sales 0034 juntas com as demais migrações do 3.0. Não reverter em base com regras, planos, correções ou pagamentos da Agro. A consulta apresenta posição acumulada atual. Fechamento mensal histórico e vínculo a títulos de pagamento da Agro ficam para outra entrega.

@@ -352,3 +352,17 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertEqual(release(sale, D('60'), 'PROFIT'), D('7.51'))
         self.assertEqual(release(sale, D('100'), 'PROFIT'), D('10.01'))
         self.assertEqual(release(sale, D('20'), 'PRODUCTS'), D('2.00'))
+
+    def test_agro_uses_existing_commission_permission_only(self):
+        from django.contrib.auth.models import Permission
+        from apps.commissions.models import AgroPartner, AgroPayment, AgroPlan, AgroRule
+        models = [AgroPartner, AgroPayment, AgroPlan, AgroRule]
+        for model in models:
+            self.assertEqual(model._meta.default_permissions, ())
+        self.assertFalse(Permission.objects.filter(content_type__app_label='commissions',
+            content_type__model__in=[model._meta.model_name for model in models]).exists())
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2, active=True,
+                                         rules={'core.manage_commissions': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.get(reverse('agro_commissions')).status_code, 200)
