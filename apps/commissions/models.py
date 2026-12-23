@@ -131,3 +131,48 @@ class TitleLink(Immutable):
 
     class Meta:
         default_permissions = ()
+
+
+class AgroPartner(Immutable):
+    """Separate registry so the legacy Mercadovet reports cannot select Agro partners."""
+    name = models.CharField('Comissionado', max_length=180, unique=True)
+
+    def __str__(self):
+        return self.name
+
+
+class AgroRule(Immutable):
+    channel = models.ForeignKey('sales.SalesChannel', on_delete=models.PROTECT)
+    partner = models.ForeignKey(AgroPartner, null=True, on_delete=models.PROTECT)
+    basis = models.CharField(max_length=8, choices=[('PROFIT', 'Lucro antes da comissão'),
+                                                   ('PRODUCTS', 'Produtos menos desconto')])
+    percent = rate()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=(
+            models.Q(partner__isnull=True, percent=0) |
+            models.Q(partner__isnull=False, percent__gt=0, percent__lte=100)
+        ) & models.Q(basis__in=('PROFIT', 'PRODUCTS')), name='agro_rule_rate')]
+
+
+class AgroPlan(Immutable):
+    sale = models.OneToOneField('sales.Sale', on_delete=models.PROTECT, related_name='agro_plan')
+    rule = models.ForeignKey(AgroRule, on_delete=models.PROTECT)
+    original = money()
+
+
+class AgroPayment(Immutable):
+    partner = models.ForeignKey(AgroPartner, on_delete=models.PROTECT)
+    key = models.UUIDField(unique=True, default=uuid.uuid4)
+    amount = money()
+    reason = models.CharField(max_length=500)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reversal_of = models.OneToOneField('self', null=True, on_delete=models.PROTECT, related_name='reversal')
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=(
+            models.Q(amount__gt=0, reversal_of__isnull=True) |
+            models.Q(amount__lt=0, reversal_of__isnull=False)), name='agro_payment_sign')]

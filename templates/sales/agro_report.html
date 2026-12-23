@@ -11,7 +11,7 @@
 <p>Emissão de {{ data.start|date:'d/m/Y' }} a {{ data.end|date:'d/m/Y' }} · Somente vendas confirmadas entram nos totais. O faturamento independe do recebimento.</p>
 <section class="panel">
 <h2>{{ totals.count }} confirmada{{ totals.count|pluralize:"s" }} · Receita R$ {{ totals.revenue|floatformat:2 }}</h2>
-<p>Ticket médio R$ {{ totals.ticket|floatformat:2 }}{% if costs %} · CMV R$ {{ totals.cmv|floatformat:2 }}{% endif %}
+<p>Ticket médio R$ {{ totals.ticket|floatformat:2 }}{% if costs %} · CMV R$ {{ totals.cmv|floatformat:2 }} · Comissão R$ {{ totals.commission|floatformat:2 }}{% endif %}
  · Frete pago R$ {{ totals.shipping_paid|floatformat:2 }} · Taxas R$ {{ totals.fees|floatformat:2 }}
  · Imposto R$ {{ totals.tax_amount|floatformat:2 }} · DIFAL R$ {{ totals.difal|floatformat:2 }}</p>
 {% if margins %}<p>Contribuição R$ {{ totals.contribution|floatformat:2 }} · Margem {% if totals.margin != None %}{{ totals.margin|floatformat:2 }}%{% else %}—{% endif %}</p>{% endif %}
@@ -19,7 +19,7 @@
 </section>
 <div style="overflow-x:auto"><table>
 <thead><tr><th>Emissão</th><th>NF / série</th><th>Cliente</th><th>Canal</th><th>Situação</th><th>Receita</th>
-{% if costs %}<th>CMV</th>{% endif %}<th>Frete pago</th><th>Taxas</th><th>Imposto</th><th>DIFAL</th>
+{% if costs %}<th>CMV</th><th>Comissão</th>{% endif %}<th>Frete pago</th><th>Taxas</th><th>Imposto</th><th>DIFAL</th>
 {% if margins %}<th>Contribuição</th><th>Margem</th>{% endif %}</tr></thead>
 <tbody>{% for sale in page %}
 <tr><td>{{ sale.date|date:'d/m/Y' }}</td><td>{% if review and sale.bling_import %}<a href="{% url 'bling_agro_review' 'venda' sale.bling_import.pk %}">{{ sale.invoice_number }} / {{ sale.invoice_series }}</a>{% else %}{{ sale.invoice_number }} / {{ sale.invoice_series }}{% endif %}</td>
@@ -27,10 +27,10 @@
 <details><summary>Produtos</summary><ul>{% for item in sale.items.all %}
 <li>{{ item.sku_snapshot }} · {{ item.name_snapshot }} · {{ item.quantity|floatformat:"-4" }}</li>
 {% endfor %}</ul></details></td><td>{{ sale.channel }}</td><td>{{ sale.get_status_display }}</td><td>{{ sale.revenue|floatformat:2 }}</td>
-{% if costs %}<td>{{ sale.effective_cmv|floatformat:2 }}</td>{% endif %}
+{% if costs %}<td>{{ sale.effective_cmv|floatformat:2 }}</td><td>{% if sale.status == 'CONFIRMED' %}{{ sale.commission|floatformat:2 }}{% else %}—{% endif %}</td>{% endif %}
 <td>{{ sale.shipping_paid|floatformat:2 }}</td><td>{{ sale.fees|floatformat:2 }}</td><td>{{ sale.tax_amount|floatformat:2 }}</td><td>{{ sale.difal|floatformat:2 }}</td>
 {% if margins %}{% if sale.status == 'CONFIRMED' %}<td>{{ sale.contribution|floatformat:2 }}</td><td>{% if sale.margin_percent != None %}{{ sale.margin_percent|floatformat:2 }}%{% else %}—{% endif %}</td>{% else %}<td colspan="2">Fora do resultado</td>{% endif %}{% endif %}</tr>
-{% empty %}<tr><td colspan="13">Nenhuma venda encontrada.</td></tr>{% endfor %}
+{% empty %}<tr><td colspan="14">Nenhuma venda encontrada.</td></tr>{% endfor %}
 </tbody></table></div>
 {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Anterior</a>{% endif %}
 Página {{ page.number }} de {{ page.paginator.num_pages }}

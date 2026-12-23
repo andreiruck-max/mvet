@@ -235,3 +235,120 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertEqual(FinancialEntry.objects.filter(operation__date=future).count(), 2)
         title.refresh_from_db()
         self.assertEqual(title.remaining, 100)
+
+    def commission_sale(self, basis='PROFIT'):
+        from apps.commissions.models import AgroPlan
+        self.rule_url = reverse('agro_commission_channel', args=[self.data['channel']])
+        self.config = dict(previous=0, name='Parceiro Agro', percent='10', basis=basis, sales_company='2')
+        self.assertRedirects(self.client.post(self.rule_url, self.config), reverse('agro_commissions'))
+        self.create()
+        self.assertRedirects(self.client.post(self.detail, self.post), self.detail)
+        self.sale.refresh_from_db()
+        self.plan = AgroPlan.objects.get()
+        self.partner_url = reverse('agro_commission_partner', args=[self.plan.rule.partner_id])
+        self.receivable = reverse('agro_receivable', args=[self.sale.pk])
+        self.client.post(self.receivable, dict(sales_company='2', action='register',
+                         revision=2, due_date=self.sale.date))
+
+    def receive_agro(self, amount, days=0):
+        from datetime import timedelta
+        from apps.finance.models import FinancialAccount
+        account, _ = FinancialAccount.objects.get_or_create(company_id=2, name='Agro',
+            defaults={'kind': 'BANK', 'opening_date': self.sale.date})
+        data = dict(action='receive', sales_company='2', key=uuid4(),
+                    revision=FinancialTitle.objects.get().revision, date=self.sale.date + timedelta(days=days),
+                    principal=amount, interest=0, discount=0, actual=amount, account=account.pk)
+        self.assertRedirects(self.client.post(self.receivable, data), self.receivable)
+
+    def test_profit_automatic_adjustments_and_payment(self):
+        from decimal import Decimal as D
+        from apps.commissions.models import AgroPayment, CommissionPlan
+        from apps.finance.models import FinancialEntry
+        self.commission_sale()
+        self.assertEqual(self.sale.commission, 7)
+        self.assertEqual(self.sale.contribution, 63)
+        self.assertFalse(CommissionPlan.objects.exists())
+        balance = lambda: self.client.get(self.partner_url).context['balance']
+        self.assertEqual(balance(), 0)
+        self.receive_agro(50)
+        self.assertEqual(balance(), D('3.50'))
+        payment = dict(action='pay', key=uuid4(), reason='PIX sintético', amount='3.50', sales_company='2')
+        self.client.post(self.partner_url, dict(payment, amount='3.51'))
+        self.assertFalse(AgroPayment.objects.exists())
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.partner_url, payment), self.partner_url)
+        self.assertEqual(AgroPayment.objects.count(), 1)
+        self.assertEqual(FinancialEntry.objects.count(), 1)
+        self.assertEqual(balance(), 0)
+        self.client.post(self.rule_url, dict(self.config, previous=self.plan.rule_id, percent='25'))
+        self.client.post(reverse('agro_tax_change', args=[self.data['tax_rule']]),
+            dict(sales_company='2', effective_from=self.sale.date, rate='9', base='REVENUE',
+                 reason='Revisão', revision=0))
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.commission, D('6.80'))
+        self.assertEqual(balance(), D('-0.10'))
+        url = reverse('agro_manual_cost', args=[self.sale.pk])
+        data = {'key': str(uuid4()), 'revision': self.sale.revision, 'reason': 'CMV', 'sales_company': '2',
+                f'cost_{self.sale.items.get().pk}': '12'}
+        page = self.client.post(url, data)
+        self.assertRedirects(self.client.post(url, dict(data, confirm=1,
+            preview_token=page.context['preview_token'])), self.detail)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.commission, D('6.40'))
+        self.assertEqual(self.sale.corrections.filter(company_id=2).count(), 2)
+        self.assertEqual(balance(), D('-0.30'))
+        self.assertContains(self.client.get(self.partner_url), 'Alteração de imposto')
+        self.assertContains(self.client.get(self.partner_url), 'Revisão de custo')
+        self.receive_agro(50)
+        self.assertEqual(balance(), D('2.90'))
+        undo = dict(action='undo', reverse_id=AgroPayment.objects.get().pk,
+                    reason='Correção', key=uuid4(), sales_company='2')
+        self.client.post(self.partner_url, undo)
+        self.client.post(self.partner_url, undo)
+        self.assertEqual(balance(), D('6.40'))
+        self.assertEqual(AgroPayment.objects.count(), 2)
+
+    def test_commission_future_and_cancel(self):
+        self.data.update(shipping_received='10', discount='10')
+        self.commission_sale('PRODUCTS')
+        self.assertEqual(self.sale.commission, 9)
+        self.receive_agro(50)
+        self.receive_agro(50, days=2)
+        self.assertEqual(self.client.get(self.partner_url).context['balance'], 4.5)
+        for op in FinancialTitle.objects.get().operations.all():
+            self.client.post(reverse('agro_receive_reverse', args=[self.sale.pk, op.pk]),
+                             dict(sales_company='2', date=self.sale.date, reason='Estorno'))
+        self.assertEqual(self.client.get(self.partner_url).context['balance'], 0)
+        self.client.post(self.detail, dict(self.post, revision=2, action='cancel', reason='Teste'))
+        self.assertEqual(self.client.get(self.partner_url).context['pending'], 0)
+
+    def test_agro_commission_isolation(self):
+        from apps.commissions.models import AgroRule
+        from django.db import IntegrityError, transaction
+        self.commission_sale()
+        self.assertEqual(self.client.get(reverse('agro_commission_channel', args=[self.channel.pk])).status_code, 404)
+        self.assertEqual(self.client.post(self.rule_url, dict(self.config, sales_company='1')).status_code, 409)
+        self.client.post(self.rule_url, self.config)
+        self.assertEqual(AgroRule.objects.count(), 1)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            AgroRule.objects.create(channel=self.channel, partner=self.plan.rule.partner,
+                                    basis='PROFIT', percent=10, actor=self.actor)
+        self.select('1')
+        self.assertEqual(self.client.get(self.partner_url).status_code, 403)
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2, active=True,
+                                       rules={'core.view_sales': True, 'core.operate_sales': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.get(self.partner_url).status_code, 403)
+
+    def test_rounding_on_unequal_installments(self):
+        from decimal import Decimal as D
+        from apps.commissions.agro import release
+        from django.utils import timezone
+        day = timezone.localdate()
+        sale = Sale(status='CONFIRMED', date=day, products_amount=D('100'), commission=D('10.01'),
+                    commission_installments=[{'due_date': day.isoformat(), 'amount': str(x)} for x in [20, 80]])
+        self.assertEqual(release(sale, D('20'), 'PROFIT'), D('5.01'))
+        self.assertEqual(release(sale, D('60'), 'PROFIT'), D('7.51'))
+        self.assertEqual(release(sale, D('100'), 'PROFIT'), D('10.01'))
+        self.assertEqual(release(sale, D('20'), 'PRODUCTS'), D('2.00'))

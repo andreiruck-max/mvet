@@ -12,7 +12,7 @@
 <p>Frete pago R$ {{ sale.shipping_paid }} · Taxas R$ {{ sale.fees }} · DIFAL R$ {{ sale.difal }} · Outros custos R$ {{ sale.other_costs }}</p>
 {% for fee in sale.extra_costs.all %}<p>{{ fee.name }} · R$ {{ fee.amount }}</p>{% endfor %}
 <p>Imposto {% if sale.confirmed_at %}R$ {{ sale.tax_amount }}{% elif sale.tax_override != None %}manual R$ {{ sale.tax_override }}{% else %}pela regra {{ sale.tax_rule }}{% endif %} {{ sale.tax_reason }}</p>
-{% if sale.confirmed_at and access.view_costs %}<p>CMV original R$ {{ sale.cmv|floatformat:2 }} · CMV ajustado R$ {{ sale.effective_cmv|floatformat:2 }}</p>{% endif %}
+{% if sale.confirmed_at and access.view_costs %}<p>CMV original R$ {{ sale.cmv|floatformat:2 }} · CMV ajustado R$ {{ sale.effective_cmv|floatformat:2 }} · Comissão registrada R$ {{ sale.commission|floatformat:2 }}</p>{% endif %}
 {% if sale.status == 'CONFIRMED' and access.view_margins %}<p>Contribuição R$ {{ sale.contribution|floatformat:2 }}</p>{% endif %}
 {% if sale.notes %}<p>{{ sale.notes }}</p>{% endif %}
 {% if sale.status == 'CANCELLED' %}<p>Cancelamento · {{ sale.cancellation_reason }}</p>{% endif %}</section>
@@ -20,7 +20,7 @@
 {% if user.is_superuser and sale.status == 'CONFIRMED' %}<a class="button" href="{% url 'agro_manual_cost' sale.pk %}">Corrigir CMV</a>{% endif %}
 {% if access.operate_sales and sale.status != 'CANCELLED' %}
 <form class="panel" method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2"><input type="hidden" name="revision" value="{{ sale.revision }}">
-{% if sale.status == 'DRAFT' %}<p>A confirmação baixa o estoque da Agro hoje. Não gera contas a receber nem comissões.</p>
+{% if sale.status == 'DRAFT' %}<p>A confirmação baixa o estoque da Agro hoje. A comissão segue a regra do canal. O registro de contas a receber é separado.</p>
 <a class="button" href="{% url 'agro_manual_edit' sale.pk %}">Editar rascunho</a>
 {% if access.confirm_sales %}<button name="action" value="confirm">Confirmar venda</button>{% endif %}{% endif %}
 {% if access.cancel_sales %}<details><summary>Cancelar venda</summary><p>O cancelamento integral devolve ao estoque os itens já baixados.</p>

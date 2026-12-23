@@ -49,7 +49,7 @@ def rows_for(data):
 def project(rows, data, totals, costs, margins):
     headers = ['Emissão', 'NF / série', 'Cliente', 'Canal', 'Situação', 'Receita']
     if costs:
-        headers.append('CMV')
+        headers.extend(['CMV', 'Comissão'])
     headers += ['Frete pago', 'Taxas', 'Imposto', 'DIFAL']
     if margins:
         headers += ['Contribuição', 'Margem %']
@@ -58,7 +58,7 @@ def project(rows, data, totals, costs, margins):
         line = [sale.date, f'{sale.invoice_number} / {sale.invoice_series}', sale.customer_name,
                 str(sale.channel), sale.get_status_display(), sale.revenue]
         if costs:
-            line.append(sale.effective_cmv)
+            line.extend([sale.effective_cmv, sale.commission if sale.status == 'CONFIRMED' else None])
         line.extend([sale.shipping_paid, sale.fees, sale.tax_amount, sale.difal])
         if margins:
             valid = sale.status == 'CONFIRMED'
@@ -101,7 +101,7 @@ def report(request):
         summary = sales_summary(rows)
         keys = ['count', 'revenue', 'ticket', 'shipping_paid', 'fees', 'tax_amount', 'difal']
         if costs:
-            keys.append('cmv')
+            keys.extend(['cmv', 'commission'])
         if margins:
             keys.extend(['contribution', 'margin'])
         totals = {key: summary[key] for key in keys}

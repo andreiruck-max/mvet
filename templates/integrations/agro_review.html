@@ -181,7 +181,7 @@
 <div class="form-grid">{{ preparation.as_p }}</div>
 <button name="action" value="prepare_sale">Salvar preparação e calcular imposto</button>
 {% if preparation.saved and not preparation.stale and perms.core.confirm_sales %}
-<p>Ao confirmar, você valida a finalidade normal de venda, os produtos e todos os valores, inclusive zeros. A saída usa o custo da Agro e pode gerar saldo negativo. Sem comissão ou título automático.</p>
+<p>Ao confirmar, você valida a finalidade normal de venda, os produtos e todos os valores, inclusive zeros. A saída usa o custo da Agro e pode gerar saldo negativo. A comissão segue a regra do canal. O registro de contas a receber é separado.</p>
 <button name="action" value="confirm_sale">Confirmar venda e baixar estoque da Agro</button>
 {% endif %}
 </form>

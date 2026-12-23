@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Comissões · MVet Agro{% endblock %}
+{% block content %}
+<p class="eyebrow">MVet Agro · Posição atual</p>
+<h1>Comissões</h1>
+<p>O saldo soma as liberações dos recebimentos efetivos e desconta os pagamentos. Saldos negativos compensam as próximas liberações do mesmo comissionado.</p>
+<div class="table-wrap"><table><thead><tr><th>Comissionado</th><th>A liberar</th><th>Liberado acumulado</th><th>Pago líquido</th><th>Saldo</th></tr></thead>
+<tbody>{% for row in partners %}
+<tr><td><a href="{% url 'agro_commission_partner' row.person.pk %}">{{ row.person.name }}</a></td>
+<td>R$ {{ row.pending|floatformat:2 }}</td><td>R$ {{ row.released|floatformat:2 }}</td><td>R$ {{ row.paid|floatformat:2 }}</td>
+<td><strong>R$ {{ row.balance|floatformat:2 }}</strong> {% if row.balance < 0 %}a compensar{% elif row.balance > 0 %}a pagar{% else %}quitado{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5">Configure o primeiro comissionado em um canal abaixo.</td></tr>{% endfor %}</tbody></table></div>
+<h2>Regras por canal</h2>
+<div class="table-wrap"><table><thead><tr><th>Canal</th><th>Comissionado</th><th>Base</th><th>Percentual</th><th></th></tr></thead>
+<tbody>{% for channel, rule in channels %}<tr><td>{{ channel }}</td><td>{{ rule.partner|default:'Sem comissão' }}</td>
+<td>{% if rule.partner %}{{ rule.get_basis_display }}{% endif %}</td><td>{% if rule.partner %}{{ rule.percent|floatformat:'-4' }}%{% endif %}</td>
+<td><a href="{% url 'agro_commission_channel' channel.pk %}">Configurar {{ channel }}</a></td></tr>
+{% empty %}<tr><td colspan="5">Nenhum canal ativo.</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

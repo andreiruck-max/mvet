@@ -1,6 +1,9 @@
 from django.urls import path
-from . import views
+from . import agro_views, views
 urlpatterns=[
+    path('agro/', agro_views.index, name='agro_commissions'),
+    path('agro/canal/<int:pk>/', agro_views.channel, name='agro_commission_channel'),
+    path('agro/parceiro/<int:pk>/', agro_views.partner, name='agro_commission_partner'),
     path('apuracao/conferir/', views.check_history, name='commission_check_history'),
     path('apuracao/<int:pk>/titulo/', views.link_title, name='commission_link_title'),
     path('',views.index,name='commissions'),

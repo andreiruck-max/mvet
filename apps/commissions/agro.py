@@ -1,0 +1,158 @@
+"""Agro commissions use the receivable ledger as the single source of receipts."""
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+from apps.core.services import audit
+from apps.finance.models import FinancialOperation
+from apps.inventory.services import domain_lock, number
+from apps.sales.installments import plan_terms
+from apps.sales.models import SalesChannel
+from apps.sales.tax_access import require_agro_configuration
+from .models import AgroPartner, AgroPayment, AgroPlan, AgroRule
+from .services import CENT, ZERO, commission_base, reason_check, rounded, write_sale_cost
+
+
+def manage(actor):
+    require_agro_configuration(actor, 'core.manage_commissions')
+
+
+@transaction.atomic
+def configure(actor, channel, name, basis, percent, previous):
+    manage(actor)
+    domain_lock()
+    channel = SalesChannel.objects.select_for_update().get(pk=channel.pk, company_id=2, active=True)
+    last = AgroRule.objects.filter(channel=channel).order_by('-pk').first()
+    if (last.pk if last else 0) != previous:
+        raise ValidationError('Regra alterada. Reabra a configuração.')
+    name = ' '.join(name.split())
+    if bool(name) != bool(percent):
+        raise ValidationError('Informe nome e percentual positivo ou deixe o nome vazio com percentual zero.')
+    partner = AgroPartner.objects.filter(name__iexact=name).first() if name else None
+    if name and not partner:
+        partner = AgroPartner.objects.create(name=name)
+    if not partner and not last:
+        raise ValidationError('Este canal já está sem comissão.')
+    rule = AgroRule(channel=channel, partner=partner, basis=basis, percent=percent, actor=actor)
+    rule.full_clean(exclude=['partner'] if not partner else [])
+    rule.save()
+    audit(actor, rule, 'agro_commission_rule', {'previous': previous}, {
+        'company_id': 2, 'partner': rule.partner_id, 'channel': channel.pk,
+        'basis': basis, 'rate': str(percent)})
+    return rule
+
+
+def calculate(sale, rule):
+    return rounded(commission_base(sale, rule.basis) * rule.percent / 100)
+
+
+def prepare(sale):
+    rule = AgroRule.objects.filter(channel_id=sale.channel_id).order_by('-pk').first()
+    if not rule or not rule.partner_id:
+        return None
+    if sale.products_amount - sale.discount + sale.shipping_received <= 0:
+        raise ValidationError('Venda com comissão exige valor a receber positivo.')
+    sale.commission = calculate(sale, rule)
+    return rule
+
+
+def bind(sale, rule, actor):
+    plan = AgroPlan.objects.create(rule=rule, sale=sale, original=sale.commission)
+    audit(actor, plan, 'agro_commission_plan', {}, {
+        'company_id': 2, 'sale': sale.pk, 'rule': rule.pk, 'amount': str(sale.commission)})
+
+
+def refresh(sale, actor, reason, *, prior_tax):
+    plan = AgroPlan.objects.select_related('rule').filter(sale=sale, rule__basis='PROFIT').first()
+    if plan and sale.status == 'CONFIRMED':
+        write_sale_cost(sale, actor, calculate(sale, plan.rule), reason[:500],
+                        trigger='TAX' if prior_tax is not None else 'COST')
+
+
+def release(sale, received, basis):
+    """Allocate cumulative principal in due-date order. Conserve cents at term boundaries."""
+    if not received or sale.status != 'CONFIRMED':
+        return ZERO
+    terms = sorted(plan_terms(sale), key=lambda row: row[0])
+    face = sale.products_amount - sale.discount + sale.shipping_received
+    if received >= face:
+        return sale.commission
+    if basis == 'PRODUCTS':
+        return rounded(sale.commission * received / face)
+    result = ZERO
+    for index, (_, amount) in enumerate(terms, 1):
+        target = rounded(sale.commission * index / len(terms))
+        if received < amount:
+            return result + rounded((target - result) * received / amount)
+        result = target
+        received -= amount
+    return result
+
+
+def positions(partners, *, details=False):
+    """Read all partners in a bounded number of queries, including future and reversed receipts."""
+    states = {person.pk: dict(person=person, rows=[], released=ZERO, pending=ZERO, paid=ZERO)
+              for person in partners}
+    plans = AgroPlan.objects.filter(rule__partner_id__in=states, sale__company_id=2).select_related(
+        'sale', 'rule__channel').order_by('-sale__date', '-pk')
+    receipts = FinancialOperation.objects.filter(
+        company_id=2, title__company_id=2, title__source='sale', title__sale__agro_plan__rule__partner_id__in=states,
+        kind='SETTLEMENT', status='POSTED', reversal__isnull=True, date__lte=timezone.localdate())
+    amounts = dict(receipts.values('title__sale_id').annotate(total=Sum('principal')).order_by().values_list(
+        'title__sale_id', 'total'))
+    for plan in plans.iterator(chunk_size=500):
+        state = states[plan.rule.partner_id]
+        sale = plan.sale
+        principal = amounts.get(sale.pk, ZERO)
+        current = sale.commission if sale.status == 'CONFIRMED' else ZERO
+        credit = release(sale, principal, plan.rule.basis)
+        state['released'] += credit
+        state['pending'] += current - credit
+        if details:
+            state['rows'].append(dict(plan=plan, sale=sale, principal=principal, current=current,
+                                      delta=current-plan.original, credit=credit))
+    paid = AgroPayment.objects.filter(partner_id__in=states).values('partner_id').annotate(total=Sum('amount'))
+    for row in paid:
+        states[row['partner_id']]['paid'] = row['total']
+    for state in states.values():
+        state['balance'] = state['released'] - state['paid']
+    return states
+
+
+def statement(partner):
+    state = positions([partner], details=True)[partner.pk]
+    state['payments'] = AgroPayment.objects.filter(partner=partner).select_related('actor', 'reversal').order_by('-pk')
+    return state
+
+
+@transaction.atomic
+def record(actor, partner, key, amount, reason, reverse_id=None):
+    manage(actor)
+    domain_lock()
+    reason = reason_check(reason)
+    original = None
+    if reverse_id:
+        original = AgroPayment.objects.filter(pk=reverse_id, partner=partner, reversal_of=None).first()
+        if not original:
+            raise ValidationError('Pagamento inválido.')
+        amount = -original.amount
+    else:
+        amount = number(amount, CENT)
+    prior = AgroPayment.objects.filter(key=key).first()
+    if prior:
+        if (prior.actor_id, prior.partner_id, prior.amount, prior.reason, prior.reversal_of_id) != (
+                actor.pk, partner.pk, amount, reason, reverse_id):
+            raise ValidationError('Identificador já utilizado em outra operação.')
+        return prior
+    if original and hasattr(original, 'reversal'):
+        raise ValidationError('Pagamento já estornado.')
+    balance = positions([partner])[partner.pk]['balance']
+    if not original and amount > balance:
+        raise ValidationError('Valor superior ao saldo liberado após compensação.')
+    payment = AgroPayment.objects.create(partner=partner, amount=amount, key=key, reason=reason,
+                                         actor=actor, reversal_of=original)
+    audit(actor, payment, 'agro_commission_payment', {'balance': str(balance)}, {
+        'company_id': 2, 'partner': partner.pk, 'amount': str(amount),
+        'balance': str(balance-amount), 'reason': reason, 'reversal': reverse_id})
+    return payment

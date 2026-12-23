@@ -182,7 +182,11 @@ def _post_sale(actor, sale):
     sale.tax_amount,sale.tax_snapshot=calculate_tax(sale)
     sale.cmv=cmv;sale.minimum_margin=company.minimum_margin
     sale.status='CONFIRMED';sale.stock_operation=operation;sale.confirmed_by=actor;sale.confirmed_at=timezone.now();sale.revision+=1
+    from apps.commissions import agro
+    rule = agro.prepare(sale) if sale.company_id == 2 else None
     sale.save()
+    if rule:
+        agro.bind(sale, rule, actor)
     if sale.company_id == 1:
         from apps.commissions.services import create_from_confirmed_sale
         create_from_confirmed_sale(actor=actor,sale=sale)

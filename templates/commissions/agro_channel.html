@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block content %}
+<a href="{% url 'agro_commissions' %}">Comissões da Agro</a>
+<h1>{{ channel }}</h1>
+<p>A nova regra vale para vendas confirmadas após salvar, inclusive pelo Bling. Selecione um nome existente ou digite um novo. Para desativar, limpe o nome e informe zero.</p>
+<form method="post" class="panel">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+<datalist id="partners">{% for person in partners %}<option value="{{ person.name }}"></option>{% endfor %}</datalist>
+{{ form.as_p }}<button>Salvar regra</button></form>
+<h2>Histórico do canal</h2>
+{% for item in history %}<p>{{ item.created_at|date:'d/m/Y H:i' }} · {{ item.actor }} · {{ item.partner|default:'Sem comissão' }} · {{ item.get_basis_display }} · {{ item.percent|floatformat:'-4' }}%</p>{% empty %}<p>Sem regra anterior.</p>{% endfor %}
+{% endblock %}

@@ -6,7 +6,7 @@ Vendas confirmadas, manuais ou do Bling, admitem registro explícito de um títu
 
 Selecione MVet Agro e abra Vendas manuais. Use Nova venda, informe canal, depósito, produtos, valores e regra tributária ou imposto manual. Salve e revise. A confirmação baixa o estoque da Agro na data de hoje. O relatório usa a data comercial. Vendas do Bling continuam na conferência de documentos.
 
-O master pode corrigir o CMV na venda confirmada após conferir a prévia. Mudanças de alíquota seguem a vigência da regra da Agro. Cancelar venda exige motivo e devolve todos os componentes consumidos. Estorne antes qualquer cobertura interempresas ativa. A venda não gera recebível nem comissão nesta entrega.
+O master pode corrigir o CMV na venda confirmada após conferir a prévia. Mudanças de alíquota seguem a vigência da regra da Agro. Cancelar venda exige motivo e devolve todos os componentes consumidos. Estorne antes qualquer cobertura interempresas ativa. O recebível é opcional. A confirmação usa a comissão configurada no canal conforme ADR 0128.
 
 ## Vendas — correção individual do imposto (19/10/2026)
 

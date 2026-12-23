@@ -1497,3 +1497,20 @@ class AgroReviewTests(Fixture, TestCase):
         self.client.post(url, dict(bling_company='2', action='cancel_sale', revision=self.sale.revision,
                                    sale_revision=sale.revision, reason='Cancelamento de teste'))
         self.assertEqual(FinancialTitle.objects.get(sale=sale).status, 'CANCELLED')
+
+    def test_agro_bling_commission_setup_freezes_at_confirmation(self):
+        from apps.commissions.models import AgroPlan
+        url, data = self.ready_sale()
+        config = reverse('agro_commission_channel', args=[data['channel']])
+        rule = dict(sales_company='2', previous=0, name='Vendedor Agro', percent=10, basis='PRODUCTS')
+        self.assertRedirects(self.client.post(config, rule), reverse('agro_commissions'))
+        self.client.post(url, data)
+        self.client.post(url, data)
+        plan = AgroPlan.objects.get()
+        self.assertEqual((plan.sale.company_id, plan.sale.commission, plan.original), (2, 9, 9))
+        self.assertEqual(self.client.get(reverse('agro_sales_report')).context['totals']['commission'], 9)
+        self.assertFalse(FinancialTitle.objects.filter(sale=plan.sale).exists())
+        self.assertRedirects(self.client.post(config, dict(rule, previous=plan.rule_id, name='', percent=0)),
+                             reverse('agro_commissions'))
+        plan.sale.refresh_from_db()
+        self.assertEqual(plan.sale.commission, 9)
