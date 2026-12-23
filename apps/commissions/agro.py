@@ -74,12 +74,27 @@ def release(sale, received, basis):
     """Allocate cumulative principal in due-date order. Conserve cents at term boundaries."""
     if not received or sale.status != 'CONFIRMED':
         return ZERO
-    terms = sorted(plan_terms(sale), key=lambda row: row[0])
     face = sale.products_amount - sale.discount + sale.shipping_received
     if received >= face:
         return sale.commission
     if basis == 'PRODUCTS':
         return rounded(sale.commission * received / face)
+    if sale.commission_installments:
+        from datetime import date
+        from decimal import Decimal
+        terms = sorted((date.fromisoformat(term['due_date']), Decimal(term['amount']))
+                       for term in sale.commission_installments)
+        # Reduce the last installments first when the contract shrinks after a return.
+        remaining = face
+        reduced = []
+        for due, value in terms:
+            if remaining <= 0:
+                break
+            reduced.append((due, min(remaining, value)))
+            remaining -= value
+        terms = reduced
+    else:
+        terms = plan_terms(sale)
     result = ZERO
     for index, (_, amount) in enumerate(terms, 1):
         target = rounded(sale.commission * index / len(terms))

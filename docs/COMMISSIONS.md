@@ -1,3 +1,5 @@
+MVet Agro — Devolução parcial recalcula a comissão pela regra original e ajusta a liberação ao principal líquido. Pagamentos anteriores permanecem no extrato. O excesso é compensado no saldo do parceiro. ADR 0129.
+
 ## MVet Agro — comissão por canal
 
 1. Selecione a Agro e abra Comissões. Em Regras por canal, escolha Configurar. Informe o comissionado, a base e o percentual. Para reunir mais de um canal no mesmo saldo, selecione o mesmo nome cadastrado.

@@ -13,7 +13,8 @@
 {% else %}
 <h1>{{ title.description }}</h1>
 <p>{{ title.counterparty }} · Vencimento {{ title.due_date|date:'d/m/Y' }} · {{ title.display_status }}</p>
-<p>Valor R$ {{ title.amount }} · Principal baixado R$ {{ title.settled }}
+{% if title.customer_credit %}<p class="notice">Crédito do cliente de R$ {{ title.customer_credit|floatformat:2 }}. Confira descontos e retenções do principal antes do reembolso. Nenhuma saída bancária foi registrada.</p>{% endif %}
+<p>Valor do título R$ {{ title.amount }} · Devolvido após o registro R$ {{ title.returned_amount|floatformat:2 }} · Principal baixado R$ {{ title.settled }}
 {% if title.status == 'OPEN' %} · <strong>Saldo R$ {{ title.remaining }}</strong>{% endif %}</p>
 {% if can_receive and title.remaining and title.status == 'OPEN' %}
 <section class="panel"><h2>Baixa parcial ou integral</h2>

@@ -6,6 +6,7 @@
 <form class="actions" method="get">
 <label>Exibir <select name="mode">
 <option value="open">Em aberto</option>
+<option value="credit" {% if mode == 'credit' %}selected{% endif %}>Créditos de clientes</option>
 <option value="all" {% if mode == 'all' %}selected{% endif %}>Todos os títulos</option>
 {% if can_register %}<option value="new" {% if mode == 'new' %}selected{% endif %}>Vendas sem título</option>{% endif %}
 </select></label>
@@ -13,7 +14,7 @@
 {% if mode == 'new' %}<p>Confira o cliente e o valor antes de registrar o vencimento. Estas vendas ainda não compõem o saldo a receber.</p>
 {% elif can_register %}<p><a class="button" href="?mode=new">Registrar título de venda</a></p>{% endif %}
 <div class="table-wrap"><table><thead><tr><th>Venda</th><th>Cliente</th><th>Emissão</th><th>Valor</th>
-{% if mode != 'new' %}<th>Vencimento</th><th>Principal baixado</th><th>Saldo</th><th>Situação</th>{% endif %}</tr></thead>
+{% if mode != 'new' %}<th>Vencimento</th><th>Devolvido</th><th>Principal baixado</th><th>Saldo</th><th>Situação</th>{% endif %}</tr></thead>
 <tbody>{% for row in page %}<tr>
 {% if mode == 'new' %}
 <td><a href="{% url 'agro_receivable' row.pk %}">{{ row.reference }} · #{{ row.pk }}</a></td>
@@ -21,9 +22,9 @@
 {% else %}
 <td><a href="{% url 'agro_receivable' row.sale_id %}">{{ row.description }}</a></td>
 <td>{{ row.counterparty|default:'—' }}</td><td>{{ row.date|date:'d/m/Y' }}</td><td>R$ {{ row.amount|floatformat:2 }}</td>
-<td>{{ row.due_date|date:'d/m/Y' }}</td><td>R$ {{ row.settled|floatformat:2 }}</td>
-<td>{% if row.status == 'OPEN' %}R$ {{ row.remaining|floatformat:2 }}{% else %}—{% endif %}</td><td>{{ row.display_status }}</td>
-{% endif %}</tr>{% empty %}<tr><td colspan="8">Nenhum resultado para estes filtros.</td></tr>{% endfor %}</tbody></table></div>
+<td>{{ row.due_date|date:'d/m/Y' }}</td><td>R$ {{ row.returned_amount|floatformat:2 }}</td><td>R$ {{ row.settled|floatformat:2 }}</td>
+<td>{% if row.customer_credit %}Crédito R$ {{ row.customer_credit|floatformat:2 }}{% elif row.status == 'OPEN' %}R$ {{ row.remaining|floatformat:2 }}{% else %}—{% endif %}</td><td>{{ row.display_status }}</td>
+{% endif %}</tr>{% empty %}<tr><td colspan="{% if mode == 'new' %}4{% else %}9{% endif %}">Nenhum resultado para estes filtros.</td></tr>{% endfor %}</tbody></table></div>
 <nav class="actions">{% if page.has_previous %}<a href="?mode={{ mode }}&q={{ q|urlencode }}&page={{ page.previous_page_number }}">Anterior</a>{% endif %}
 {% if page.has_next %}<a href="?mode={{ mode }}&q={{ q|urlencode }}&page={{ page.next_page_number }}">Próxima</a>{% endif %}</nav>
 {% endblock %}

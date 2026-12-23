@@ -129,3 +129,28 @@ class IntercompanyTests(Fixture, TestCase):
         self.assertEqual(self.client.post(self.url, data).status_code, 302)
         self.assertEqual(self.group().context['display'][-1][1][-1], sale.contribution - D('2.50'))
         self.assertEqual(number, StockMovement.objects.count())
+
+    def test_partial_return_restores_original_spread(self):
+        from uuid import uuid4
+        from apps.sales.models import SalesChannel, Sale
+        self.select('2')
+        channel = SalesChannel.objects.create(company_id=2, name='Agro')
+        form = {'sales_company': '2', 'key': str(uuid4()), 'revision': 0,
+                'channel': channel.pk, 'location': self.location.pk, 'products_amount': '100',
+                'form-TOTAL_FORMS': 1, 'form-INITIAL_FORMS': 0,
+                'form-0-product': self.product.pk, 'form-0-quantity': '2',
+                'extras-TOTAL_FORMS': 0, 'extras-INITIAL_FORMS': 0}
+        self.client.post(reverse('agro_manual_new'), form)
+        sale = Sale.objects.get(company_id=2)
+        self.client.post(reverse('agro_manual_detail', args=[sale.pk]),
+                         dict(sales_company='2', revision=1, action='confirm'))
+        sale.refresh_from_db()
+        self.assertEqual(trace(invoices()).realized[sale.date], 15)
+        route = reverse('agro_return', args=[sale.pk])
+        data = dict(sales_company='2', key=str(uuid4()), revision=sale.revision,
+                    item_id=sale.items.get().pk, quantity='1', amount='50', manual_tax='0', reason='Retorno')
+        preview = self.client.post(route, data)
+        self.assertRedirects(self.client.post(route, dict(data, action='confirm', token=preview.context['token'])), route)
+        ledger = trace(invoices())
+        self.assertEqual(ledger.realized[sale.date], D('7.50'))
+        self.assertEqual(ledger.balances[2, self.product.pk, self.location.pk], D('7.50'))

@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Devolução parcial · MVet Agro{% endblock %}
+{% block content %}
+<header class="page-heading"><div><p class="eyebrow">MVet Agro · {{ sale.reference }} · {{ sale.customer_name }}</p>
+<h1>Devolução parcial</h1></div>
+{% if sale.source == 'manual' %}<a href="{% url 'agro_manual_detail' sale.pk %}">Voltar à venda</a>{% endif %}</header>
+<form class="panel" method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+<p>Informe o valor dos produtos já descontado o abatimento correspondente, sem frete. Frete, taxas, DIFAL e demais despesas permanecem na venda.</p>
+{% if summary %}
+{% for field in form %}{{ field.as_hidden }}{% endfor %}
+<input type="hidden" name="token" value="{{ token }}">
+<h2>Confira antes de confirmar</h2>
+<p>{{ product }} · Retorno de {{ form.quantity.value }} un. para {{ sale.location }} em {{ summary.day }}.</p>
+<p>{{ form.reason.value }}</p>
+<p>Devolução de R$ {{ summary.amount }} · Receita restante R$ {{ summary.revenue }}</p>
+<p>Redução de imposto R$ {{ summary.tax }} · Imposto restante R$ {{ summary.net_tax }}</p>
+{% if costs %}<p>Custo devolvido R$ {{ summary.cost|floatformat:2 }} · CMV restante R$ {{ summary.net_cost|floatformat:2 }}</p>{% endif %}
+{% if finance and summary.title %}<p>Título líquido R$ {{ summary.net }} · Baixado R$ {{ summary.settled }} · Saldo a receber R$ {{ summary.remaining }} · Crédito do cliente R$ {{ summary.credit }}</p>{% endif %}
+<p>O resultado muda na competência da venda. A confirmação bloqueia o cancelamento integral e a correção manual de CMV. Não há emissão de nota nem reembolso automático.</p>
+<button name="action" value="confirm">Confirmar devolução</button> <a href="{% url 'agro_return' sale.pk %}">Recomeçar</a>
+{% else %}{{ form.as_p }}<button name="action" value="preview">Conferir devolução</button>{% endif %}
+</form>
+<section class="panel"><h2>Histórico de devoluções</h2>
+{% for row in history %}<p>{{ row.operation.date|date:"d/m/Y" }} · {{ row.item.sku_snapshot }} · {{ row.quantity|floatformat:"-4" }} un. · R$ {{ row.amount }} · {{ row.operation.reason }}</p>{% empty %}Nenhuma devolução registrada.{% endfor %}</section>
+{% endblock %}

@@ -1,3 +1,5 @@
+MVet Agro — A devolução parcial recompõe o depósito de venda na data da confirmação pelo consumo original e custo proporcional corrigido. A composição atual do kit não altera os componentes devolvidos. ADR 0129.
+
 ## Compra externa da Agro
 
 O recebimento aumenta a quantidade física e o saldo da Agro no depósito. A avaliação da Mercadovet permanece separada. Ao cancelar uma compra recebida, o MVet registra o movimento inverso na data atual no depósito original. Movimentos posteriores ativos do mesmo produto na Agro bloqueiam o cancelamento, inclusive em outro depósito. Consulte as ADRs 0108 e 0110.

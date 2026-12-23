@@ -6,7 +6,7 @@
 <p>{{ sale.date|date:'d/m/Y' }} · {{ sale.customer_name }} · {{ sale.channel|default:'Sem canal' }} · {{ sale.location|default:'Sem depósito' }}</p></div>
 <a href="{% url 'agro_manual' %}">Vendas manuais</a></header>
 <section class="panel"><h2>Produtos</h2>
-{% for item in items %}<p>{{ item.quantity|floatformat:'-4' }} × {% if item.sku_snapshot %}{{ item.sku_snapshot }} · {{ item.name_snapshot }}{% else %}{{ item.product }}{% endif %}</p>{% empty %}Inclua produtos para confirmar.{% endfor %}
+{% for item in items %}<p> {% if returned %}Saldo {{ item.return_balance|floatformat:'-4' }} de {% endif %}{{ item.quantity|floatformat:'-4' }} × {% if item.sku_snapshot %}{{ item.sku_snapshot }} · {{ item.name_snapshot }}{% else %}{{ item.product }}{% endif %}</p>{% empty %}Inclua produtos para confirmar.{% endfor %}
 <p>Produtos R$ {{ sale.products_amount }} · Desconto R$ {{ sale.discount }} · Frete recebido R$ {{ sale.shipping_received }} · Ajuste R$ {{ sale.revenue_adjustment }}</p>
 <strong>Receita R$ {{ sale.revenue|floatformat:2 }}</strong>
 <p>Frete pago R$ {{ sale.shipping_paid }} · Taxas R$ {{ sale.fees }} · DIFAL R$ {{ sale.difal }} · Outros custos R$ {{ sale.other_costs }}</p>
@@ -17,13 +17,14 @@
 {% if sale.notes %}<p>{{ sale.notes }}</p>{% endif %}
 {% if sale.status == 'CANCELLED' %}<p>Cancelamento · {{ sale.cancellation_reason }}</p>{% endif %}</section>
 {% if can_collect and sale.status == 'CONFIRMED' %}<a class="button" href="{% url 'agro_receivable' sale.pk %}">Contas a receber</a>{% endif %}
-{% if user.is_superuser and sale.status == 'CONFIRMED' %}<a class="button" href="{% url 'agro_manual_cost' sale.pk %}">Corrigir CMV</a>{% endif %}
+{% if show_agro_returns and sale.status == 'CONFIRMED' %}<a class="button" href="{% url 'agro_return' sale.pk %}">Devolução parcial</a>{% endif %}
+{% if not returned and user.is_superuser and sale.status == 'CONFIRMED' %}<a class="button" href="{% url 'agro_manual_cost' sale.pk %}">Corrigir CMV</a>{% endif %}
 {% if access.operate_sales and sale.status != 'CANCELLED' %}
 <form class="panel" method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2"><input type="hidden" name="revision" value="{{ sale.revision }}">
 {% if sale.status == 'DRAFT' %}<p>A confirmação baixa o estoque da Agro hoje. A comissão segue a regra do canal. O registro de contas a receber é separado.</p>
 <a class="button" href="{% url 'agro_manual_edit' sale.pk %}">Editar rascunho</a>
 {% if access.confirm_sales %}<button name="action" value="confirm">Confirmar venda</button>{% endif %}{% endif %}
-{% if access.cancel_sales %}<details><summary>Cancelar venda</summary><p>O cancelamento integral devolve ao estoque os itens já baixados.</p>
+{% if access.cancel_sales and not returned %}<details><summary>Cancelar venda</summary><p>O cancelamento integral devolve ao estoque os itens já baixados.</p>
 <label>Motivo <input name="reason" maxlength="500"></label><button name="action" value="cancel">Confirmar cancelamento</button></details>{% endif %}
 </form>{% endif %}
 {% endblock %}

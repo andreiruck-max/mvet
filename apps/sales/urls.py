@@ -2,8 +2,9 @@ from apps.reporting.group_review import review
 from apps.reporting.company_dre import statement
 from apps.reporting.agro_sales import report as agro_sales_report
 from django.urls import path
-from . import agro_manual, supply_views, views
+from . import agro_manual, agro_return_views, supply_views, views
 urlpatterns=[
+    path('agro/vendas/<int:pk>/devolucao/', agro_return_views.detail, name='agro_return'),
     path('agro/manuais/', agro_manual.index, name='agro_manual'),
     path('agro/manuais/produtos/', agro_manual.products, name='agro_manual_products'),
     path('agro/manuais/nova/', agro_manual.edit, name='agro_manual_new'),

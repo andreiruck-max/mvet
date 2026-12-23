@@ -9,7 +9,7 @@ from django.db.models import Prefetch
 from apps.inventory.models import StockMovement
 from apps.inventory.services import _fingerprint, quant
 from apps.purchases.models import GroupInvoiceTransfer
-from apps.sales.models import AgroCoverage, GroupReview, Sale, SupplyPosting
+from apps.sales.models import AgroCoverage, AgroReturn, GroupReview, Sale, SupplyPosting
 
 ZERO = Decimal(0)
 
@@ -137,6 +137,10 @@ def trace(docs):
         'quantity', 'operation__sale_confirmation__date', 'operation__reversal_of__kind')
     released = defaultdict(Decimal)
     carried = defaultdict(Decimal)
+    partial = {leg['receipt']: (leg['issue'], Decimal(leg['quantity']))
+               for legs in AgroReturn.objects.values_list('legs', flat=True).iterator() for leg in legs}
+    issued = {}
+    returned = defaultdict(Decimal)
     active_issues = {out.pk for out, _, _ in receipts.values()}
     for pk, op, kind, day, prior, undone, owner, product, location, before, qty, sold, prior_kind in movements.iterator():
         cell = owner, product, location
@@ -181,6 +185,21 @@ def trace(docs):
                 result.warnings.add('Transferência de saldo com margem para depósito negativo. Revisar a origem.')
             result.balances[cell] += transported
             continue
+        if kind == 'PARTIAL_RETURN':
+            if pk not in partial:
+                result.warnings.add('Devolução sem vínculo de origem. Conferir o estoque.')
+                continue
+            issue, units = partial[pk]
+            if issue in issued:
+                volume, margin, original_day = issued[issue]
+                used = returned[issue]
+                restored = quant(margin * (used + units) / volume) - quant(margin * used / volume)
+                returned[issue] += units
+                result.balances[cell] += restored
+                result.realized[original_day] -= restored
+                if before < 0:
+                    result.warnings.add('Devolução sobre saldo negativo. Conferir a destinação da margem.')
+            continue
         spread = result.balances.get(cell, ZERO)
         if not spread:
             continue
@@ -197,6 +216,7 @@ def trace(docs):
         if kind in ('TRANSFER', 'SPLIT'):
             carried[op] += part
         elif kind == 'SALE_OUT' and not undone:
+            issued[pk] = (-qty, part, sold or day)
             result.realized[sold or day] += part
         elif kind != 'SUPPLY_ISSUE' and not undone and part:
             result.warnings.add('Saída avulsa com margem interna. Conferir a classificação da baixa.')

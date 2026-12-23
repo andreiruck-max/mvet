@@ -1,3 +1,5 @@
+MVet Agro — Em Contas a receber, o saldo deduz as devoluções registradas após a criação do título. Use Créditos de clientes para conferir principal baixado em excesso, descontos e retenções. A devolução não movimenta a conta bancária. ADR 0129.
+
 ## Contas a receber da MVet Agro
 
 Em Financeiro → Contas a receber, abra Registrar título de venda. Filtre por cliente ou NF, selecione a venda confirmada, confira o valor e informe o vencimento. A lista de vendas sem título inclui vendas manuais e do Bling. Ela não integra o total em aberto. A venda manual também tem um atalho para o título.

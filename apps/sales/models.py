@@ -101,6 +101,10 @@ class Sale(models.Model):
         return 'ALERTA' if self.margin_percent < self.minimum_margin else 'POSITIVA'
 
 class SaleItem(models.Model):
+    @property
+    def return_balance(self):
+        return self.quantity - sum(r.quantity for r in self.partial_returns.all())
+
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
     sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name='items')
     product = models.ForeignKey(Product, on_delete=models.PROTECT)
@@ -345,3 +349,24 @@ class GroupReview(Immutable):
                 models.Q(sale__isnull=False, decision='INTERNAL', amount=None, access_key__regex=r'^[0-9]{44}$')
             ), name='group_review_shape'),
         ]
+
+
+class AgroReturn(Immutable):
+    """One returned sale line, with its original stock, revenue and cost references."""
+    key = models.UUIDField(unique=True)
+    item = models.ForeignKey(SaleItem, on_delete=models.PROTECT, related_name='partial_returns')
+    operation = models.OneToOneField(StockOperation, on_delete=models.PROTECT, related_name='partial_return')
+    title = models.ForeignKey('finance.FinancialTitle', null=True, on_delete=models.PROTECT,
+                              related_name='partial_returns')
+    correction = models.OneToOneField(SaleCorrection, on_delete=models.PROTECT, related_name='partial_return')
+    cost_revision = models.OneToOneField(SaleCostRevision, on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=18, decimal_places=4)
+    amount = money('Valor líquido devolvido')
+    cost = models.DecimalField(max_digits=24, decimal_places=6)
+    tax = money('Redução de imposto')
+    legs = models.JSONField()
+
+    class Meta:
+        default_permissions = ()
+        constraints = [models.CheckConstraint(condition=models.Q(quantity__gt=0, amount__gt=0, cost__gte=0,
+                                                                  tax__gte=0), name='agro_return_values')]

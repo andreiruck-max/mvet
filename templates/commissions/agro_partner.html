@@ -17,7 +17,7 @@
 <td>{{ row.principal|floatformat:2 }}</td><td>{{ row.plan.original|floatformat:2 }}</td><td>{{ row.delta|floatformat:2 }}
 {% if row.changes %}<details><summary>Revisões</summary>
 {% for change in row.changes %}<p>{{ change.created_at|date:'d/m/Y H:i' }} · R$ {{ change.before.commission|floatformat:2 }} → R$ {{ change.after.commission|floatformat:2 }}
-{% if change.after.commission_trigger == 'TAX' %} · Alteração de imposto{% else %} · Revisão de custo{% endif %}</p>{% endfor %}
+{% if change.after.commission_trigger == 'RETURN' %} · Devolução parcial{% elif change.after.commission_trigger == 'TAX' %} · Alteração de imposto{% else %} · Revisão de custo{% endif %}</p>{% endfor %}
 </details>{% endif %}</td><td>{{ row.current|floatformat:2 }}</td><td>{{ row.credit|floatformat:2 }}</td></tr>
 {% empty %}<tr><td colspan="9">Nenhuma venda vinculada.</td></tr>{% endfor %}</tbody></table></div>
 {% if rows.has_previous %}<a href="?page={{ rows.previous_page_number }}">Anterior</a>{% endif %}

@@ -1514,3 +1514,22 @@ class AgroReviewTests(Fixture, TestCase):
                              reverse('agro_commissions'))
         plan.sale.refresh_from_db()
         self.assertEqual(plan.sale.commission, 9)
+
+    def test_partial_return_agro(self):
+        from decimal import Decimal
+        from uuid import uuid4
+        from apps.inventory.models import StockBalance
+        url, data = self.ready_sale()
+        self.client.post(url, data)
+        sale = Sale.objects.get(company_id=2)
+        route = reverse('agro_return', args=[sale.pk])
+        self.assertContains(self.client.get(url), route)
+        form = dict(sales_company='2', key=str(uuid4()), revision=sale.revision, item_id=sale.items.get().pk,
+                    quantity='1', amount='45', reason='Devolução de uma unidade')
+        preview = self.client.post(route, form)
+        self.assertContains(preview, 'Confirmar devolução')
+        self.assertRedirects(self.client.post(route, dict(form, action='confirm', token=preview.context['token'])), route)
+        sale.refresh_from_db()
+        self.assertEqual((sale.effective_cmv, sale.tax_amount), (Decimal('56.25'), Decimal('2.93')))
+        self.assertEqual(StockBalance.objects.get(company_id=1).quantity, 10)
+        self.assertEqual(StockBalance.objects.get(company_id=2).quantity, 1)

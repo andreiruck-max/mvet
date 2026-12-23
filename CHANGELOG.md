@@ -1,3 +1,5 @@
+MVet 3.0 — Devoluções parciais de vendas da Agro, com prévia, retorno ao depósito, recálculo do resultado e crédito por excesso de principal. Migrações inventory 0018 e sales 0035. ADR 0129.
+
 MVet 3.0 — Comissão por canal na Agro, liberação pelo recebimento, compensação após revisão de imposto e CMV, controle de pagamentos e estornos. Migrações commissions 0009 e 0010 e sales 0034. Preservado o catálogo histórico de permissões.
 
 MVet 3.0 — Agro permite registrar um título por venda confirmada, baixar parcial ou integralmente, estornar e abrir a origem pelo extrato. Migração finance 0017. Restauradas as sugestões de canal e regra tributária no formulário de nova venda por empresa.

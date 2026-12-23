@@ -359,7 +359,7 @@ def register_agro_receivable(*, actor, sale_id, revision, due_date):
         raise ValidationError('Confira o valor positivo e o vencimento a partir da venda.')
     previous = Title.objects.filter(company_id=2, sale=sale).first()
     if previous:
-        if previous.due_date != due_date or previous.amount != amount or previous.status != 'OPEN':
+        if previous.due_date != due_date or previous.amount - previous.returned_amount != amount or previous.status != 'OPEN':
             raise ValidationError('Já existe um título diferente para esta venda.')
         return previous
     title = Title(company_id=2, sale=sale, source='sale', category='PRINCIPAL', actor=actor,

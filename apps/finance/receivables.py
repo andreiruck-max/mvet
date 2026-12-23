@@ -4,7 +4,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from decimal import Decimal
 from django.db.models import F, Q, Sum
+from django.db.models.functions import Coalesce
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -28,7 +30,8 @@ def allowed(user, *codes):
 
 def titles():
     return FinancialTitle.objects.filter(company_id=2, direction='RECEIVE', source='sale',
-                                         sale__company_id=2).select_related('sale')
+                                         sale__company_id=2).select_related('sale').annotate(
+        returned_total=Coalesce(Sum('partial_returns__amount'), Decimal(0))).order_by('due_date', 'pk')
 
 
 def stale(request):
@@ -57,8 +60,10 @@ def index(request):
         if q:
             rows = rows.filter(Q(counterparty__icontains=q) | Q(sale__invoice_number__icontains=q))
         if mode == 'open':
-            rows = rows.filter(status='OPEN', settled__lt=F('amount'))
-            total = rows.aggregate(value=Sum(F('amount') - F('settled')))['value'] or 0
+            rows = rows.filter(status='OPEN', settled__lt=F('amount')-F('returned_total'))
+            total = rows.aggregate(value=Sum(F('amount') - F('settled') - F('returned_total')))['value'] or 0
+        elif mode == 'credit':
+            rows = rows.filter(status='OPEN', settled__gt=F('amount')-F('returned_total'))
         elif mode != 'all':
             raise Http404
     return render(request, 'finance/receivables.html', {

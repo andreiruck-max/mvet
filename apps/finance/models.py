@@ -86,12 +86,25 @@ class FinancialTitle(models.Model):
         indexes = [models.Index(fields=['status','due_date'])]
 
     @property
+    def returned_amount(self):
+        if self.company_id != 2 or self.source != 'sale':
+            return Decimal(0)
+        if hasattr(self, 'returned_total'):
+            return self.returned_total
+        return self.partial_returns.aggregate(value=models.Sum('amount'))['value'] or Decimal(0)
+
+    @property
     def remaining(self):
-        return self.amount-self.settled
+        return max(Decimal(0), self.amount-self.settled-self.returned_amount)
+
+    @property
+    def customer_credit(self):
+        return max(Decimal(0), self.settled+self.returned_amount-self.amount)
 
     @property
     def display_status(self):
         if self.status=='CANCELLED': return 'Cancelado'
+        if self.customer_credit: return 'Crédito do cliente'
         future = self.operations.filter(kind='SETTLEMENT', date__gt=timezone.localdate(), reversal__isnull=True).exists() if self.settled else False
         if future: return 'Baixa futura' if not self.remaining else 'Parcial · baixa futura'
         if not self.remaining: return 'Pago' if self.direction=='PAY' else 'Recebido'

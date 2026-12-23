@@ -250,7 +250,7 @@ class ManualAgroTests(Fixture, TestCase):
         self.client.post(self.receivable, dict(sales_company='2', action='register',
                          revision=2, due_date=self.sale.date))
 
-    def receive_agro(self, amount, days=0):
+    def receive_agro(self, amount, days=0, *, rejected=False):
         from datetime import timedelta
         from apps.finance.models import FinancialAccount
         account, _ = FinancialAccount.objects.get_or_create(company_id=2, name='Agro',
@@ -258,7 +258,11 @@ class ManualAgroTests(Fixture, TestCase):
         data = dict(action='receive', sales_company='2', key=uuid4(),
                     revision=FinancialTitle.objects.get().revision, date=self.sale.date + timedelta(days=days),
                     principal=amount, interest=0, discount=0, actual=amount, account=account.pk)
-        self.assertRedirects(self.client.post(self.receivable, data), self.receivable)
+        response = self.client.post(self.receivable, data)
+        if rejected:
+            self.assertTrue(response.context["form"].non_field_errors())
+        else:
+            self.assertRedirects(response, self.receivable)
 
     def test_profit_automatic_adjustments_and_payment(self):
         from decimal import Decimal as D
@@ -366,3 +370,159 @@ class ManualAgroTests(Fixture, TestCase):
         self.client.force_login(self.operator)
         self.select('2')
         self.assertEqual(self.client.get(reverse('agro_commissions')).status_code, 200)
+
+    def return_data(self, **changes):
+        self.sale.refresh_from_db()
+        self.return_url = reverse('agro_return', args=[self.sale.pk])
+        data = dict(sales_company='2', key=str(uuid4()), revision=self.sale.revision,
+                    item_id=self.sale.items.get().pk, quantity='1', amount='50', reason='Troca de produto')
+        data.update(changes)
+        return data
+
+    def preview_return(self, **changes):
+        data = self.return_data(**changes)
+        response = self.client.post(self.return_url, data)
+        self.assertContains(response, 'Confirmar devolução', msg_prefix=str(response.context['form'].errors))
+        return dict(data, action='confirm', token=response.context['token'])
+
+    def test_partial_return(self):
+        from decimal import Decimal as D
+        from .models import AgroReturn
+        from apps.finance.models import FinancialEntry
+        self.commission_sale()
+        self.receive_agro(80)
+        entries = FinancialEntry.objects.count()
+        data = self.preview_return()
+        self.assertContains(self.client.get(self.detail), self.return_url)
+        self.assertFalse(AgroReturn.objects.exists())
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.return_url, data), self.return_url)
+        self.assertEqual(AgroReturn.objects.count(), 1)
+        self.sale.refresh_from_db()
+        self.balance.refresh_from_db()
+        self.assertEqual((self.balance.quantity, self.balance.value), (2, 20))
+        self.assertEqual((self.sale.revenue, self.sale.effective_cmv, self.sale.tax_amount,
+                          self.sale.commission), (50, 10, D('3.50'), D('3.35')))
+        title = FinancialTitle.objects.get()
+        self.assertEqual((title.amount, title.remaining, title.customer_credit), (100, 0, 30))
+        self.assertEqual(FinancialEntry.objects.count(), entries)
+        self.assertEqual(self.client.get(self.partner_url).context['balance'], D('3.35'))
+        self.assertEqual(self.client.get(reverse('agro_receivables')).context['total'], 0)
+        self.assertContains(self.client.get(reverse('agro_receivables'), {'mode':'credit'}), self.receivable)
+        self.client.post(self.detail, dict(self.post, revision=self.sale.revision, action='cancel', reason='Erro'))
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status, 'CONFIRMED')
+
+    def test_return_guard_and_stale_preview(self):
+        from .models import AgroReturn
+        self.commission_sale()
+        for changes in [dict(quantity='2'), dict(quantity='3'), dict(amount='100'), dict(amount='0'),
+                        dict(quantity='0'), dict(manual_tax='1'), dict(item_id=999999)]:
+            data = self.return_data(**changes)
+            self.assertNotContains(self.client.post(self.return_url, data), 'Confirmar devolução')
+        data = self.preview_return()
+        self.assertContains(self.client.post(self.return_url, dict(data, token='bad')), 'Prévia inválida')
+        self.assertContains(self.client.post(self.return_url, dict(data, amount='40')), 'Valores alterados')
+        self.receive_agro(20)
+        self.assertContains(self.client.post(self.return_url, data), 'Valores alterados')
+        self.assertEqual(self.client.post(self.return_url, dict(data, sales_company=1)).status_code, 409)
+        for selection in ['1', 'group']:
+            self.select(selection)
+            self.assertEqual(self.client.post(self.return_url, data).status_code, 403)
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2, active=True,
+                                        rules={'core.view_sales': True, 'core.operate_sales': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.post(self.return_url, data).status_code, 403)
+        self.assertFalse(AgroReturn.objects.exists())
+
+    def test_multiple_returns_receivable_and_rollback(self):
+        from unittest.mock import patch
+        from .models import AgroReturn
+        self.commission_sale('PRODUCTS')
+        self.receive_agro(20)
+        data = self.preview_return(quantity='0.5', amount='25')
+        with patch('apps.sales.agro_returns.record_revision', side_effect=RuntimeError), self.assertRaises(RuntimeError):
+            self.client.post(self.return_url, data)
+        self.assertFalse(AgroReturn.objects.exists())
+        self.assertEqual(StockMovement.objects.filter(company_id=2).count(), 1)
+        for _ in range(2):
+            data = self.preview_return(quantity='0.5', amount='25')
+            self.assertRedirects(self.client.post(self.return_url, data), self.return_url)
+        self.assertEqual(self.client.get(reverse('agro_receivables')).context['total'], 30)
+        self.assertEqual(self.client.get(self.partner_url).context['balance'], 2)
+        self.receive_agro(31, rejected=True)
+        self.assertEqual(FinancialTitle.objects.get().remaining, 30)
+        self.receive_agro(30)
+        self.assertEqual(FinancialTitle.objects.get().remaining, 0)
+        self.assertEqual(self.client.get(self.partner_url).context['balance'], 5)
+        self.balance.refresh_from_db()
+        self.assertEqual((self.balance.quantity, self.balance.value), (2, 20))
+
+    def test_manual_tax_and_late_title(self):
+        self.data.update(tax_override='8', tax_reason='Ajuste da NF', tax_rule='')
+        self.create()
+        self.client.post(self.detail, self.post)
+        data = self.preview_return(manual_tax='3')
+        self.assertRedirects(self.client.post(self.return_url, data), self.return_url)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.tax_amount, 5)
+        self.client.post(reverse('agro_receivable', args=[self.sale.pk]), dict(
+            sales_company='2', action='register', revision=self.sale.revision, due_date=self.sale.date))
+        title = FinancialTitle.objects.get()
+        self.assertEqual((title.amount, title.remaining), (50, 50))
+
+    def test_return_future_receipt(self):
+        self.commission_sale()
+        self.receive_agro(15, 1)
+        data = self.return_data()
+        self.assertContains(self.client.post(self.return_url, data), 'Estorne a baixa futura')
+        undo = reverse('agro_receive_reverse', args=[self.sale.pk, FinancialTitle.objects.get().operations.get().pk])
+        self.client.post(undo, dict(date=self.sale.date, reason='Antecipado', sales_company='2'))
+        self.assertContains(self.client.post(self.return_url, data), 'Confirmar devolução')
+
+    def test_return_outstanding(self):
+        from apps.purchases.agro_coverage import outstanding
+        self.create()
+        self.client.post(self.detail, self.post)
+        self.data.update({'key': str(uuid4()), 'form-0-quantity': '4'})
+        self.client.post(self.url, self.data)
+        self.sale = Sale.objects.filter(company_id=2).latest("pk")
+        self.detail = reverse("agro_manual_detail", args=[self.sale.pk])
+        response = self.client.post(self.detail, self.post, follow=True)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status, "CONFIRMED", [str(m) for m in response.context["messages"]])
+        data = self.preview_return(amount='10')
+        self.assertRedirects(self.client.post(self.return_url, data), self.return_url)
+        self.balance.refresh_from_db()
+        self.assertEqual(self.balance.quantity, -2)
+        self.assertEqual(list(outstanding(self.product, self.location, 2))[0][1], 2)
+
+    def test_return_kit_historical_parts_and_corrected_cost(self):
+        from decimal import Decimal as D
+        from apps.products.models import Product, ProductComposition
+        kit = Product.objects.create(sku='KIT-TEST', name='Kit teste', kind='KIT')
+        other = Product.objects.create(sku='PART', name='Componente')
+        StockBalance.objects.create(company_id=2, location=self.location, product=other,
+                                    quantity=4, value=20, average_cost=5)
+        ProductComposition.objects.create(kit=kit, component=self.product, quantity=1)
+        ProductComposition.objects.create(kit=kit, component=other, quantity=2)
+        self.data['form-0-product'] = kit.pk
+        self.commission_sale()
+        ProductComposition.objects.filter(kit=kit).update(quantity=3)
+        url = reverse('agro_manual_cost', args=[self.sale.pk])
+        change = dict(key=str(uuid4()), revision=2, reason='Custo corrigido', sales_company='2')
+        change[f'cost_{self.sale.items.get().pk}'] = '22'
+        preview = self.client.post(url, change)
+        self.client.post(url, dict(change, confirm=1, preview_token=preview.context['preview_token']))
+        data = self.preview_return()
+        self.assertRedirects(self.client.post(self.return_url, data), self.return_url)
+        self.sale.refresh_from_db()
+        self.assertEqual((self.sale.cmv, self.sale.effective_cmv), (40, 22))
+        entries = StockMovement.objects.filter(operation__kind='PARTIAL_RETURN')
+        self.assertEqual(list(entries.order_by('product_id').values_list('quantity','value')), [(1, 11), (2, 11)])
+        self.client.post(reverse('agro_tax_change', args=[self.data['tax_rule']]),
+                         dict(sales_company='2', effective_from=self.sale.date, rate='9', base='REVENUE',
+                              reason='Revisão após retorno', revision=0))
+        self.sale.refresh_from_db()
+        self.assertEqual((self.sale.tax_amount, self.sale.commission), (D('4.50'), D('2.05')))

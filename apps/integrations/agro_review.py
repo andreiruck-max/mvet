@@ -305,6 +305,7 @@ def review(request, kind, pk):
                 alias_form.fields['code'].choices = [(k,v) for k,v in alias_form.fields['code'].choices if k in missing]
                 alias_form.fields['product'].widget = forms.Select(choices=alias_form.fields['product'].choices)
     return render(request, 'integrations/agro_review.html', {
+        'has_return': not purchase and invoice.sale_id and invoice.sale.items.filter(partial_returns__isnull=False).exists(),
         'preparation': preparation, 'alias_form': alias_form, 'decision_form': decision_form,
         'categories': categories, 'has_stock': has_stock, 'has_expenses': has_expenses,
         'stock_total': sum(line.allocated_total for line in saved),

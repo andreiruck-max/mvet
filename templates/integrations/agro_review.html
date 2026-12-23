@@ -145,6 +145,7 @@
 <section class="panel">
 <h2>Conferência da saída · {{ invoice.get_status_display }}</h2>
 {% if invoice.sale_id %}
+{% if show_agro_returns and invoice.sale.status == 'CONFIRMED' %}<a href="{% url 'agro_return' invoice.sale_id %}">Devolução parcial</a>{% endif %}
 <h3>Venda #{{ invoice.sale_id }} · {{ invoice.sale.get_status_display }}</h3>
 {% if invoice.discrepancy %}<p class="notice">A nota mudou no Bling. A venda preserva os valores confirmados.</p>{% endif %}
 {% if perms.core.view_sales or perms.core.operate_sales %}
@@ -152,6 +153,7 @@
 {% if perms.core.view_costs %}<p>CMV R$ {{ invoice.sale.effective_cmv|floatformat:2 }}</p>{% endif %}
 {% if perms.core.view_margins %}<p>Contribuição R$ {{ invoice.sale.contribution|floatformat:2 }}</p>{% endif %}
 {% if invoice.sale.status == 'CANCELLED' %}<p>Motivo do cancelamento · {{ invoice.sale.cancellation_reason }}</p>
+{% elif has_return %}<p>Há devoluções parciais. Cancelamento integral bloqueado.</p>
 {% elif perms.core.cancel_sales and perms.core.operate_sales %}
 <details><summary>Cancelar venda na Agro</summary>
 <form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
