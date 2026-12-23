@@ -173,6 +173,8 @@ def trace(docs):
             # Movement value includes provisional inventory. Restore the fiscal total.
             result.balances[cell] += values[pk] - documented - (original - allocated)
             continue
+        if prior_kind == 'PARTIAL_RETURN' or kind == 'PARTIAL_RETURN' and undone:
+            continue
         if prior and kind != 'SALE_OUT':
             restored = released.pop((prior, product, location), ZERO)
             if restored and before < 0:

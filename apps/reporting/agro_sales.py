@@ -115,7 +115,7 @@ def report(request):
             company = Company.objects.get(pk=2)
         else:
             page = Paginator(rows, 50).get_page(request.GET.get('page'))
-            page.object_list = list(page.object_list.prefetch_related('items__partial_returns'))
+            page.object_list = list(page.object_list.prefetch_related('items__partial_returns__operation__reversal'))
             context.update(page=page, totals=totals, data=data)
     if not fmt:
         return render(request, 'sales/agro_report.html', context)

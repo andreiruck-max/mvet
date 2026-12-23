@@ -145,7 +145,7 @@
 <section class="panel">
 <h2>Conferência da saída · {{ invoice.get_status_display }}</h2>
 {% if invoice.sale_id %}
-{% if show_agro_returns and invoice.sale.status == 'CONFIRMED' %}<a href="{% url 'agro_return' invoice.sale_id %}">Devolução parcial</a>{% endif %}
+{% if show_agro_returns and invoice.sale.status == 'CONFIRMED' %}<a href="{% url 'agro_return' invoice.sale_id %}">Devolução parcial ou total</a>{% endif %}
 <h3>Venda #{{ invoice.sale_id }} · {{ invoice.sale.get_status_display }}</h3>
 {% if invoice.discrepancy %}<p class="notice">A nota mudou no Bling. A venda preserva os valores confirmados.</p>{% endif %}
 {% if perms.core.view_sales or perms.core.operate_sales %}

@@ -75,7 +75,7 @@ class CompanyContextMiddleware:
         elif name in {'group_stock', 'group_dre'}:
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
-        elif name in {'agro_return', 'agro_commissions', 'agro_commission_channel', 'agro_commission_partner', 'agro_receivables', 'agro_receivable', 'agro_receive_reverse', 'agro_manual', 'agro_manual_new', 'agro_manual_edit', 'agro_manual_detail',
+        elif name in {'agro_commission_closing', 'agro_return', 'agro_commissions', 'agro_commission_channel', 'agro_commission_partner', 'agro_receivables', 'agro_receivable', 'agro_receive_reverse', 'agro_manual', 'agro_manual_new', 'agro_manual_edit', 'agro_manual_detail',
                        'agro_manual_products', 'agro_manual_cost', 'agro_dre', 'agro_needs', 'agro_sales_report', 'agro_sales_configuration', 'agro_sales_configuration_edit', 'agro_tax_change',
                        'agro_expense_edit', 'agro_expenses', 'agro_chart', 'agro_chart_edit', 'agro_invoice_intake', 'agro_invoice_reconcile', 'agro_transfer', 'agro_payables', 'agro_accounts', 'agro_account_edit', 'agro_payment', 'agro_payment_reverse', 'agro_statement'}:
             if scope.group or scope.company_ids != (2,):

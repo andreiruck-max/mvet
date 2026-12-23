@@ -1,3 +1,5 @@
+MVet 3.0 — Devolução do saldo final e estorno por ordem inversa. Registro e estorno de reembolsos, integração opcional do pagamento de comissões ao extrato da Agro e fechamento mensal por parceiro. Migrações commissions 0011 e finance 0018. ADR 0130.
+
 MVet 3.0 — Devoluções parciais de vendas da Agro, com prévia, retorno ao depósito, recálculo do resultado e crédito por excesso de principal. Migrações inventory 0018 e sales 0035. ADR 0129.
 
 MVet 3.0 — Comissão por canal na Agro, liberação pelo recebimento, compensação após revisão de imposto e CMV, controle de pagamentos e estornos. Migrações commissions 0009 e 0010 e sales 0034. Preservado o catálogo histórico de permissões.

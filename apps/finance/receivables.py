@@ -5,8 +5,11 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from decimal import Decimal
-from django.db.models import F, Q, Sum
-from django.db.models.functions import Coalesce
+from django.db.models import F, Q, Sum, OuterRef, Subquery
+from uuid import uuid4
+from .agro_cash import debit
+from django.db.models.functions import Coalesce, Greatest
+from django.utils import timezone
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -16,7 +19,7 @@ from apps.sales.models import Sale
 from apps.sales.tax_access import require_agro_configuration
 from . import services
 from .forms import DateInput, ReverseForm, SettlementForm
-from .models import FinancialAccount, FinancialTitle
+from .models import FinancialAccount, FinancialTitle, FinancialOperation
 
 
 class Registration(forms.Form):
@@ -29,9 +32,16 @@ def allowed(user, *codes):
 
 
 def titles():
+    received = FinancialOperation.objects.filter(title=OuterRef('pk'), kind='SETTLEMENT',
+        reversal=None, date__lte=timezone.localdate()).values('title').annotate(
+        total=Sum(Greatest(F('principal') - F('discount'), Decimal(0)))).values('total')
+    refunds = FinancialOperation.objects.filter(credit_title=OuterRef('pk'), reversal=None).values(
+        'credit_title').annotate(total=Sum('actual')).values('total')
     return FinancialTitle.objects.filter(company_id=2, direction='RECEIVE', source='sale',
                                          sale__company_id=2).select_related('sale').annotate(
-        returned_total=Coalesce(Sum('partial_returns__amount'), Decimal(0))).order_by('due_date', 'pk')
+        received_total=Coalesce(Subquery(received), Decimal(0)),
+        refund_total=Coalesce(Subquery(refunds), Decimal(0)),
+        returned_total=Coalesce(Sum('partial_returns__amount', filter=Q(partial_returns__operation__reversal=None)), Decimal(0))).order_by('due_date', 'pk')
 
 
 def stale(request):
@@ -63,7 +73,7 @@ def index(request):
             rows = rows.filter(status='OPEN', settled__lt=F('amount')-F('returned_total'))
             total = rows.aggregate(value=Sum(F('amount') - F('settled') - F('returned_total')))['value'] or 0
         elif mode == 'credit':
-            rows = rows.filter(status='OPEN', settled__gt=F('amount')-F('returned_total'))
+            rows = rows.filter(status='OPEN', received_total__gt=F('refund_total'), settled__gt=F('amount')-F('returned_total')+F('refund_total'))
         elif mode != 'all':
             raise Http404
     return render(request, 'finance/receivables.html', {
@@ -96,6 +106,22 @@ def detail(request, pk):
     form = SettlementForm(request.POST or None, initial={
         'principal': title.remaining, 'actual': title.remaining, 'revision': title.revision})
     form.fields['account'].queryset = FinancialAccount.objects.filter(company_id=2, active=True)
+    if request.method == 'POST' and request.POST.get('action') in ('refund', 'undo_refund'):
+        from uuid import UUID
+        try:
+            undo_cash = request.POST['action'] == 'undo_refund'
+            debit(request.user, UUID(request.POST['key']), request.POST['reason'], title_id=title.pk,
+                  revision=int(request.POST['revision']),
+                  reverse_id=forms.IntegerField(min_value=1, max_value=2**63-1).clean(request.POST['refund']) if undo_cash else None,
+                  amount=None if undo_cash else forms.DecimalField(decimal_places=2, max_digits=14).clean(request.POST['amount']),
+                  account_id=None if undo_cash else forms.IntegerField(min_value=1, max_value=2**63-1).clean(request.POST['account']))
+        except ValidationError as exc:
+            messages.error(request, ' '.join(exc.messages))
+        except (KeyError, ValueError):
+            messages.error(request, 'Confira os dados do reembolso.')
+        else:
+            messages.success(request, 'Estorno registrado.' if undo_cash else 'Reembolso registrado no extrato.')
+        return redirect('agro_receivable', pk=pk)
     if request.method == 'POST':
         if not can_receive:
             raise PermissionDenied
@@ -113,6 +139,8 @@ def detail(request, pk):
                 messages.success(request, 'Recebimento registrado.')
                 return redirect('agro_receivable', pk=pk)
     return render(request, 'finance/receivable.html', {
+        'refund_key': uuid4(), 'refunds': title.refunds.select_related('reversal'),
+        'can_refund': allowed(request.user, 'operate_finance', 'pay_titles'),
         'title': title, 'form': form, 'can_receive': can_receive,
         'can_reverse': allowed(request.user, 'operate_finance', 'reverse_finance'),
         'operations': title.operations.select_related('reversal').prefetch_related('entries__account'),

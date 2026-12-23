@@ -35,8 +35,8 @@ def detail(request, pk):
     if conflict:
         return conflict
     sale = get_object_or_404(Sale, company_id=2, status='CONFIRMED', pk=pk)
-    history = AgroReturn.objects.filter(item__sale=sale).select_related('item', 'operation').order_by('-pk')
-    items = sale.items.prefetch_related('partial_returns').order_by('pk')
+    history = AgroReturn.objects.filter(item__sale=sale).select_related('item', 'operation__reversal').order_by('-pk')
+    items = sale.items.prefetch_related('partial_returns__operation__reversal').order_by('pk')
     choices = {i.pk: f'{i.sku_snapshot} · {i.name_snapshot} (saldo {i.return_balance:f})' for i in items}
     form = ReturnForm(request.POST if request.method == 'POST' else None, initial={'revision': sale.revision})
     form.fields['item_id'].choices = choices
@@ -44,9 +44,22 @@ def detail(request, pk):
         form.fields['manual_tax'].widget = forms.HiddenInput()
     else:
         form.fields['manual_tax'].required = True
-    context = dict(form=form, history=history, sale=sale,
+    context = dict(net_products=sale.products_amount-sale.discount, form=form, history=history, sale=sale,
                    costs=has_company_permission(request.user, 2, 'core.view_costs'),
                    finance=has_company_permission(request.user, 2, 'core.view_finance'))
+    context['latest'] = history.filter(operation__reversal=None).first()
+    if request.method == 'POST' and request.POST.get('action') == 'undo':
+        from .agro_returns import undo
+        try:
+            undo(request.user, pk, int(request.POST['return_id']), int(request.POST['revision']),
+                 request.POST['reason'])
+        except (KeyError, ValueError):
+            messages.error(request, 'Reabra a devolução.')
+        except ValidationError as exc:
+            messages.error(request, ' '.join(exc.messages))
+        else:
+            messages.success(request, 'Devolução estornada.')
+        return redirect('agro_return', pk=pk)
     if form.is_valid():
         try:
             confirm = request.POST.get('action') == 'confirm'

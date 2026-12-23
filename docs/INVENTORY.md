@@ -1,3 +1,5 @@
+MVet Agro — O estorno da última devolução ativa restaura os movimentos originais com sinal inverso. Movimentações posteriores ativas do produto impedem a reversão. A devolução de todo o saldo não cancela a venda. ADR 0130.
+
 MVet Agro — A devolução parcial recompõe o depósito de venda na data da confirmação pelo consumo original e custo proporcional corrigido. A composição atual do kit não altera os componentes devolvidos. ADR 0129.
 
 ## Compra externa da Agro

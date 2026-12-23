@@ -13,7 +13,21 @@
 {% else %}
 <h1>{{ title.description }}</h1>
 <p>{{ title.counterparty }} · Vencimento {{ title.due_date|date:'d/m/Y' }} · {{ title.display_status }}</p>
-{% if title.customer_credit %}<p class="notice">Crédito do cliente de R$ {{ title.customer_credit|floatformat:2 }}. Confira descontos e retenções do principal antes do reembolso. Nenhuma saída bancária foi registrada.</p>{% endif %}
+{% if title.customer_credit %}<p class="notice">Crédito do cliente de R$ {{ title.customer_credit|floatformat:2 }}. Confira descontos e retenções do principal antes do reembolso. Saldo após reembolsos.</p>{% endif %}
+{% if title.customer_credit and can_refund %}
+<details class="panel"><summary>Registrar reembolso</summary>
+<form method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+<input type="hidden" name="key" value="{{ refund_key }}"><input type="hidden" name="revision" value="{{ title.revision }}">
+<p>Registre uma saída já realizada hoje. O sistema não envia dinheiro ao banco.</p>
+<label>Conta debitada <select name="account" required>{% for a in form.fields.account.queryset %}<option value="{{ a.pk }}">{{ a }}</option>{% endfor %}</select></label>
+<label>Valor (R$) <input type="number" name="amount" min="0.01" step="0.01" required></label>
+<label>Comprovante ou motivo <input name="reason" required maxlength="450"></label>
+<button name="action" value="refund">Registrar saída no extrato</button></form></details>{% endif %}
+{% for out in refunds %}<p>{{ out.date|date:'d/m/Y' }} · {{ out.description }} · R$ {{ out.actual }} {% if out.reversal %}· Estornado{% endif %}</p>
+{% if can_reverse and not out.reversal %}<details><summary>Estornar reembolso</summary><form method="post">{% csrf_token %}
+<input type="hidden" name="sales_company" value="2"><input type="hidden" name="key" value="{{ refund_key }}">
+<input type="hidden" name="revision" value="{{ title.revision }}"><input type="hidden" name="refund" value="{{ out.pk }}">
+<label>Motivo <input name="reason" maxlength="450" required></label><button name="action" value="undo_refund">Confirmar estorno</button></form></details>{% endif %}{% endfor %}
 <p>Valor do título R$ {{ title.amount }} · Devolvido após o registro R$ {{ title.returned_amount|floatformat:2 }} · Principal baixado R$ {{ title.settled }}
 {% if title.status == 'OPEN' %} · <strong>Saldo R$ {{ title.remaining }}</strong>{% endif %}</p>
 {% if can_receive and title.remaining and title.status == 'OPEN' %}

@@ -51,7 +51,7 @@ def correct_cost(*, actor, sale_id, revision, key, reason, costs, agro=False):
         require_agro_configuration(actor, 'core.view_sales', 'core.view_costs')
         sale = Sale.objects.select_for_update().get(pk=sale_id, company_id=2, source='manual')
         check_agro_coverage(sale)
-        if sale.items.filter(partial_returns__isnull=False).exists():
+        if sale.items.filter(partial_returns__isnull=False, partial_returns__operation__reversal=None).exists():
             raise ValidationError('Venda com devolução parcial exige conferência do custo remanescente.')
     else:
         sale = Sale.objects.select_for_update().get(pk=sale_id, company_id=1)

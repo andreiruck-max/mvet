@@ -26,7 +26,7 @@
 <td>{{ sale.customer_name|default:"—" }}
 <details><summary>Produtos</summary><ul>{% for item in sale.items.all %}
 <li>{{ item.sku_snapshot }} · {{ item.name_snapshot }} · {{ item.return_balance|floatformat:"-4" }}</li>
-{% endfor %}</ul></details>{% if show_agro_returns and sale.status == 'CONFIRMED' %}<a href="{% url 'agro_return' sale.pk %}">Devolução parcial</a>{% endif %}</td><td>{{ sale.channel }}</td><td>{{ sale.get_status_display }}</td><td>{{ sale.revenue|floatformat:2 }}</td>
+{% endfor %}</ul></details>{% if show_agro_returns and sale.status == 'CONFIRMED' %}<a href="{% url 'agro_return' sale.pk %}">Devolução parcial ou total</a>{% endif %}</td><td>{{ sale.channel }}</td><td>{{ sale.get_status_display }}</td><td>{{ sale.revenue|floatformat:2 }}</td>
 {% if costs %}<td>{{ sale.effective_cmv|floatformat:2 }}</td><td>{% if sale.status == 'CONFIRMED' %}{{ sale.commission|floatformat:2 }}{% else %}—{% endif %}</td>{% endif %}
 <td>{{ sale.shipping_paid|floatformat:2 }}</td><td>{{ sale.fees|floatformat:2 }}</td><td>{{ sale.tax_amount|floatformat:2 }}</td><td>{{ sale.difal|floatformat:2 }}</td>
 {% if margins %}{% if sale.status == 'CONFIRMED' %}<td>{{ sale.contribution|floatformat:2 }}</td><td>{% if sale.margin_percent != None %}{{ sale.margin_percent|floatformat:2 }}%{% else %}—{% endif %}</td>{% else %}<td colspan="2">Fora do resultado</td>{% endif %}{% endif %}</tr>

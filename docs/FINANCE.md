@@ -1,3 +1,5 @@
+MVet Agro — Abra o título em Créditos de clientes e use Registrar reembolso para lançar uma saída já efetuada hoje. Confira o valor líquido do principal, informe a conta da Agro e identifique o comprovante. Reembolsos parciais deixam o restante disponível. Em caso de erro, use Estornar reembolso antes de alterar o recebimento. ADR 0130.
+
 MVet Agro — Em Contas a receber, o saldo deduz as devoluções registradas após a criação do título. Use Créditos de clientes para conferir principal baixado em excesso, descontos e retenções. A devolução não movimenta a conta bancária. ADR 0129.
 
 ## Contas a receber da MVet Agro

@@ -184,3 +184,15 @@ class AgroPayment(Immutable):
         constraints = [models.CheckConstraint(condition=(
             models.Q(amount__gt=0, reversal_of__isnull=True) |
             models.Q(amount__lt=0, reversal_of__isnull=False)), name='agro_payment_sign')]
+
+
+class AgroClosing(Immutable):
+    partner = models.ForeignKey(AgroPartner, on_delete=models.PROTECT, related_name='closings')
+    month = models.DateField()
+    snapshot = models.JSONField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [models.UniqueConstraint(fields=['partner', 'month'], name='agro_one_closing')]

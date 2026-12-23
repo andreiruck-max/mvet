@@ -1,4 +1,4 @@
-MVet Agro — Abra Devolução parcial na venda manual, conferência do Bling ou relatório de vendas. Informe uma linha por vez e o valor líquido dos produtos, sem frete. Confira o imposto e o motivo antes de confirmar. O resultado muda na competência original. Preserve saldo de itens e de produtos. Depois do retorno ficam bloqueados o cancelamento integral e a correção manual de custo. ADR 0129.
+MVet Agro — Abra Devolução parcial ou total na venda manual, conferência do Bling ou relatório de vendas. Informe uma linha por vez e o valor líquido dos produtos, sem frete. Confira o imposto e o motivo antes de confirmar. O resultado muda na competência original. Para o último item, informe todo o valor líquido restante dos produtos. Em caso de erro, estorne a última devolução ativa com justificativa. Enquanto houver devoluções ativas, o cancelamento integral e a correção manual de custo ficam bloqueados. ADRs 0129 e 0130.
 
 ## Recebimento opcional da Agro
 

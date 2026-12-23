@@ -2,14 +2,15 @@
 {% block title %}Devolução parcial · MVet Agro{% endblock %}
 {% block content %}
 <header class="page-heading"><div><p class="eyebrow">MVet Agro · {{ sale.reference }} · {{ sale.customer_name }}</p>
-<h1>Devolução parcial</h1></div>
+<h1>Devolução de produtos</h1></div>
 {% if sale.source == 'manual' %}<a href="{% url 'agro_manual_detail' sale.pk %}">Voltar à venda</a>{% endif %}</header>
 <form class="panel" method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+<p>Saldo líquido de produtos R$ {{ net_products|floatformat:2 }}. Para o saldo final, devolva o valor líquido restante.</p>
 <p>Informe o valor dos produtos já descontado o abatimento correspondente, sem frete. Frete, taxas, DIFAL e demais despesas permanecem na venda.</p>
 {% if summary %}
 {% for field in form %}{{ field.as_hidden }}{% endfor %}
 <input type="hidden" name="token" value="{{ token }}">
-<h2>Confira antes de confirmar</h2>
+<h2>{% if summary.final %}Devolução do saldo final{% else %}Confira antes de confirmar{% endif %}</h2>
 <p>{{ product }} · Retorno de {{ form.quantity.value }} un. para {{ sale.location }} em {{ summary.day }}.</p>
 <p>{{ form.reason.value }}</p>
 <p>Devolução de R$ {{ summary.amount }} · Receita restante R$ {{ summary.revenue }}</p>
@@ -21,5 +22,12 @@
 {% else %}{{ form.as_p }}<button name="action" value="preview">Conferir devolução</button>{% endif %}
 </form>
 <section class="panel"><h2>Histórico de devoluções</h2>
-{% for row in history %}<p>{{ row.operation.date|date:"d/m/Y" }} · {{ row.item.sku_snapshot }} · {{ row.quantity|floatformat:"-4" }} un. · R$ {{ row.amount }} · {{ row.operation.reason }}</p>{% empty %}Nenhuma devolução registrada.{% endfor %}</section>
+{% for row in history %}<p>{{ row.operation.date|date:"d/m/Y" }} · {{ row.item.sku_snapshot }} · {{ row.quantity|floatformat:"-4" }} un. · R$ {{ row.amount }} · {{ row.operation.reason }}
+{% if row.operation.reversal %} · Estornada em {{ row.operation.reversal.date|date:'d/m/Y' }} · {{ row.operation.reversal.reason }}{% endif %}</p>
+{% if row.pk == latest.pk %}<details><summary>Estornar última devolução</summary>
+<form method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+<input type="hidden" name="return_id" value="{{ row.pk }}"><input type="hidden" name="revision" value="{{ sale.revision }}">
+<p>O estorno retira os itens do depósito e recompõe a cobrança e o resultado da venda.</p>
+<label>Motivo <input name="reason" required maxlength="450"></label>
+<button name="action" value="undo">Confirmar estorno da devolução</button></form></details>{% endif %}{% empty %}Nenhuma devolução registrada.{% endfor %}</section>
 {% endblock %}

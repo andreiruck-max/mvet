@@ -91,7 +91,7 @@ class FinancialTitle(models.Model):
             return Decimal(0)
         if hasattr(self, 'returned_total'):
             return self.returned_total
-        return self.partial_returns.aggregate(value=models.Sum('amount'))['value'] or Decimal(0)
+        return self.partial_returns.filter(operation__reversal=None).aggregate(value=models.Sum('amount'))['value'] or Decimal(0)
 
     @property
     def remaining(self):
@@ -101,8 +101,33 @@ class FinancialTitle(models.Model):
         return max(principal - self.returned_amount, Decimal('0.00'))
 
     @property
+    def refunded(self):
+        if self.company_id != 2 or self.source != 'sale' or not self.pk:
+            return Decimal(0)
+        if hasattr(self, 'refund_total'):
+            return self.refund_total
+        return self.refunds.filter(reversal=None).aggregate(value=models.Sum('actual'))['value'] or Decimal(0)
+
+    @property
+    def received_principal(self):
+        if self.company_id != 2 or self.source != 'sale' or not self.pk:
+            return self.settled
+        if hasattr(self, 'received_total'):
+            return self.received_total
+        from django.db.models.functions import Greatest
+        return self.operations.filter(kind='SETTLEMENT', reversal=None, date__lte=timezone.localdate()).aggregate(
+            value=models.Sum(Greatest(models.F('principal') - models.F('discount'), Decimal(0)))
+        )['value'] or Decimal(0)
+
+    def credit_for(self, net_amount):
+        excess = self.settled - net_amount
+        if excess <= 0:
+            return Decimal(0)
+        return max(Decimal(0), min(excess, self.received_principal) - self.refunded)
+
+    @property
     def customer_credit(self):
-        return max(Decimal(0), self.settled+self.returned_amount-self.amount)
+        return self.credit_for(self.amount - self.returned_amount)
 
     @property
     def display_status(self):
@@ -119,11 +144,16 @@ class FinancialOperation(models.Model):
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
     key = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     fingerprint = models.CharField(max_length=64)
-    kind = models.CharField(max_length=12, choices=[('SETTLEMENT','Liquidação'),('TRANSFER','Transferência'),('REVERSAL','Estorno')])
+    kind = models.CharField(max_length=12, choices=[('SETTLEMENT','Liquidação'),('TRANSFER','Transferência'),('REVERSAL','Estorno'),
+        ('REFUND','Reembolso'),('COMMISSION','Comissão'),('CASH_UNDO','Estorno de saída')])
     status = models.CharField(max_length=10, choices=[('POSTED','Realizado'),('PLANNED','Previsto'),('CANCELLED','Cancelado')], default='POSTED')
     date = models.DateField('Data', db_index=True)
     description = models.CharField('Descrição', max_length=500)
     title = models.ForeignKey(FinancialTitle, null=True, blank=True, on_delete=models.PROTECT, related_name='operations')
+    credit_title = models.ForeignKey(FinancialTitle, null=True, blank=True, related_name='refunds',
+                                     on_delete=models.PROTECT)
+    commission_payment = models.OneToOneField('commissions.AgroPayment', null=True, blank=True,
+                                              related_name='bank_operation', on_delete=models.PROTECT)
     principal = money('Principal baixado')
     interest = money('Juros / acréscimos')
     discount = money('Desconto / abatimento')
@@ -134,7 +164,16 @@ class FinancialOperation(models.Model):
 
     class Meta:
         ordering = ['-date','-pk']
-        constraints = [models.UniqueConstraint(fields=['company','id'], name='finance_operation_owner_key'), models.CheckConstraint(condition=models.Q(company_id=1) | (models.Q(company_id=2, status='POSTED') & (models.Q(kind='SETTLEMENT', title__isnull=False, reversal_of__isnull=True) | models.Q(kind='REVERSAL', title__isnull=True, reversal_of__isnull=False))), name='finance_supported_operation'), models.CheckConstraint(condition=models.Q(principal__gte=0,interest__gte=0,discount__gte=0,actual__gte=0), name='finance_operation_nonnegative')]
+        constraints = [models.UniqueConstraint(fields=['company','id'], name='finance_operation_owner_key'), models.CheckConstraint(condition=(
+            models.Q(credit_title=None, commission_payment=None) & (
+                models.Q(company_id=1) & ~models.Q(kind__in=['REFUND','COMMISSION','CASH_UNDO']) |
+                models.Q(company_id=2, status='POSTED') & (
+                    models.Q(kind='SETTLEMENT', title__isnull=False, reversal_of=None) |
+                    models.Q(kind='REVERSAL', title=None, reversal_of__isnull=False)))
+            | models.Q(company_id=2, status='POSTED', title=None, actual__gt=0, principal=0, interest=0, discount=0) & (
+                models.Q(kind='REFUND', credit_title__isnull=False, commission_payment=None, reversal_of=None) |
+                models.Q(kind='COMMISSION', commission_payment__isnull=False, credit_title=None, reversal_of=None) |
+                models.Q(kind='CASH_UNDO', credit_title=None, reversal_of__isnull=False))), name='finance_supported_operation'), models.CheckConstraint(condition=models.Q(principal__gte=0,interest__gte=0,discount__gte=0,actual__gte=0), name='finance_operation_nonnegative')]
 
 
     @property
@@ -170,7 +209,7 @@ class FinancialTitleRevision(models.Model):
 
     class Meta:
         ordering = ['-number']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='finance_revision_primary_transition'), models.UniqueConstraint(fields=['title','number'], name='finance_title_revision_unique')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1,2)), name='finance_revision_supported_owner'), models.UniqueConstraint(fields=['title','number'], name='finance_title_revision_unique')]
 
 
 class DuePayment(models.Model):

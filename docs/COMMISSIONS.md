@@ -1,3 +1,5 @@
+MVet Agro — Abra Fechamento mensal na ficha do parceiro para consultar o saldo de abertura, alterações por venda, pagamentos líquidos e saldo final. O mês corrente é uma prévia. Meses encerrados admitem fechamento permanente. Ao registrar pagamento, selecione uma conta para debitar o extrato de hoje ou mantenha o registro sem movimento bancário se a saída já foi contabilizada. O estorno segue a escolha original. ADR 0130.
+
 MVet Agro — Devolução parcial recalcula a comissão pela regra original e ajusta a liberação ao principal líquido. Pagamentos anteriores permanecem no extrato. O excesso é compensado no saldo do parceiro. ADR 0129.
 
 ## MVet Agro — comissão por canal

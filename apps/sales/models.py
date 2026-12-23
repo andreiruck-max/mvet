@@ -103,7 +103,7 @@ class Sale(models.Model):
 class SaleItem(models.Model):
     @property
     def return_balance(self):
-        return self.quantity - sum(r.quantity for r in self.partial_returns.all())
+        return self.quantity - sum(r.quantity for r in self.partial_returns.all() if not hasattr(r.operation, "reversal"))
 
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
     sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name='items')

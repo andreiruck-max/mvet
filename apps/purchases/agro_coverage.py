@@ -27,7 +27,7 @@ def outstanding(product, location, deficit):
         consumption__in=issues, transfer__incoming__reversal__isnull=True,
     ).values('consumption_id').annotate(total=Sum('quantity')).values_list('consumption_id', 'total'))
     returned = {}
-    for legs in AgroReturn.objects.filter(item_id__in=issues.values('item_id')).values_list('legs', flat=True):
+    for legs in AgroReturn.objects.filter(operation__reversal=None, item_id__in=issues.values('item_id')).values_list('legs', flat=True):
         for leg in legs:
             pk = leg['issue']
             returned[pk] = returned.get(pk, 0) + Decimal(leg['quantity'])

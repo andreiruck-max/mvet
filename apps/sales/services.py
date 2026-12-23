@@ -212,7 +212,7 @@ def cancel(*,actor,sale_id,reason):
 
 def _cancel_sale(actor, sale, reason):
     if sale.company_id == 2:
-        if sale.items.filter(partial_returns__isnull=False).exists():
+        if sale.items.filter(partial_returns__isnull=False, partial_returns__operation__reversal=None).exists():
             raise ValidationError('Venda com devolução parcial não admite cancelamento integral duplicado.')
         from apps.finance.services import _cancel_titles, Title
         _cancel_titles(actor, Title.objects.filter(company_id=2, sale=sale), reason)

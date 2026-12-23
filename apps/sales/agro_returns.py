@@ -71,18 +71,20 @@ def process(*, actor, sale_id, item_id, key, quantity, amount, manual_tax, reaso
     item = sale.items.filter(company_id=2, pk=item_id).first()
     if not item:
         raise ValidationError('Item inválido para esta venda.')
-    previous = AgroReturn.objects.filter(item__sale=sale)
+    previous = AgroReturn.objects.filter(item__sale=sale, operation__reversal=None)
     returned = previous.filter(item=item).aggregate(q=Sum('quantity'), cost=Sum('cost'))
     used = returned['q'] or 0
     remaining = item.quantity - used
     if quantity > remaining:
         raise ValidationError('Quantidade superior ao saldo do item.')
+    final = False
     if quantity == remaining:
         others = sale.items.exclude(pk=item.pk).aggregate(q=Sum('quantity'))['q'] or 0
         already = previous.exclude(item=item).aggregate(q=Sum('quantity'))['q'] or 0
-        if others <= already:
-            raise ValidationError('A devolução parcial deve preservar itens na venda.')
-    if amount >= sale.products_amount - sale.discount or amount > sale.revenue:
+        final = others == already
+    if final and amount != sale.products_amount - sale.discount:
+        raise ValidationError('Para devolver o saldo final, informe o valor líquido restante dos produtos.')
+    if (not final and amount >= sale.products_amount - sale.discount) or amount > sale.revenue:
         raise ValidationError('O valor deve preservar saldo de produtos e receita não negativa.')
     title = FinancialTitle.objects.select_for_update().filter(company_id=2, sale=sale).first()
     if title and title.operations.filter(kind='SETTLEMENT', date__gt=timezone.localdate(), reversal__isnull=True).exists():
@@ -115,12 +117,12 @@ def process(*, actor, sale_id, item_id, key, quantity, amount, manual_tax, reaso
     if plan:
         sale.commission = calculate(sale, plan.rule)
     face = sale.products_amount - sale.discount + sale.shipping_received
-    summary = dict(revenue=str(sale.revenue), tax=str(tax), cost=str(cost), amount=str(amount),
+    summary = dict(final=final, revenue=str(sale.revenue), tax=str(tax), cost=str(cost), amount=str(amount),
                    net_tax=str(sale.tax_amount), net_cost=str(sale.effective_cmv),
                    commission=str(sale.commission), previous_commission=str(old_commission),
                    title_revision=title.revision if title else None,
                    settled=str(title.settled if title else 0), title=title.pk if title else None,
-                   credit=str(max(0, title.settled-face) if title else 0),
+                   credit=str(title.credit_for(face) if title else 0),
                    remaining=str(max(0, face-title.settled) if title else 0),
                    net=str(face), day=str(timezone.localdate()), key=str(key), fingerprint=fingerprint)
     digest = _fingerprint(summary)
@@ -142,14 +144,7 @@ def process(*, actor, sale_id, item_id, key, quantity, amount, manual_tax, reaso
     sale.cmv_adjustment += cost
     revision_row = record_revision(sale, actor, uuid4(), reason, {'items': original, 'total': str(old_cmv)},
                                    {'items': updated, 'total': str(old_cmv-cost)}, refresh=False)
-    after = dict(snapshot(sale), commission_trigger='RETURN')
-    correction = SaleCorrection.objects.create(company_id=2, sale=sale, before_revision=sale.revision,
-        actor=actor, reason=reason, before=before, after=after)
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT set_config('mvet.sale_correction', %s, true)", [str(correction.key)])
-        sale.revision += 1
-        sale.save(update_fields=['products_amount', 'tax_amount', 'tax_snapshot', 'commission', 'revision'])
-        cursor.execute("SELECT set_config('mvet.sale_correction', '', true)")
+    correction = save_change(actor, sale, before, reason, 'RETURN')
     result = AgroReturn.objects.create(key=key, item=item, operation=op, title=title, quantity=quantity,
         amount=amount, cost=cost, tax=tax, correction=correction, cost_revision=revision_row, legs=legs)
     if title:
@@ -157,3 +152,76 @@ def process(*, actor, sale_id, item_id, key, quantity, amount, manual_tax, reaso
         title.save(update_fields=['revision'])
     audit(actor, result, 'agro_partial_return', before, dict(summary, sale=sale.pk, operation=op.pk))
     return result
+
+
+def save_change(actor, sale, before, reason, trigger):
+    after = dict(snapshot(sale), commission_trigger=trigger)
+    correction = SaleCorrection.objects.create(company_id=2, sale=sale, before_revision=sale.revision,
+        actor=actor, reason=reason, before=before, after=after)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT set_config('mvet.sale_correction', %s, true)", [str(correction.key)])
+        sale.revision += 1
+        sale.save(update_fields=['products_amount', 'tax_amount', 'tax_snapshot', 'commission', 'revision'])
+        cursor.execute("SELECT set_config('mvet.sale_correction', '', true)")
+    return correction
+
+
+@transaction.atomic
+def undo(actor, sale_id, return_id, revision, reason):
+    authorize(actor)
+    domain_lock()
+    sale = Sale.objects.select_for_update().filter(company_id=2, pk=sale_id, status='CONFIRMED').first()
+    reason = reason.strip()
+    if not sale or sale.revision != revision or not reason or len(reason) > 450:
+        raise ValidationError('Reabra a venda e informe o motivo do estorno.')
+    row = AgroReturn.objects.filter(item__sale=sale, operation__reversal=None).order_by('-pk').first()
+    if not row or row.pk != return_id:
+        raise ValidationError('Estorne primeiro a última devolução ativa.')
+    check_agro_coverage(sale)
+    require_unposted(match__origin__consumption__item__sale=sale)
+    if GroupReview.objects.filter(sale=sale, successor=None, decision='INTERNAL').exists():
+        raise ValidationError('Confira a venda interna antes do estorno.')
+    title = FinancialTitle.objects.select_for_update().filter(company_id=2, sale=sale).first()
+    if title and title.refunded:
+        raise ValidationError('Estorne o reembolso antes da devolução.')
+    moves = list(row.operation.movements.order_by('-pk'))
+    products = {p.pk: p for p in Product.objects.select_for_update().filter(
+        pk__in=[m.product_id for m in moves]).order_by('pk')}
+    for product in products.values():
+        if product.movements.filter(company_id=2, pk__gt=max(
+                m.pk for m in moves if m.product_id == product.pk),
+                operation__reversal=None).exclude(operation__kind='REVERSAL').exists():
+            raise ValidationError('Há movimentação posterior do produto. Confira o estoque antes do estorno.')
+    today = timezone.localdate()
+    _check_stock_date(today, products.values(), company_id=2)
+    op = StockOperation.objects.create(company_id=2, actor=actor, date=today, reason=reason,
+        kind='REVERSAL', reversal_of=row.operation, fingerprint=_fingerprint(['undo_return', row.pk]))
+    for m in moves:
+        _apply(op, products[m.product_id], sale.location, -m.quantity, -(m.value+m.cost_variance),
+               variance_override=-m.cost_variance, local_average_override=m.before_local_average,
+               unit_cost=m.unit_cost)
+    before = snapshot(sale)
+    original = cost_rows(sale)
+    restored = [dict(r) for r in original]
+    line = next(r for r in restored if r['id'] == row.item_id)
+    line.update(quantity=str(Decimal(line['quantity']) + row.quantity), cmv=str(Decimal(line['cmv']) + row.cost))
+    record_revision(sale, actor, uuid4(), reason, {'items': original, 'total': str(sale.effective_cmv)},
+                    {'items': restored, 'total': str(sale.effective_cmv+row.cost)}, refresh=False)
+    sale.products_amount += row.amount
+    if sale.tax_override is None:
+        sale.tax_amount, sale.tax_snapshot = calculate_tax(sale)
+    else:
+        sale.tax_amount += row.tax
+        sale.tax_snapshot = dict(sale.tax_snapshot, base_amount=str(sale.products_amount-sale.discount))
+    if hasattr(sale, 'agro_plan'):
+        sale.commission = calculate(sale, sale.agro_plan.rule)
+    change = save_change(actor, sale, before, reason, 'RETURN_UNDO')
+    if title and not row.title_id:
+        from apps.finance.editing import snapshot as title_snapshot, save_revision
+        previous = title_snapshot(title)
+        title.amount += row.amount
+        save_revision(title, actor, reason, previous, ['amount', 'revision'])
+    elif title:
+        title.revision += 1
+        title.save(update_fields=['revision'])
+    audit(actor, row, 'undo_agro_return', before, dict(change.after, operation=op.pk, reason=reason))

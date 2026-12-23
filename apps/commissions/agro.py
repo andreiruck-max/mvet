@@ -137,12 +137,12 @@ def positions(partners, *, details=False):
 
 def statement(partner):
     state = positions([partner], details=True)[partner.pk]
-    state['payments'] = AgroPayment.objects.filter(partner=partner).select_related('actor', 'reversal').order_by('-pk')
+    state['payments'] = AgroPayment.objects.filter(partner=partner).select_related('actor', 'reversal', 'bank_operation').order_by('-pk')
     return state
 
 
 @transaction.atomic
-def record(actor, partner, key, amount, reason, reverse_id=None):
+def record(actor, partner, key, amount, reason, reverse_id=None, account_id=None):
     manage(actor)
     domain_lock()
     reason = reason_check(reason)
@@ -156,6 +156,9 @@ def record(actor, partner, key, amount, reason, reverse_id=None):
         amount = number(amount, CENT)
     prior = AgroPayment.objects.filter(key=key).first()
     if prior:
+        linked = getattr(prior, 'bank_operation', None)
+        if not reverse_id and (linked.entries.get().account_id if linked else None) != account_id:
+            raise ValidationError('Conta diferente do pagamento registrado.')
         if (prior.actor_id, prior.partner_id, prior.amount, prior.reason, prior.reversal_of_id) != (
                 actor.pk, partner.pk, amount, reason, reverse_id):
             raise ValidationError('Identificador já utilizado em outra operação.')
@@ -167,6 +170,11 @@ def record(actor, partner, key, amount, reason, reverse_id=None):
         raise ValidationError('Valor superior ao saldo liberado após compensação.')
     payment = AgroPayment.objects.create(partner=partner, amount=amount, key=key, reason=reason,
                                          actor=actor, reversal_of=original)
+    from apps.finance.agro_cash import debit
+    if original and hasattr(original, 'bank_operation'):
+        debit(actor, key, reason, payment=payment, reverse_id=original.bank_operation.pk)
+    elif account_id and not original:
+        debit(actor, key, reason, payment=payment, account_id=account_id)
     audit(actor, payment, 'agro_commission_payment', {'balance': str(balance)}, {
         'company_id': 2, 'partner': partner.pk, 'amount': str(amount),
         'balance': str(balance-amount), 'reason': reason, 'reversal': reverse_id})

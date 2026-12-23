@@ -110,6 +110,8 @@ def _apply(operation, product, location, quantity, value, *, average_override=No
     agro_sale = (scope is not None and scope.company_ids == (2,) and not scope.group
                  and company_id == 2 and operation.actor.has_perm('core.operate_sales')
                  and ((operation.kind == 'SALE_OUT' and operation.actor.has_perm('core.confirm_sales'))
+                      or (operation.kind == 'REVERSAL' and source_kind == 'PARTIAL_RETURN'
+                          and operation.reversal_of.company_id == 2 and operation.actor.has_perm('core.cancel_sales'))
                       or (operation.kind == 'PARTIAL_RETURN' and operation.actor.has_perm('core.cancel_sales') and quantity > 0)
                       or (operation.kind == 'SALE_RETURN' and operation.actor.has_perm('core.cancel_sales')
                           and operation.reversal_of_id and operation.reversal_of.company_id == 2

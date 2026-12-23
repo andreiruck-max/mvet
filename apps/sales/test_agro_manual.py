@@ -537,3 +537,143 @@ class ManualAgroTests(Fixture, TestCase):
             title.returned_total = Decimal('1.00')
             self.assertEqual(str(title.remaining), '0.00')
             self.assertEqual(title.customer_credit, 1 if owner == 2 else 0)
+
+    def finish_return(self, **changes):
+        data = self.preview_return(**changes)
+        self.assertRedirects(self.client.post(self.return_url, data), self.return_url)
+        self.sale.refresh_from_db()
+        return self.sale.items.get().partial_returns.latest('pk')
+
+    def undo_return(self, row):
+        data = dict(action='undo', sales_company='2', return_id=row.pk, revision=self.sale.revision, reason='Erro')
+        page = self.client.post(self.return_url, data, follow=True)
+        self.sale.refresh_from_db()
+        return page
+
+    def test_final_return_and_undo_chain(self):
+        self.commission_sale()
+        self.receive_agro(100)
+        first = self.finish_return()
+        second = self.finish_return()
+        self.assertEqual((self.sale.revenue, self.sale.effective_cmv, self.sale.commission), (0, 0, 0))
+        self.assertEqual(FinancialTitle.objects.get().customer_credit, 100)
+        self.assertContains(self.undo_return(first), 'Estorne primeiro')
+        for row in (second, first):
+            self.assertContains(self.undo_return(row), 'Devolução estornada.')
+        self.balance.refresh_from_db()
+        self.assertEqual((self.balance.quantity, self.balance.value), (1, 10))
+        self.assertEqual((self.sale.revenue, self.sale.effective_cmv, self.sale.commission), (100, 20, 7))
+        self.assertEqual(FinancialTitle.objects.get().customer_credit, 0)
+        self.finish_return(quantity='2', amount='100')
+
+    def test_return_before_title_undo(self):
+        self.create()
+        self.client.post(self.detail, self.post)
+        row = self.finish_return()
+        self.client.post(reverse('agro_receivable', args=[self.sale.pk]), dict(
+            sales_company='2', action='register', revision=self.sale.revision, due_date=self.sale.date))
+        self.assertEqual(FinancialTitle.objects.get().amount, 50)
+        self.assertContains(self.undo_return(row), 'Devolução estornada.')
+        self.assertEqual(FinancialTitle.objects.get().remaining, 100)
+
+    def test_refund_lifecycle(self):
+        from apps.finance.models import FinancialEntry, FinancialAccount, FinancialOperation
+        self.commission_sale()
+        self.receive_agro(80)
+        row = self.finish_return()
+        title = FinancialTitle.objects.get()
+        account = FinancialAccount.objects.get(company_id=2)
+        data = dict(action='refund', sales_company='2', account=account.pk, revision=title.revision,
+                    amount='30', reason='PIX', key=str(uuid4()))
+        self.assertContains(self.client.post(self.receivable, dict(data, amount='31'), follow=True), 'superior ao crédito')
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.receivable, data), self.receivable)
+        out = FinancialOperation.objects.get(kind='REFUND')
+        self.assertEqual(out.entries.get().amount, -30)
+        self.assertContains(self.client.get(reverse('agro_statement', args=[account.pk])), 'Reembolso venda')
+        self.assertNotContains(self.client.get(reverse('agro_receivables'), {'mode':'credit'}), self.receivable)
+        self.assertContains(self.undo_return(row), 'Estorne o reembolso')
+        title.refresh_from_db()
+        self.assertEqual(title.customer_credit, 0)
+        self.client.post(self.receivable, dict(data, action='undo_refund', revision=title.revision,
+                                               key=str(uuid4()), refund=out.pk))
+        self.assertEqual(sum(FinancialEntry.objects.values_list('amount', flat=True)), 80)
+        self.assertEqual(title.customer_credit, 30)
+        self.assertContains(self.undo_return(row), 'Devolução estornada.')
+
+    def test_partner_cash_and_monthly_close(self):
+        from datetime import timedelta, datetime, time
+        from unittest.mock import patch
+        from django.utils import timezone
+        from apps.commissions.models import AgroClosing, AgroPayment
+        from apps.finance.models import FinancialAccount, FinancialEntry
+        self.commission_sale()
+        self.receive_agro(100)
+        account = FinancialAccount.objects.get(company_id=2)
+        data = dict(action='pay', key=str(uuid4()), amount='7', reason='PIX feito', sales_company='2',
+                    bank_account=account.pk)
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.partner_url, data), self.partner_url)
+        payment = AgroPayment.objects.get()
+        self.assertEqual(payment.bank_operation.entries.get().amount, -7)
+        self.assertContains(self.client.get(reverse('agro_statement', args=[account.pk])), 'PIX feito')
+        route = reverse('agro_commission_closing', args=[self.plan.rule.partner_id])
+        month = self.sale.date.replace(day=1)
+        following = (month + timedelta(days=32)).replace(day=1)
+        close = dict(month=month.strftime('%Y-%m'), sales_company='2')
+        self.assertEqual(self.client.get(route).context['summary']['paid'], '7.00')
+        self.client.post(route, close)
+        self.assertFalse(AgroClosing.objects.exists())
+        later = timezone.make_aware(datetime.combine(following, time(12)))
+        with patch('django.utils.timezone.now', return_value=later):
+            self.finish_return()
+            for _ in range(2):
+                self.assertEqual(self.client.post(route, close).status_code, 302)
+            prior = AgroClosing.objects.get().snapshot
+            self.assertEqual((prior['positive'], prior['paid'], prior['balance']), ('7.00','7.00','0.00'))
+            current = self.client.get(route).context['summary']
+            self.assertEqual((current['negative'], current['balance']), ('-3.65','-3.65'))
+            self.client.post(self.partner_url, dict(action='undo', key=str(uuid4()), reverse_id=payment.pk,
+                                                    reason='Duplicidade', sales_company='2'))
+            self.assertEqual(self.client.get(route).context['summary']['balance'], '3.35')
+            self.assertEqual(self.client.get(route, close).context['summary'], prior)
+            self.assertEqual(sum(FinancialEntry.objects.values_list('amount', flat=True)), 100)
+
+    def test_cash_permissions(self):
+        from apps.commissions.models import AgroPayment
+        from apps.finance.models import FinancialAccount
+        self.commission_sale()
+        self.receive_agro(100)
+        self.finish_return()
+        account = FinancialAccount.objects.get(company_id=2)
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2, active=True, rules={
+            'core.manage_commissions': True, 'core.view_finance': True, 'core.operate_finance': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertNotContains(self.client.get(self.partner_url), 'bank_account')
+        self.client.post(self.partner_url, dict(action='pay', key=str(uuid4()), reason='PIX',
+                         amount='1', sales_company='2', bank_account=account.pk))
+        self.assertFalse(AgroPayment.objects.exists())
+        response = self.client.post(self.receivable, dict(action='refund', key=str(uuid4()), reason='PIX',
+            sales_company='2', amount='10', account=account.pk, revision=FinancialTitle.objects.get().revision))
+        self.assertEqual(response.status_code, 403)
+
+    def test_refund_is_limited_to_collected_principal(self):
+        from apps.finance.models import FinancialAccount
+        self.commission_sale()
+        account = FinancialAccount.objects.create(company_id=2, name='Desconto', kind='BANK',
+                                                   opening_date=self.sale.date)
+        self.client.post(self.receivable, dict(action='receive', sales_company='2', key=uuid4(),
+            revision=FinancialTitle.objects.get().revision, date=self.sale.date, principal=100,
+            interest=3, discount=10, actual=93, notes='Desconto e juros', account=account.pk))
+        self.finish_return(quantity='2', amount='100')
+        title = FinancialTitle.objects.get()
+        self.assertEqual(title.customer_credit, 90)
+        for amount in ('40', '50'):
+            self.assertRedirects(self.client.post(self.receivable, dict(action='refund', key=str(uuid4()),
+                reason='PIX', sales_company='2', amount=amount, account=account.pk,
+                revision=title.revision)), self.receivable)
+            title.refresh_from_db()
+        self.assertEqual(title.customer_credit, 0)
+        self.assertNotContains(self.client.get(reverse('agro_receivables'), {'mode':'credit'}), self.receivable)
+        self.assertEqual(self.client.get(reverse('agro_receivables')).context['total'], 0)

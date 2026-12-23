@@ -84,13 +84,23 @@ def partner(request, pk):
     if conflict:
         return conflict
     obj = get_object_or_404(AgroPartner, pk=pk)
+    from apps.accounts.company_access import has_company_permission
+    from apps.finance.models import FinancialAccount
+    can_bank = all(has_company_permission(request.user, 2, 'core.' + code)
+                   for code in ('view_finance', 'operate_finance', 'pay_titles'))
+    accounts = FinancialAccount.objects.filter(company_id=2, active=True) if can_bank else []
     if request.method == 'POST':
         undo = request.POST.get('action') == 'undo'
         form = (UndoForm if undo else PaymentForm)(request.POST)
         if form.is_valid() and request.POST.get('action') in ('pay', 'undo'):
             try:
                 data = form.cleaned_data
-                agro.record(request.user, obj, data['key'], data.get('amount'), data['reason'], data.get('reverse_id'))
+                account = request.POST.get('bank_account')
+                if account and (undo or not can_bank or not account.isdecimal() or len(account) > 18
+                                or not accounts.filter(pk=int(account)).exists()):
+                    raise ValidationError('Conta indisponível para pagamento.')
+                agro.record(request.user, obj, data['key'], data.get('amount'), data['reason'],
+                            data.get('reverse_id'), int(account) if account else None)
             except ValidationError as exc:
                 messages.error(request, ' '.join(exc.messages))
             else:
@@ -108,4 +118,32 @@ def partner(request, pk):
         row['changes'] = changes.get(row['sale'].pk, [])
     for payment in state['payments']:
         payment.undo_key = uuid4()
-    return render(request, 'commissions/agro_partner.html', dict(state, form=PaymentForm()))
+    return render(request, 'commissions/agro_partner.html', dict(state, form=PaymentForm(), accounts=accounts))
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def closing(request, pk):
+    from datetime import date
+    from django.utils import timezone
+    from .agro_closing import report
+    agro.manage(request.user)
+    conflict = stale(request)
+    if conflict:
+        return conflict
+    partner = get_object_or_404(AgroPartner, pk=pk)
+    current = timezone.localdate().replace(day=1)
+    close = request.method == 'POST'
+    value = request.POST.get('month', '') if close else request.GET.get('month', current.strftime('%Y-%m'))
+    try:
+        month = date.fromisoformat(value + '-01')
+        snapshot, saved = report(request.user, partner, month, close=close)
+    except (ValidationError, ValueError) as exc:
+        messages.error(request, ' '.join(exc.messages) if isinstance(exc, ValidationError) else 'Mês inválido.')
+        return redirect('agro_commission_closing', pk=pk)
+    if close:
+        from django.urls import reverse
+        return redirect(reverse('agro_commission_closing', args=[pk]) + '?month=' + month.strftime('%Y-%m'))
+    return render(request, 'commissions/agro_closing.html', dict(
+        partner=partner, summary=snapshot, saved=saved, month=month,
+        can_close=month < current and not saved, history=partner.closings.order_by('-month')))

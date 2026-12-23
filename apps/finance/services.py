@@ -252,6 +252,10 @@ def reverse(*, actor, pk, date, reason, company_id=1):
     if company_id == 2 and op.title_id and op.title.source == 'sale':
         from apps.sales.tax_access import require_agro_configuration
         require_agro_configuration(actor, 'core.operate_finance', 'core.reverse_finance')
+    if op.kind in ('REFUND', 'COMMISSION', 'CASH_UNDO'):
+        raise ValidationError('Estorne a saída pela operação de origem.')
+    if company_id == 2 and op.title_id and op.title.refunded:
+        raise ValidationError('Estorne o reembolso vinculado antes de alterar o recebimento.')
     if op.kind=='REVERSAL': raise ValidationError('Não estorne um estorno; registre nova operação.')
     if hasattr(op,'reversal'): return op.reversal
     if op.status=='CANCELLED': return op
