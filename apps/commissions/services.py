@@ -65,12 +65,14 @@ def snapshot(plan):
         'override_total':str(plan.override_total) if plan.override_total is not None else None,
         'cancelled':plan.cancelled,'revision':plan.revision}
 
-def write_sale_cost(sale, actor, amount, reason):
+def write_sale_cost(sale, actor, amount, reason, *, trigger=None):
     """Same audited exception to immutable sales used by the existing correction flow."""
     if sale.commission == amount: return
     from apps.sales.corrections import snapshot as sale_snapshot
     before=sale_snapshot(sale);sale.commission=amount;after=sale_snapshot(sale)
-    correction=SaleCorrection.objects.create(sale=sale,actor=actor,reason=reason,before_revision=sale.revision,before=before,after=after)
+    if trigger:
+        after['commission_trigger'] = trigger
+    correction=SaleCorrection.objects.create(company_id=sale.company_id,sale=sale,actor=actor,reason=reason,before_revision=sale.revision,before=before,after=after)
     if connection.vendor=='postgresql':
         with connection.cursor() as cur:cur.execute("SELECT set_config('mvet.sale_correction', %s, true)",[str(correction.key)])
     try:
@@ -352,6 +354,9 @@ def sync_sale_values(sale,actor,reason,*,basis=None,prior_tax=None, deferred=Non
 
 def refresh_profit_commission(sale, actor, reason, *, prior_tax=None, deferred=None):
     """Internal hook under the caller's sale/domain locks and atomic transaction."""
+    if sale.company_id == 2:
+        from .agro import refresh
+        return refresh(sale, actor, reason, prior_tax=prior_tax)
     if not CommissionPlan.objects.filter(sale=sale,basis='PROFIT').exists():
         return
     previous = sale.commission

@@ -1,3 +1,19 @@
+MVet Agro — Abra Fechamento mensal na ficha do parceiro para consultar o saldo de abertura, alterações por venda, pagamentos líquidos e saldo final. O mês corrente é uma prévia. Meses encerrados admitem fechamento permanente. Ao registrar pagamento, selecione uma conta para debitar o extrato de hoje ou mantenha o registro sem movimento bancário se a saída já foi contabilizada. O estorno segue a escolha original. ADR 0130.
+
+MVet Agro — Devolução parcial recalcula a comissão pela regra original e ajusta a liberação ao principal líquido. Pagamentos anteriores permanecem no extrato. O excesso é compensado no saldo do parceiro. ADR 0129.
+
+## MVet Agro — comissão por canal
+
+1. Selecione a Agro e abra Comissões. Em Regras por canal, escolha Configurar. Informe o comissionado, a base e o percentual. Para reunir mais de um canal no mesmo saldo, selecione o mesmo nome cadastrado.
+2. Confirme uma venda manual ou pelo Bling. A regra em vigor fica vinculada à venda. Um canal sem regra ativa continua sem comissão.
+3. Em Contas a receber, registre o título e efetue a baixa quando receber. A liberação acompanha o principal efetivo. Baixas futuras aguardam a data indicada.
+4. Abra o comissionado para conferir valor original, ajuste, comissão atual e parcela liberada. Em Revisões, confira as mudanças por imposto ou custo. O valor a pagar considera os pagamentos já feitos.
+5. Registre o pagamento já realizado com sua referência. Essa ação não movimenta o banco. Para desfazer, use Estornar registro e informe o motivo.
+
+Exemplo de compensação. Uma venda gerou R$ 7,00 de comissão. Com metade da venda recebida, foram pagos R$ 3,50. Após revisar o imposto e o CMV, a comissão total caiu para R$ 6,40. A metade recebida passou a liberar R$ 3,20. O saldo ficou em −R$ 0,30. Quando entrou o restante da venda, ficaram disponíveis R$ 2,90.
+
+A posição da Agro é acumulada. As seções seguintes descrevem o fluxo da Mercadovet.
+
 ## Ajustes de períodos anteriores
 
 Em Comissões → Apuração mensal, escolha o parceiro e o mês do ajuste. A seção agrupa as parcelas de cada correção em uma linha. A comissão anterior e a nova representam a venda inteira. A diferença liberada acompanha apenas o recebimento. O saldo da venda após o ajuste considera os pagamentos alocados até aquele evento. A alíquota e a diferença de imposto exigem acesso a custos e margens. Em revisões antigas, os dados fiscais aparecem quando o comando identifica a revisão tributária.

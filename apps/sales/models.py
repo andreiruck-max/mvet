@@ -80,7 +80,7 @@ class Sale(models.Model):
     source = models.CharField(max_length=40, default='manual')
     class Meta:
         ordering = ['-date','-pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1) | models.Q(company_id=2, source='bling', commission_payee__isnull=True, commission_manual_total__isnull=True, commission=0), name='sale_document_enabled_owner'), models.UniqueConstraint(fields=['company','invoice_number','invoice_series'],condition=~models.Q(invoice_number=''),name='sales_unique_company_invoice'), models.CheckConstraint(condition=models.Q(discount__lte=models.F('products_amount')),name='sales_valid_discount'),
+        constraints = [models.CheckConstraint(condition=models.Q(company_id=1) | models.Q(company_id=2, source__in=('bling','manual'), commission_payee__isnull=True, commission_manual_total__isnull=True, commission__gte=0) & (models.Q(commission=0) | models.Q(status__in=('CONFIRMED','CANCELLED'))), name='sale_document_enabled_owner'), models.UniqueConstraint(fields=['company','invoice_number','invoice_series'],condition=~models.Q(invoice_number=''),name='sales_unique_company_invoice'), models.CheckConstraint(condition=models.Q(discount__lte=models.F('products_amount')),name='sales_valid_discount'),
             models.CheckConstraint(condition=models.Q(products_amount__gte=models.F('discount')-models.F('shipping_received')-models.F('revenue_adjustment')), name='sales_nonnegative_revenue'),
             models.CheckConstraint(condition=models.Q(status='DRAFT') | models.Q(status='CANCELLED') | models.Q(channel__isnull=False, location__isnull=False), name='sales_confirmed_context')]
         indexes = [models.Index(fields=['channel','date'])]
@@ -101,6 +101,10 @@ class Sale(models.Model):
         return 'ALERTA' if self.margin_percent < self.minimum_margin else 'POSITIVA'
 
 class SaleItem(models.Model):
+    @property
+    def return_balance(self):
+        return self.quantity - sum(r.quantity for r in self.partial_returns.all() if not hasattr(r.operation, "reversal"))
+
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
     sale = models.ForeignKey(Sale, on_delete=models.PROTECT, related_name='items')
     product = models.ForeignKey(Product, on_delete=models.PROTECT)
@@ -161,7 +165,7 @@ class SaleExtraCost(models.Model):
     amount = money('Valor (R$)')
     class Meta:
         ordering = ['pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='sale_extra_primary_transition'), models.CheckConstraint(condition=models.Q(amount__gte=0), name='sales_extra_nonnegative')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1,2)), name='sale_extra_enabled_owner'), models.CheckConstraint(condition=models.Q(amount__gte=0), name='sales_extra_nonnegative')]
 
 class TaxRateChange(Immutable):
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
@@ -219,7 +223,7 @@ class SaleCorrection(Immutable):
         return rows
 
     class Meta:
-        constraints=[models.CheckConstraint(condition=models.Q(company_id=1), name='sales_correction_primary_transition'), models.UniqueConstraint(fields=['sale','before_revision'],name='sales_unique_correction_revision')]
+        constraints=[models.CheckConstraint(condition=models.Q(company_id__in=(1, 2)), name='sales_correction_enabled_owner'), models.UniqueConstraint(fields=['sale','before_revision'],name='sales_unique_correction_revision')]
 
 class SaleRecovery(Immutable):
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
@@ -345,3 +349,24 @@ class GroupReview(Immutable):
                 models.Q(sale__isnull=False, decision='INTERNAL', amount=None, access_key__regex=r'^[0-9]{44}$')
             ), name='group_review_shape'),
         ]
+
+
+class AgroReturn(Immutable):
+    """One returned sale line, with its original stock, revenue and cost references."""
+    key = models.UUIDField(unique=True)
+    item = models.ForeignKey(SaleItem, on_delete=models.PROTECT, related_name='partial_returns')
+    operation = models.OneToOneField(StockOperation, on_delete=models.PROTECT, related_name='partial_return')
+    title = models.ForeignKey('finance.FinancialTitle', null=True, on_delete=models.PROTECT,
+                              related_name='partial_returns')
+    correction = models.OneToOneField(SaleCorrection, on_delete=models.PROTECT, related_name='partial_return')
+    cost_revision = models.OneToOneField(SaleCostRevision, on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=18, decimal_places=4)
+    amount = money('Valor líquido devolvido')
+    cost = models.DecimalField(max_digits=24, decimal_places=6)
+    tax = money('Redução de imposto')
+    legs = models.JSONField()
+
+    class Meta:
+        default_permissions = ()
+        constraints = [models.CheckConstraint(condition=models.Q(quantity__gt=0, amount__gt=0, cost__gte=0,
+                                                                  tax__gte=0), name='agro_return_values')]

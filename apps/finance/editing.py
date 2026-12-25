@@ -63,7 +63,7 @@ def save_revision(title, actor, reason, before, fields, *, commission_sync=False
     title.revision+=1
     title.full_clean()
     after=snapshot(title)
-    entry=FinancialTitleRevision.objects.create(title=title,number=title.revision,actor=actor,reason=reason.strip(),before=before,after=after)
+    entry=FinancialTitleRevision.objects.create(company_id=title.company_id,title=title,number=title.revision,actor=actor,reason=reason.strip(),before=before,after=after)
     if connection.vendor=='postgresql':
         with connection.cursor() as cursor:cursor.execute("SELECT set_config('mvet.title_edit',%s,true)",[str(entry.pk)])
     try:

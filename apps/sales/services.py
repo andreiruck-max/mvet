@@ -50,9 +50,16 @@ def validate(sale, *, partial=False):
     return company
 
 @transaction.atomic
-def save_draft(*,actor,key,data,items,sale_id=None,revision=0,extra_costs=None,commission_installments=None):
-    require(actor,'core.operate_sales')
-    company_id = _require_owner(1, actor)
+def save_draft(*,actor,key,data,items,sale_id=None,revision=0,extra_costs=None,commission_installments=None,company_id=1):
+    if company_id == 2:
+        from .tax_access import require_agro_configuration
+        require_agro_configuration(actor, 'core.operate_sales', 'core.view_sales')
+        if (data.get('commission_payee') or data.get('commission_manual_total') is not None
+                or data.get('commission') or commission_installments):
+            raise ValidationError('Comissões da Agro ainda não habilitadas.')
+    else:
+        require(actor,'core.operate_sales')
+        _require_owner(company_id, actor)
     domain_lock()
     data = dict(data)
     data.setdefault('customer_name', '')
@@ -77,12 +84,14 @@ def save_draft(*,actor,key,data,items,sale_id=None,revision=0,extra_costs=None,c
     if sale_id is None:
         previous=Sale.objects.filter(company_id=company_id,key=key).first()
         if previous:
-            if previous.creation_fingerprint!=fingerprint: raise ValidationError('Envio já utilizado com outros dados.')
+            if (company_id == 2 and previous.source != 'manual') or previous.creation_fingerprint!=fingerprint: raise ValidationError('Envio já utilizado com outros dados.')
             return previous
         sale=Sale(company_id=company_id,key=key,creation_fingerprint=fingerprint,created_by=actor)
         before={}
     else:
         sale=Sale.objects.select_for_update().get(pk=sale_id,company_id=company_id)
+        if company_id == 2 and sale.source != 'manual':
+            raise ValidationError('Use a conferência do Bling.')
         if sale.status!='DRAFT': raise ValidationError('Somente rascunhos podem ser editados.')
         if sale.revision!=revision: raise ValidationError('A venda mudou em outra sessão. Reabra a edição.')
         before=snapshot(sale)
@@ -139,8 +148,8 @@ def _post_sale(actor, sale):
     """Called inside the locked confirmation transaction for the authorized document."""
     if sale.company_id == 2:
         from .tax_access import require_agro_configuration
-        require_agro_configuration(actor, 'core.operate_sales', 'core.confirm_sales',
-                                   'core.approve_bling', 'core.review_bling')
+        permissions = ('core.view_sales',) if sale.source == 'manual' else ('core.approve_bling', 'core.review_bling')
+        require_agro_configuration(actor, 'core.operate_sales', 'core.confirm_sales', *permissions)
     company=validate(sale)
     items=list(sale.items.select_related('product'))
     if not items: raise ValidationError('Venda sem itens.')
@@ -173,7 +182,11 @@ def _post_sale(actor, sale):
     sale.tax_amount,sale.tax_snapshot=calculate_tax(sale)
     sale.cmv=cmv;sale.minimum_margin=company.minimum_margin
     sale.status='CONFIRMED';sale.stock_operation=operation;sale.confirmed_by=actor;sale.confirmed_at=timezone.now();sale.revision+=1
+    from apps.commissions import agro
+    rule = agro.prepare(sale) if sale.company_id == 2 else None
     sale.save()
+    if rule:
+        agro.bind(sale, rule, actor)
     if sale.company_id == 1:
         from apps.commissions.services import create_from_confirmed_sale
         create_from_confirmed_sale(actor=actor,sale=sale)
@@ -198,6 +211,11 @@ def cancel(*,actor,sale_id,reason):
 
 
 def _cancel_sale(actor, sale, reason):
+    if sale.company_id == 2:
+        if sale.items.filter(partial_returns__isnull=False, partial_returns__operation__reversal=None).exists():
+            raise ValidationError('Venda com devolução parcial não admite cancelamento integral duplicado.')
+        from apps.finance.services import _cancel_titles, Title
+        _cancel_titles(actor, Title.objects.filter(company_id=2, sale=sale), reason)
     previous=sale.status
     if previous=='CONFIRMED':
         if sale.company_id == 1:
@@ -259,3 +277,9 @@ def save_configuration(*,actor,model,data,pk=None,company_id=1):
     obj.full_clean();obj.save()
     audit(actor,obj,'sales_configuration',before,dict({k:str(v) for k,v in data.items()},company_id=company_id))
     return obj
+
+
+def check_agro_coverage(sale):
+    from .models import AgroCoverage
+    if AgroCoverage.objects.filter(consumption__item__sale=sale, transfer__incoming__reversal__isnull=True).exists():
+        raise ValidationError('Estorne a regularização interempresas antes de alterar a venda.')

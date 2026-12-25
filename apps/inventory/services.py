@@ -110,6 +110,9 @@ def _apply(operation, product, location, quantity, value, *, average_override=No
     agro_sale = (scope is not None and scope.company_ids == (2,) and not scope.group
                  and company_id == 2 and operation.actor.has_perm('core.operate_sales')
                  and ((operation.kind == 'SALE_OUT' and operation.actor.has_perm('core.confirm_sales'))
+                      or (operation.kind == 'REVERSAL' and source_kind == 'PARTIAL_RETURN'
+                          and operation.reversal_of.company_id == 2 and operation.actor.has_perm('core.cancel_sales'))
+                      or (operation.kind == 'PARTIAL_RETURN' and operation.actor.has_perm('core.cancel_sales') and quantity > 0)
                       or (operation.kind == 'SALE_RETURN' and operation.actor.has_perm('core.cancel_sales')
                           and operation.reversal_of_id and operation.reversal_of.company_id == 2
                           and operation.reversal_of.kind == 'SALE_OUT')))
@@ -261,7 +264,7 @@ def reverse(*,actor,operation_id,key,date,reason,company_id=1):
     original=StockOperation.objects.get(pk=operation_id, company_id=company_id)
     if original.kind == 'RECONCILE':
         raise ValidationError('Conciliação preservada para auditoria. Corrija por contagem, ajuste de custo ou nova data-base.')
-    if original.kind in {'SALE_OUT','SALE_RETURN','PUR_RECEIPT','PUR_RETURN','SUPPLY_ISSUE','SUPPLY_RECEIPT'}:
+    if original.kind in {'SALE_OUT','SALE_RETURN','PARTIAL_RETURN','PUR_RECEIPT','PUR_RETURN','SUPPLY_ISSUE','SUPPLY_RECEIPT'}:
         raise ValidationError('Operação vinculada a compra ou venda. Utilize o cancelamento na tela correspondente.')
     if original.kind=='REVERSAL' or StockOperation.objects.filter(reversal_of=original).exists():
         raise ValidationError('Operação já estornada ou é um estorno.')

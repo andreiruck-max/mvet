@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}Fechamento mensal · MVet Agro{% endblock %}
+{% block content %}
+<a href="{% url 'agro_commission_partner' partner.pk %}">Voltar ao extrato de comissões</a>
+<h1>{{ partner }} · {{ month|date:'m/Y' }}</h1>
+<form method="get" class="actions"><label>Competência <input type="month" name="month" required value="{{ month|date:'Y-m' }}"></label><button>Consultar</button></form>
+<section class="panel">
+{% if saved %}<p>Fechado por {{ saved.actor }} em {{ saved.created_at|date:'d/m/Y H:i' }}.</p>
+{% else %}<p>Prévia até {{ summary.end }}. Ajustes entram no mês do registro. Baixas futuras entram na data efetiva.</p>{% endif %}
+<p>Saldo anterior R$ {{ summary.opening|floatformat:2 }} · Liberações e acréscimos R$ {{ summary.positive|floatformat:2 }} · Reduções R$ {{ summary.negative|floatformat:2 }}</p>
+<p>Pagamentos líquidos R$ {{ summary.paid|floatformat:2 }}</p>
+<h2>Saldo final R$ {{ summary.balance|floatformat:2 }}</h2>
+<p>O saldo negativo compensa liberações futuras. O fechamento não movimenta o banco.</p></section>
+<div class="table-wrap"><table><thead><tr><th>Venda</th><th>Principal no mês</th><th>Liberado anterior</th><th>Liberado acumulado</th><th>Variação</th></tr></thead>
+<tbody>{% for row in summary.lines %}<tr><td>{{ row.reference }}</td><td>{{ row.principal|floatformat:2 }}</td><td>{{ row.previous|floatformat:2 }}</td><td>{{ row.released|floatformat:2 }}</td><td>{{ row.difference|floatformat:2 }}</td></tr>
+{% empty %}<tr><td colspan="5">Sem variação no período.</td></tr>{% endfor %}</tbody></table></div>
+{% if can_close %}<form method="post">{% csrf_token %}<input type="hidden" name="month" value="{{ month|date:'Y-m' }}"><input type="hidden" name="sales_company" value="2"><p>O fechamento preserva os valores em um registro permanente.</p><button>Fechar {{ month|date:'m/Y' }}</button></form>{% endif %}
+<h2>Fechamentos anteriores</h2>
+{% for entry in history %}<p><a href="?month={{ entry.month|date:'Y-m' }}">{{ entry.month|date:'m/Y' }}</a> · R$ {{ entry.snapshot.balance|floatformat:2 }}</p>{% empty %}Sem fechamento registrado.{% endfor %}
+{% endblock %}

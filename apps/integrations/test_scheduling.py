@@ -41,7 +41,7 @@ class ScheduleTests(TestCase):
         self.assertTrue(all(s.worker_online and not s.enabled for s in BlingSchedule.objects.all()))
 
     def test_agro_schedule_is_independent_and_cannot_use_primary_transport(self):
-        Company.objects.get_or_create(pk=2)
+        Company.objects.get_or_create(pk=2, defaults={'active': False})
         secondary = BlingSchedule.objects.create(company_id=2, kind='SALE', enabled=True,
                                                 actor=self.actor, cursor={'page': 4})
         with patch('apps.integrations.bling.sync_page') as sync:

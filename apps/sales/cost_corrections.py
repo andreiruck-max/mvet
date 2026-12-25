@@ -37,7 +37,7 @@ def preview(sale, costs):
 
 
 @transaction.atomic
-def correct_cost(*, actor, sale_id, revision, key, reason, costs):
+def correct_cost(*, actor, sale_id, revision, key, reason, costs, agro=False):
     master(actor)
     domain_lock()
     key = UUID(str(key))
@@ -45,7 +45,16 @@ def correct_cost(*, actor, sale_id, revision, key, reason, costs):
     if not reason or len(reason) > 500:
         raise ValidationError('Informe o motivo da correção (até 500 caracteres).')
     costs = {pk: number(value, Decimal('.000001'), zero=True) for pk, value in costs.items()}
-    sale = Sale.objects.select_for_update().get(pk=sale_id, company_id=1)
+    if agro:
+        from .tax_access import require_agro_configuration
+        from .services import check_agro_coverage
+        require_agro_configuration(actor, 'core.view_sales', 'core.view_costs')
+        sale = Sale.objects.select_for_update().get(pk=sale_id, company_id=2, source='manual')
+        check_agro_coverage(sale)
+        if sale.items.filter(partial_returns__isnull=False, partial_returns__operation__reversal=None).exists():
+            raise ValidationError('Venda com devolução parcial exige conferência do custo remanescente.')
+    else:
+        sale = Sale.objects.select_for_update().get(pk=sale_id, company_id=1)
     prior = SaleCostRevision.objects.filter(key=key).first()
     if prior:
         previous_costs = {row['id']: Decimal(row['unit_cost']) for row in prior.after['items']}
@@ -68,7 +77,7 @@ def correct_cost(*, actor, sale_id, revision, key, reason, costs):
     return sale
 
 
-def record_revision(sale, actor, key, reason, before, after):
+def record_revision(sale, actor, key, reason, before, after, *, refresh=True):
     adjustment = Decimal(after['total']) - sale.cmv
     entry = SaleCostRevision.objects.create(company_id=sale.company_id, key=key, sale=sale, actor=actor, reason=reason,
         before_revision=sale.revision, before_adjustment=sale.cmv_adjustment, after_adjustment=adjustment,
@@ -85,6 +94,7 @@ def record_revision(sale, actor, key, reason, before, after):
             with connection.cursor() as cursor:
                 cursor.execute("SELECT set_config('mvet.sale_cost_revision', '', true)")
     from apps.commissions.services import refresh_profit_commission
-    refresh_profit_commission(sale, actor, f'Correção do CMV {key}: {reason}'[:500])
+    if refresh:
+        refresh_profit_commission(sale, actor, f'Correção do CMV {key}: {reason}'[:500])
     audit(actor, sale, 'correct_sale_cost', before, dict(after, reason=reason, correction_id=entry.pk))
     return entry

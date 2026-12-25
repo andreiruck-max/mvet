@@ -1484,3 +1484,52 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertContains(page, 'Soma suspensa')
         self.assertNotContains(page, 'Soma do grupo')
         self.assertEqual(page.context['rows'][-1][1], [sale.contribution, 0])
+
+    def test_explicit_receivable_follows_bling_cancellation(self):
+        url, data = self.ready_sale()
+        self.client.post(url, data)
+        self.sale.refresh_from_db()
+        sale = self.sale.sale
+        self.assertFalse(FinancialTitle.objects.filter(sale=sale).exists())
+        receipt = reverse('agro_receivable', args=[sale.pk])
+        self.assertRedirects(self.client.post(receipt, dict(sales_company='2', action='register',
+                             revision=sale.revision, due_date=sale.date)), receipt)
+        self.client.post(url, dict(bling_company='2', action='cancel_sale', revision=self.sale.revision,
+                                   sale_revision=sale.revision, reason='Cancelamento de teste'))
+        self.assertEqual(FinancialTitle.objects.get(sale=sale).status, 'CANCELLED')
+
+    def test_agro_bling_commission_setup_freezes_at_confirmation(self):
+        from apps.commissions.models import AgroPlan
+        url, data = self.ready_sale()
+        config = reverse('agro_commission_channel', args=[data['channel']])
+        rule = dict(sales_company='2', previous=0, name='Vendedor Agro', percent=10, basis='PRODUCTS')
+        self.assertRedirects(self.client.post(config, rule), reverse('agro_commissions'))
+        self.client.post(url, data)
+        self.client.post(url, data)
+        plan = AgroPlan.objects.get()
+        self.assertEqual((plan.sale.company_id, plan.sale.commission, plan.original), (2, 9, 9))
+        self.assertEqual(self.client.get(reverse('agro_sales_report')).context['totals']['commission'], 9)
+        self.assertFalse(FinancialTitle.objects.filter(sale=plan.sale).exists())
+        self.assertRedirects(self.client.post(config, dict(rule, previous=plan.rule_id, name='', percent=0)),
+                             reverse('agro_commissions'))
+        plan.sale.refresh_from_db()
+        self.assertEqual(plan.sale.commission, 9)
+
+    def test_partial_return_agro(self):
+        from decimal import Decimal
+        from uuid import uuid4
+        from apps.inventory.models import StockBalance
+        url, data = self.ready_sale()
+        self.client.post(url, data)
+        sale = Sale.objects.get(company_id=2)
+        route = reverse('agro_return', args=[sale.pk])
+        self.assertContains(self.client.get(url), route)
+        form = dict(sales_company='2', key=str(uuid4()), revision=sale.revision, item_id=sale.items.get().pk,
+                    quantity='1', amount='45', reason='Devolução de uma unidade')
+        preview = self.client.post(route, form)
+        self.assertContains(preview, 'Confirmar devolução')
+        self.assertRedirects(self.client.post(route, dict(form, action='confirm', token=preview.context['token'])), route)
+        sale.refresh_from_db()
+        self.assertEqual((sale.effective_cmv, sale.tax_amount), (Decimal('56.25'), Decimal('2.93')))
+        self.assertEqual(StockBalance.objects.get(company_id=1).quantity, 10)
+        self.assertEqual(StockBalance.objects.get(company_id=2).quantity, 1)

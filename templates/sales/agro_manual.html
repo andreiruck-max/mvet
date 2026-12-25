@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Vendas manuais · MVet Agro{% endblock %}
+{% block content %}
+<header class="page-heading"><div><p class="eyebrow">MVet Agro</p><h1>Vendas manuais</h1></div>
+{% if access.operate_sales %}<a class="button primary" href="{% url 'agro_manual_new' %}">Nova venda</a>{% endif %}</header>
+<form method="get" class="actions"><input name="q" value="{{ q }}" aria-label="Pesquisar" placeholder="NF, cliente ou SKU"><button>Buscar</button></form>
+<div class="table-wrap"><table><thead><tr><th>Venda</th><th>Data</th><th>Cliente</th><th>Canal</th><th>Receita</th><th>Situação</th></tr></thead>
+<tbody>{% for row in page %}<tr><td><a href="{% url 'agro_manual_detail' row.pk %}">{{ row.reference }}{% if row.invoice_series %} / {{ row.invoice_series }}{% endif %}</a></td>
+<td>{{ row.date|date:'d/m/Y' }}</td><td>{{ row.customer_name|default:'—' }}</td><td>{{ row.channel|default:'—' }}</td><td>R$ {{ row.revenue|floatformat:2 }}</td><td>{{ row.get_status_display }}</td></tr>
+{% empty %}<tr><td colspan="6">Nenhuma venda manual encontrada.</td></tr>{% endfor %}</tbody></table></div>
+<nav class="actions">{% if page.has_previous %}<a href="?q={{ q|urlencode }}&page={{ page.previous_page_number }}">Anterior</a>{% endif %}
+{% if page.has_next %}<a href="?q={{ q|urlencode }}&page={{ page.next_page_number }}">Próxima</a>{% endif %}</nav>
+{% endblock %}

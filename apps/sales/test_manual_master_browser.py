@@ -159,3 +159,108 @@ class ManualMasterBrowser(Fixture, StaticLiveServerTestCase):
             expect(amount).to_have_value('')
             expect(amount).to_be_hidden()
             browser.close()
+
+
+@skipUnless(os.environ.get('MVET_BROWSER_TESTS') == '1', 'Browser acceptance enabled in CI')
+@override_settings(COMPANY_CONTEXT_ENABLED=True, STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}})
+class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
+    def test_product_search_and_confirmation(self):
+        from django.urls import reverse
+        from playwright.sync_api import sync_playwright
+        from apps.core.models import Company
+        from apps.inventory.models import StockBalance
+        from .models import SalesChannel
+        Company.objects.update_or_create(pk=2, defaults={'active': True, 'cnpj': '12345678000299'})
+        from apps.finance.models import FinancialAccount
+        from django.utils import timezone
+        account = FinancialAccount.objects.create(company_id=2, name='Banco Agro', kind='BANK',
+                                                   opening_date=timezone.localdate())
+        channel = SalesChannel.objects.create(company_id=2, name='Loja Agro')
+        StockBalance.objects.create(company_id=2, location=self.location, product=self.product,
+                                    quantity=3, value=30, average_cost=10)
+        self.client.force_login(self.actor)
+        session = self.client.session
+        session['company_selection'] = '2'
+        session.save()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context()
+            context.add_cookies([{'name': 'sessionid', 'value': self.client.cookies['sessionid'].value,
+                                  'url': self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('agro_commissions'))
+            page.get_by_role('link', name='Configurar Loja Agro').click()
+            page.locator('#id_name').fill('Parceiro de teste')
+            page.locator('#id_basis').select_option('PROFIT')
+            page.locator('#id_percent').fill('10')
+            page.get_by_role('button', name='Salvar regra').click()
+            page.get_by_role('link', name='Parceiro de teste').wait_for()
+            page.goto(self.live_server_url + reverse('agro_manual'))
+            page.get_by_role('link', name='Nova venda', exact=True).click()
+            page.locator('#id_location').select_option(str(self.location.pk))
+            page.locator('#id_channel').select_option(str(channel.pk))
+            page.locator('#id_products_amount').fill('100')
+            page.get_by_role('searchbox', name='Produto', exact=True).fill('TEST-1')
+            page.get_by_role('button', name='TEST-1 · Produto teste', exact=True).click()
+            page.get_by_role('button', name='Salvar e revisar').click()
+            page.get_by_role('button', name='Confirmar venda', exact=True).click()
+            page.get_by_text('CMV original', exact=False).wait_for()
+            sale_url = page.url
+            page.locator('a.button', has_text='Contas a receber').click()
+            page.locator('#id_due_date').fill(timezone.localdate().isoformat())
+            page.get_by_role('button', name='Registrar título').click()
+            page.locator('#id_account').select_option(str(account.pk))
+            page.get_by_role('button', name='Registrar recebimento').click()
+            page.get_by_text('Recebimento registrado.', exact=True).wait_for()
+            receipt_url = page.url
+            page.goto(self.live_server_url + reverse('agro_commissions'))
+            page.get_by_role('link', name='Parceiro de teste').click()
+            page.get_by_text('Disponível para pagamento · R$ 9,00', exact=True).wait_for()
+            page.get_by_text('Registrar pagamento', exact=True).click()
+            page.locator('#id_amount').fill('9.00')
+            page.locator('#id_reason').fill('PIX teste')
+            page.locator('select[name=bank_account]').select_option(str(account.pk))
+            page.get_by_role('button', name='Confirmar registro').click()
+            page.get_by_text('Pagamento registrado.', exact=True).wait_for()
+            page.goto(sale_url)
+            page.get_by_role('link', name='Devolução parcial').click()
+            page.locator('#id_quantity').fill('0.5')
+            page.locator('#id_amount').fill('50.00')
+            page.locator('#id_manual_tax').fill('0')
+            page.locator('#id_reason').fill('Retorno de metade do volume')
+            page.get_by_role('button', name='Conferir devolução').click()
+            page.get_by_role('button', name='Confirmar devolução').click()
+            page.get_by_text('Devolução registrada.', exact=False).wait_for()
+            page.goto(self.live_server_url + reverse('agro_commissions'))
+            page.get_by_role('link', name='Parceiro de teste').click()
+            page.get_by_text('Saldo a compensar · R$ -4,50', exact=True).wait_for()
+            page.get_by_role('link', name='Fechamento mensal').click()
+            page.get_by_text('Saldo final R$ -4,50', exact=True).wait_for()
+            page.goto(receipt_url)
+            page.get_by_text('Registrar reembolso', exact=True).click()
+            page.get_by_label('Valor (R$)', exact=True).fill('50.00')
+            page.get_by_label('Comprovante ou motivo').fill('PIX devolvido')
+            page.get_by_role('button', name='Registrar saída no extrato').click()
+            page.get_by_text('Reembolso registrado no extrato.', exact=True).wait_for()
+            page.get_by_text('Estornar reembolso', exact=True).click()
+            panel = page.locator('details', has_text='Estornar reembolso')
+            panel.locator('input[name=reason]').fill('Correção de lançamento')
+            panel.get_by_role('button', name='Confirmar estorno').click()
+            page.get_by_text('Estorno registrado.', exact=True).wait_for()
+            page.get_by_text('Estornar recebimento', exact=True).click()
+            page.locator('#id_reason').fill('Estorno de teste')
+            page.locator('details', has_text='Estornar recebimento').get_by_role('button', name='Confirmar estorno').click()
+            page.get_by_text('Recebimento estornado.', exact=True).wait_for()
+            page.goto(self.live_server_url + reverse('agro_commissions'))
+            page.get_by_role('link', name='Parceiro de teste').click()
+            page.get_by_text('Saldo a compensar · R$ -9,00', exact=True).wait_for()
+            page.goto(sale_url)
+            page.get_by_role('link', name='Devolução parcial').click()
+            page.get_by_text('Estornar última devolução', exact=True).click()
+            page.locator('details input[name=reason]').fill('Correção de retorno')
+            page.get_by_role('button', name='Confirmar estorno da devolução').click()
+            page.get_by_text('Devolução estornada.', exact=True).wait_for()
+            browser.close()
+        self.assertEqual(Sale.objects.get(company_id=2).cmv, 10)

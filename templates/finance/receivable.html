@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Recebimento · MVet Agro{% endblock %}
+{% block content %}
+<a href="{% url 'agro_receivables' %}">Contas a receber da Agro</a>
+{% if not title %}
+<h1>{{ sale.reference }} · {{ sale.customer_name|default:'Sem cliente informado' }}</h1>
+<section class="panel"><p>Venda #{{ sale.pk }} de {{ sale.date|date:'d/m/Y' }} · {{ sale.channel }}</p>
+<p>Produtos R$ {{ sale.products_amount }} − desconto R$ {{ sale.discount }} + frete recebido R$ {{ sale.shipping_received }}</p>
+<h2>Valor a receber R$ {{ amount|floatformat:2 }}</h2>
+<p>O registro cria um título único. A conta bancária só será movimentada na baixa.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+{{ form.as_p }}<button name="action" value="register">Registrar título</button></form></section>
+{% else %}
+<h1>{{ title.description }}</h1>
+<p>{{ title.counterparty }} · Vencimento {{ title.due_date|date:'d/m/Y' }} · {{ title.display_status }}</p>
+{% if title.customer_credit %}<p class="notice">Crédito do cliente de R$ {{ title.customer_credit|floatformat:2 }}. Confira descontos e retenções do principal antes do reembolso. Saldo após reembolsos.</p>{% endif %}
+{% if title.customer_credit and can_refund %}
+<details class="panel"><summary>Registrar reembolso</summary>
+<form method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+<input type="hidden" name="key" value="{{ refund_key }}"><input type="hidden" name="revision" value="{{ title.revision }}">
+<p>Registre uma saída já realizada hoje. O sistema não envia dinheiro ao banco.</p>
+<label>Conta debitada <select name="account" required>{% for a in form.fields.account.queryset %}<option value="{{ a.pk }}">{{ a }}</option>{% endfor %}</select></label>
+<label>Valor (R$) <input type="number" name="amount" min="0.01" step="0.01" required></label>
+<label>Comprovante ou motivo <input name="reason" required maxlength="450"></label>
+<button name="action" value="refund">Registrar saída no extrato</button></form></details>{% endif %}
+{% for out in refunds %}<p>{{ out.date|date:'d/m/Y' }} · {{ out.description }} · R$ {{ out.actual }} {% if out.reversal %}· Estornado{% endif %}</p>
+{% if can_reverse and not out.reversal %}<details><summary>Estornar reembolso</summary><form method="post">{% csrf_token %}
+<input type="hidden" name="sales_company" value="2"><input type="hidden" name="key" value="{{ refund_key }}">
+<input type="hidden" name="revision" value="{{ title.revision }}"><input type="hidden" name="refund" value="{{ out.pk }}">
+<label>Motivo <input name="reason" maxlength="450" required></label><button name="action" value="undo_refund">Confirmar estorno</button></form></details>{% endif %}{% endfor %}
+<p>Valor do título R$ {{ title.amount }} · Devolvido após o registro R$ {{ title.returned_amount|floatformat:2 }} · Principal baixado R$ {{ title.settled }}
+{% if title.status == 'OPEN' %} · <strong>Saldo R$ {{ title.remaining }}</strong>{% endif %}</p>
+{% if can_receive and title.remaining and title.status == 'OPEN' %}
+<section class="panel"><h2>Baixa parcial ou integral</h2>
+<form method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+{{ form.non_field_errors }}{% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+<div class="form-grid">{% for field in form.visible_fields %}<div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}<small>{{ field.help_text }}</small></div>{% endfor %}</div>
+<button name="action" value="receive">Registrar recebimento</button></form></section>{% endif %}
+<h2>Histórico de recebimentos</h2>
+{% for op in operations %}<article class="panel"><p>{{ op.date|date:'d/m/Y' }} · {{ op.actor }}
+{% for entry in op.entries.all %} · {{ entry.account }}{% endfor %}</p>
+<p>Principal R$ {{ op.principal }} · Juros R$ {{ op.interest }} · Abatimento R$ {{ op.discount }} · Entrada R$ {{ op.actual }}</p>
+<p>{{ op.description }}</p>
+{% if op.reversal %}<p>Estornado em {{ op.reversal.date|date:'d/m/Y' }} · {{ op.reversal.description }}</p>
+{% elif can_reverse %}<details><summary>Estornar recebimento</summary>
+<form method="post" action="{% url 'agro_receive_reverse' title.sale_id op.pk %}">{% csrf_token %}
+<input type="hidden" name="sales_company" value="2">{{ reverse_form.as_p }}<button>Confirmar estorno</button></form></details>{% endif %}
+</article>{% empty %}<p>Nenhum recebimento registrado.</p>{% endfor %}
+{% endif %}
+{% endblock %}

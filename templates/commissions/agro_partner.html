@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block title %}Comissões · {{ person }}{% endblock %}
+{% block content %}
+<a href="{% url 'agro_commissions' %}">Comissões da Agro</a>
+<h1>{{ person }}</h1><a class="button" href="{% url 'agro_commission_closing' person.pk %}">Fechamento mensal</a>
+<section class="panel"><h2>{% if balance < 0 %}Saldo a compensar{% elif balance > 0 %}Disponível para pagamento{% else %}Saldo quitado{% endif %} · R$ {{ balance|floatformat:2 }}</h2>
+<p>Liberado R$ {{ released|floatformat:2 }} · Pago líquido R$ {{ paid|floatformat:2 }} · A liberar R$ {{ pending|floatformat:2 }}</p>
+{% if balance > 0 %}<details><summary>Registrar pagamento</summary>
+<p>Registre pagamentos já realizados. Se escolher uma conta, o sistema lança a saída de hoje no extrato sem criar nova despesa. Nenhuma transferência é enviada ao banco.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2">{{ form.as_p }}
+{% if accounts %}<label>Movimento financeiro <select name="bank_account"><option value="">Somente registrar · sem saída no extrato</option>{% for account in accounts %}<option value="{{ account.pk }}">Debitar {{ account }}</option>{% endfor %}</select></label>{% endif %}
+<button name="action" value="pay">Confirmar registro</button></form></details>{% endif %}</section>
+<h2>Comissão por venda</h2>
+<p>O ajuste compara a comissão atual com a original. A liberação acompanha o principal recebido até hoje e exclui estornos.</p>
+<div class="table-wrap"><table><thead><tr><th>Data</th><th>Venda</th><th>Canal</th><th>Regra</th><th>Principal recebido</th><th>Original</th><th>Ajuste</th><th>Atual</th><th>Liberada</th></tr></thead>
+<tbody>{% for row in rows %}<tr><td>{{ row.sale.date|date:'d/m/Y' }}</td><td>{{ row.sale.reference }}{% if row.sale.status == 'CANCELLED' %} · Cancelada{% endif %}</td>
+<td>{{ row.plan.rule.channel }}</td><td>{{ row.plan.rule.percent|floatformat:'-4' }}% · {{ row.plan.rule.get_basis_display }}</td>
+<td>{{ row.principal|floatformat:2 }}</td><td>{{ row.plan.original|floatformat:2 }}</td><td>{{ row.delta|floatformat:2 }}
+{% if row.changes %}<details><summary>Revisões</summary>
+{% for change in row.changes %}<p>{{ change.created_at|date:'d/m/Y H:i' }} · R$ {{ change.before.commission|floatformat:2 }} → R$ {{ change.after.commission|floatformat:2 }}
+{% if change.after.commission_trigger == 'RETURN_UNDO' %} · Estorno de devolução{% elif change.after.commission_trigger == 'RETURN' %} · Devolução parcial{% elif change.after.commission_trigger == 'TAX' %} · Alteração de imposto{% else %} · Revisão de custo{% endif %}</p>{% endfor %}
+</details>{% endif %}</td><td>{{ row.current|floatformat:2 }}</td><td>{{ row.credit|floatformat:2 }}</td></tr>
+{% empty %}<tr><td colspan="9">Nenhuma venda vinculada.</td></tr>{% endfor %}</tbody></table></div>
+{% if rows.has_previous %}<a href="?page={{ rows.previous_page_number }}">Anterior</a>{% endif %}
+{% if rows.has_next %}<a href="?page={{ rows.next_page_number }}">Próxima</a>{% endif %}
+<h2>Pagamentos e estornos</h2>
+{% for payment in payments %}<article class="panel"><p>#{{ payment.pk }} · {{ payment.created_at|date:'d/m/Y H:i' }} · R$ {{ payment.amount|floatformat:2 }} · {{ payment.actor }} · {{ payment.reason }}{% if payment.bank_operation %} · Movimento financeiro #{{ payment.bank_operation.pk }}{% else %} · Sem lançamento bancário{% endif %}</p>
+{% if payment.reversal_of_id %}Estorno do registro #{{ payment.reversal_of_id }}
+{% elif payment.reversal %}Estornado
+{% else %}<details><summary>Estornar registro{% if payment.bank_operation %} e movimento financeiro{% endif %}</summary><form method="post">{% csrf_token %}
+<input type="hidden" name="sales_company" value="2"><input type="hidden" name="key" value="{{ payment.undo_key }}">
+<input type="hidden" name="reverse_id" value="{{ payment.pk }}"><label>Motivo <input name="reason" required maxlength="500"></label>
+<button name="action" value="undo">Confirmar estorno</button></form></details>{% endif %}</article>
+{% empty %}<p>Nenhum pagamento registrado.</p>{% endfor %}
+{% endblock %}

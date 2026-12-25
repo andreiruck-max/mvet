@@ -1,7 +1,10 @@
 from django.urls import path
-from . import views
+from . import receivables, views
 
 urlpatterns=[
+    path('agro/receber/', receivables.index, name='agro_receivables'),
+    path('agro/receber/<int:pk>/', receivables.detail, name='agro_receivable'),
+    path('agro/receber/<int:pk>/estornar/<int:operation_id>/', receivables.undo, name='agro_receive_reverse'),
     path('agro/parcelas/<int:pk>/', views.agro_payment, name='agro_payment'),
     path('agro/parcelas/<int:pk>/estornar/<int:operation_id>/', views.agro_payment_reverse, name='agro_payment_reverse'),
     path('agro/contas/<int:pk>/extrato/', views.agro_statement, name='agro_statement'),
