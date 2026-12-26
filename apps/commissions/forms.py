@@ -7,6 +7,7 @@ from django.utils import timezone
 from apps.sales.models import Sale
 from apps.crm.forms import DateInput
 from .partner_statement import REPORT_TYPES
+from .statements import MODES
 from .models import Payee
 from .positions import FILTERS
 
@@ -137,9 +138,19 @@ class MonthForm(forms.Form):
 
     month=forms.DateField(label='Mês de apuração',input_formats=['%Y-%m'],widget=forms.DateInput(format='%Y-%m',attrs={'type':'month'}))
     payee=forms.ModelChoiceField(label='Comissionado',queryset=Payee.objects.filter(company_id=1),required=False)
-    report_type = forms.ChoiceField(label='Conteúdo da exportação do parceiro', choices=REPORT_TYPES, required=False)
+    report_type = forms.ChoiceField(label='Conteúdo da exportação do parceiro', choices=tuple(MODES.items()), required=False)
+    products = forms.BooleanField(label='Incluir produtos vendidos', required=False)
+    parts = forms.BooleanField(label='Incluir detalhamento das parcelas', required=False)
+    history = forms.BooleanField(label='Incluir histórico individual dos ajustes', required=False)
+
     def __init__(self,*args,actor,**kwargs):
         super().__init__(*args,**kwargs)
+        if self.data.get('report_type') in dict(REPORT_TYPES) and self.data.get('report_type'):
+            self.fields['report_type'].choices = REPORT_TYPES
+        if 'parts' not in self.data:
+            self.data = {**self.data, 'parts': True}
+        if 'export' not in self.data and not self.data.get('report_type'):
+            self.data = {**self.data, 'report_type': 'payment'}
         if not actor.has_perm('core.manage_commissions'):self.fields.pop('payee')
 
 

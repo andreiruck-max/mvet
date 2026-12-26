@@ -1024,3 +1024,52 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertRedirects(response,self.agenda+'&page=1&end='+str(self.sale.date))
         self.assertEqual(sorted(FinancialEntry.objects.values_list('amount',flat=True)),[15,20,100])
         self.assertEqual(self.client.get(self.agenda).context['total'],65)
+
+    def test_agro_statements_and_group_no_cross_company_netting(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        from decimal import Decimal
+        from apps.commissions.models import Payee, AgroPayment, AgroClosing
+        from apps.finance.models import FinancialEntry
+        self.commission_sale()
+        self.receive_agro(100)
+        partner = self.plan.rule.partner
+        Payee.objects.create(company_id=1,name=partner.name,kind='PARTNER_PROFIT')
+        url = reverse('agro_commission_closing',args=[partner.pk])
+        snapshot = self.client.get(url).context['summary']
+        for mode in ('payment','full','audit'):
+            for fmt in ('pdf','xlsx'):
+                response = self.client.get(url,dict(export=fmt,report_type=mode,parts='on'))
+                self.assertEqual(response.status_code,200)
+                if fmt == 'pdf':
+                    self.assertTrue(response.content.startswith(b'%PDF'))
+                else:
+                    with ZipFile(BytesIO(response.content)) as book:
+                        self.assertIn(b'FF14532D',book.read('xl/styles.xml'))
+                        self.assertIn(b'12345678000299',book.read('xl/worksheets/sheet1.xml'))
+        self.select('group')
+        groups = self.client.get(reverse('group_commissions')).context['groups']
+        self.assertEqual(groups[0][1][0][2],0)
+        self.assertEqual(groups[1][1][0][2],Decimal(snapshot['balance']))
+        self.assertGreater(groups[1][1][0][2],0)
+        self.assertNotEqual(self.client.get(url,{'export':'pdf'}).status_code,200)
+        self.assertFalse(AgroPayment.objects.exists())
+        self.assertFalse(AgroClosing.objects.exists())
+        self.assertEqual(FinancialEntry.objects.count(),1)
+
+    def test_agro_forecast_does_not_release_unreceived_principal(self):
+        from decimal import Decimal
+        from apps.commissions.agro_closing import calculate
+        from apps.commissions.agro_statements import project
+        self.commission_sale()
+        self.receive_agro(40)
+        partner = self.plan.rule.partner
+        month = self.sale.date.replace(day=1)
+        summary = calculate(partner,month)
+        report = project(partner,month,summary,None,'full',{'parts':'on'})
+        sections = {section.title:section for section in report[2]}
+        due, predicted = sections['Previsão mensal'].rows[0][1:]
+        self.assertEqual(due,60)
+        self.assertEqual(predicted + Decimal(summary['balance']),self.sale.commission)
+        self.assertEqual(sections['Parcelas em aberto'].rows[0][-1],predicted)
+        self.assertEqual(calculate(partner,month),summary)

@@ -107,7 +107,7 @@ def sheet_xml(dataset, company, *, horizontal=False):
 STYLES=f'''<styleSheet xmlns="{NS}"><numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.00####"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/><numFmt numFmtId="166" formatCode="0.00%"/></numFmts><fonts count="3"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="14"/><name val="Arial"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1B1C4A"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"><alignment vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" applyFill="1" applyFont="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" applyFont="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'''
 
 
-def xlsx(dataset, company):
+def xlsx(dataset, company, *, brand=None):
     from .datasets import Dataset
     sheets=[(dataset, bool(dataset.cash))]
     sheets.extend((section, False) for section in getattr(dataset, 'sections', []))
@@ -140,6 +140,8 @@ def xlsx(dataset, company):
         xfs=styles.find(f'{{{NS}}}cellXfs')
         dated=fromstring(tostring(xfs[1]));dated.set('numFmtId','165');dated.set('applyNumberFormat','1')
         xfs.append(dated);xfs.set('count',str(len(xfs)))
+        if brand:
+            styles.find(f'{{{NS}}}fills')[2].find(f'{{{NS}}}patternFill/{{{NS}}}fgColor').set('rgb','FF'+brand.lstrip('#'))
         if dataset.title=='Vendas':
             styles.find(f'{{{NS}}}fills')[2].find(f'{{{NS}}}patternFill/{{{NS}}}fgColor').set('rgb','FF00B0F0')
             styles.find(f'{{{NS}}}fonts')[1].find(f'{{{NS}}}color').set('rgb','FF000000')

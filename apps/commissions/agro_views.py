@@ -1,3 +1,4 @@
+from django.db import transaction
 from uuid import uuid4
 
 from django import forms
@@ -123,6 +124,7 @@ def partner(request, pk):
 
 @login_required
 @require_http_methods(['GET', 'POST'])
+@transaction.atomic
 def closing(request, pk):
     from datetime import date
     from django.utils import timezone
@@ -141,9 +143,50 @@ def closing(request, pk):
     except (ValidationError, ValueError) as exc:
         messages.error(request, ' '.join(exc.messages) if isinstance(exc, ValidationError) else 'Mês inválido.')
         return redirect('agro_commission_closing', pk=pk)
+    if not close and "export" in request.GET:
+        from .agro_statements import download
+        return download(request, partner, month, snapshot, saved)
     if close:
         from django.urls import reverse
         return redirect(reverse('agro_commission_closing', args=[pk]) + '?month=' + month.strftime('%Y-%m'))
     return render(request, 'commissions/agro_closing.html', dict(
         partner=partner, summary=snapshot, saved=saved, month=month,
         can_close=month < current and not saved, history=partner.closings.order_by('-month')))
+
+
+@login_required
+@require_GET
+def group(request):
+    from datetime import date
+    from decimal import Decimal
+    from django.core.exceptions import PermissionDenied
+    from django.db import transaction
+    from django.utils import timezone
+    from apps.accounts.company_context import can_read_group_commissions
+    from apps.core.models import Company
+    from apps.inventory.services import domain_lock
+    from .agro_closing import calculate
+    from .models import AgroClosing
+    from .selectors import monthly
+    if not can_read_group_commissions(request.user, request.company_scope):
+        raise PermissionDenied
+    current = timezone.localdate().replace(day=1)
+    try:
+        month = date.fromisoformat(request.GET.get('month',current.strftime('%Y-%m'))+'-01')
+        if month.year < 2026 or month > current:
+            raise ValueError
+    except ValueError:
+        return HttpResponse('Mês inválido.',status=400)
+    with transaction.atomic():
+        domain_lock()
+        primary = monthly(request.user,month,status='all',group=True)[0]
+        rows = [(r['payee'].name, r['paid'], r['settlement'][-2][1], r['settlement'][-1][1]) for r in primary]
+        secondary = []
+        saved = dict(AgroClosing.objects.filter(month=month).values_list('partner_id','snapshot'))
+        for partner in AgroPartner.objects.order_by('name'):
+            summary = saved.get(partner.pk) or calculate(partner,month)
+            balance = Decimal(summary['balance'])
+            secondary.append((partner.name,Decimal(summary['paid']),max(balance,0),max(-balance,0)))
+        companies = Company.objects.in_bulk([1,2])
+    return render(request,'commissions/group.html',dict(month=month,
+        groups=[(companies[1],rows),(companies[2],secondary)]))
