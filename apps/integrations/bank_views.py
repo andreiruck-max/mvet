@@ -74,9 +74,9 @@ def panel_context(request, account, *, compact=False):
         display=form.data.copy();display.update(start=start.isoformat(),end=end.isoformat());form.data=display
     run = link.runs.order_by('-pk').first() if link else None
     last = link.runs.filter(status='DONE').order_by('-finished_at').first() if link else None
-    worker = BlingSchedule.objects.filter(company_id=account.company_id).first()
+    worker = BlingSchedule.objects.order_by('-last_worker_seen').filter(last_worker_seen__isnull=False).first()
     return dict(account=account,bank_link=link,bank_form=form,comparison=result,bank_page=page,bank_run=run,
-        bank_last=last,bank_worker_online=worker.worker_online if worker else False,bank_compact=compact)
+        bank_indicator=services.balance_badge(account) if link else None, bank_last=last,bank_worker_online=worker.worker_online if worker else False,bank_compact=compact)
 
 
 @login_required
@@ -115,7 +115,9 @@ def refresh(request, pk):
     automatic=request.POST.get('mode') in ('automatic','open')
     try:
         if automatic:
-            run=services.enqueue(actor=request.user,link_id=link.pk,automatic=True, on_open=request.POST.get('mode')=='open')
+            if link.automatic or request.POST.get('mode') == 'open':
+                services.request_current(link.pk, request.user)
+            run = link.runs.filter(status__in=services.ACTIVE).first()
         else:
             form=PeriodForm(request.POST)
             if not form.is_valid(): raise ValidationError('Informe um período válido para atualizar o extrato.')
@@ -124,3 +126,22 @@ def refresh(request, pk):
         return JsonResponse({'queued':run is not None})
     except ValidationError as exc:
         return JsonResponse({'error':'; '.join(exc.messages)},status=400)
+
+
+@login_required
+@permission_required('core.view_finance', raise_exception=True)
+def bank_overview(request):
+    from django.http import HttpResponseNotAllowed
+    if request.method not in ('GET', 'POST'):
+        return HttpResponseNotAllowed(['GET', 'POST'])
+    if request.GET.get('company') != str(bling.connection_owner(request.user)):
+        return JsonResponse({'message': 'A empresa da sessão mudou. Reabra o Financeiro.'}, status=409)
+    queued = services.refresh_accounts(request.user) if request.method == 'POST' else None
+    links = services.links_for(request.user).select_related('account').order_by('account__name')
+    banks = [{'account': link.account, 'badge': services.balance_badge(link.account)} for link in links]
+    worker = BlingSchedule.objects.filter(last_worker_seen__isnull=False).order_by('-last_worker_seen').first()
+    return JsonResponse({
+        'queued': queued, 'busy': any(b['badge'].get('busy') for b in banks),
+        'badges': {b['account'].pk: b['badge'] for b in banks},
+        'html': render_to_string('integrations/bank_summary.html', {'banks': banks, 'online': worker and worker.worker_online}, request=request),
+    })
