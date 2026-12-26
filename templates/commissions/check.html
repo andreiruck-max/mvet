@@ -4,6 +4,10 @@
 {% include 'commissions/nav.html' %}
 <p>{{ count }} planos ativos conferidos em todas as competências · {{ findings|length }} com divergência.</p>
 <p>O resultado ficou registrado na auditoria. Os valores do livro e das vendas foram preservados.</p>
+<p>{{ automatic }} com cálculo automático · {{ fixed|length }} com total manual preservado.</p>
+{% if fixed %}<details class="panel"><summary>Valores fixos sem recálculo percentual</summary>
+<p>A conferência usa o valor fixado para estas vendas, mesmo após alterações de imposto ou custo.</p>
+{% for plan in fixed %}<p><a href="{% url 'commission_detail' plan.pk %}">{{ plan.sale.reference }}</a> · {{ plan.payee }} · R$ {{ plan.total|floatformat:'2g' }}</p>{% endfor %}</details>{% endif %}
 {% if findings %}<div class="panel table-wrap"><table><thead><tr><th>Venda</th><th>Parceiro</th><th>Plano</th><th>Esperado</th><th>Conferir</th></tr></thead>
 <tbody>{% for plan,expected,reason in findings %}<tr><td><a href="{% url 'commission_detail' plan.pk %}">{{ plan.sale.reference }}</a></td><td>{{ plan.payee }}</td><td>{{ plan.total|floatformat:'2g' }}</td><td>{{ expected|floatformat:'2g' }}</td><td>{{ reason }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
 {% endblock %}

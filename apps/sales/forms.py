@@ -45,6 +45,7 @@ class RecoveryForm(forms.Form):
     reason=forms.CharField(label='Motivo da recuperação',max_length=500,widget=forms.Textarea(attrs={'rows':2}))
 
 class SaleForm(forms.ModelForm):
+    fixed_profit = forms.BooleanField(required=False, label='Fixar comissão desta venda em reais')
     key=forms.UUIDField(widget=forms.HiddenInput,initial=uuid.uuid4)
     revision=forms.IntegerField(widget=forms.HiddenInput,initial=0)
     revenue_target=forms.DecimalField(label='Receita líquida operacional ajustada (R$)', required=False, max_digits=18, decimal_places=2, min_value=0,
@@ -64,6 +65,7 @@ class SaleForm(forms.ModelForm):
         self.fields['commission'].widget=forms.HiddenInput()
         if self.instance.pk and self.instance.commission_manual_total is None and self.instance.commission:
             self.initial['commission_manual_total']=self.instance.commission
+        self.initial['fixed_profit'] = self.initial.get('commission_manual_total') is not None
         self.fields['revenue_adjustment'].widget=forms.HiddenInput()
         self.fields['revenue_adjustment'].disabled=True
         self.master_fields=[]
@@ -99,8 +101,34 @@ class SaleForm(forms.ModelForm):
             self.fields['key'].initial=self.instance.key
             self.fields['revision'].initial=self.instance.revision
 
+    def commission_options(self):
+        from apps.commissions.models import CommissionSettings
+        default = CommissionSettings.objects.filter(pk=1).first()
+        show_rate = self.actor and self.actor.has_perm('core.manage_commissions')
+        partners = {}
+        for person in self.fields['commission_payee'].queryset.filter(kind='PARTNER_PROFIT'):
+            rate = person.default_rate if person.default_rate is not None else default.default_rate if default else None
+            source = 'do parceiro' if person.default_rate is not None else 'global'
+            label = f'{person.name} · percentual {source} sobre o lucro'
+            if show_rate and rate is not None:
+                label += ' (' + format(rate, 'f').rstrip('0').rstrip('.').replace('.', ',') + '%)'
+            if not rate:
+                label += ' · confira o percentual ausente ou zero com o administrador'
+            partners[person.pk] = label
+        return {'partners': partners, 'channels': dict(self.fields['channel'].queryset.values_list('pk', 'commission_payee_id'))}
+
     def clean(self):
         data=super().clean()
+        channel = data.get('channel')
+        person = data.get('commission_payee') or (channel.commission_payee if channel else None)
+        if person and person.kind == 'PARTNER_PROFIT':
+            manual = data.get('commission_manual_total')
+            if manual is not None and not data.get('fixed_profit'):
+                self.add_error('commission_manual_total', 'Para usar valor fixo, marque a opção de fixar comissão. Para cálculo automático, deixe o valor vazio.')
+            elif data.get('fixed_profit') and manual is None:
+                self.add_error('commission_manual_total', 'Informe o valor fixo ou desmarque a opção para calcular sobre o lucro.')
+            elif manual is None:
+                data['commission'] = Decimal('0')
         if data.get('invoice_number'):
             existing=Sale.objects.filter(invoice_number=data['invoice_number'],invoice_series=data.get('invoice_series','')).exclude(pk=self.instance.pk).first()
             if existing:self.add_error('invoice_number',f'Esta NF/série já pertence à venda #{existing.pk} ({existing.get_status_display()}). Abra essa venda e use Corrigir valores ou Recuperar venda cancelada; não é necessário relançar.')

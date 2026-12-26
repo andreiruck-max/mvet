@@ -1,0 +1,7 @@
+{% load static %}
+<div class="field" data-profit-mode>
+  <small aria-live="polite"></small>
+  <label>{{ form.fixed_profit }} {{ form.fixed_profit.label }}</label>
+</div>
+{{ form.commission_options|json_script:"commission-options" }}
+<script defer src="{% static 'commission-mode.js' %}"></script>

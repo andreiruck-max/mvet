@@ -135,3 +135,27 @@ class ManualMasterBrowser(Fixture, StaticLiveServerTestCase):
         self.assertEqual([str(r.due_date) for r in plan.installments.all()],dates)
         self.assertEqual(plan.total,5);self.assertEqual(plan.customer,'Cliente parcelas')
         self.assertFalse(FinancialTitle.objects.exists());self.assertFalse(Entry.objects.exists())
+
+    def test_profit_mode_defaults_to_automatic(self):
+        from apps.commissions.models import Payee
+        from playwright.sync_api import sync_playwright, expect
+        self.channel.commission_payee = Payee.objects.create(name='Parceiro automático', kind='PARTNER_PROFIT', default_rate=50)
+        self.channel.save()
+        client = Client()
+        client.force_login(self.actor)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context()
+            context.add_cookies([{'name':'sessionid','value':client.cookies['sessionid'].value,'url':self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url+'/vendas/nova/')
+            page.locator('#id_channel').select_option(str(self.channel.pk))
+            expect(page.locator('[data-profit-mode]')).to_contain_text('50%')
+            amount = page.locator('#id_commission_manual_total')
+            expect(amount).to_be_hidden()
+            page.locator('#id_fixed_profit').check()
+            amount.fill('10')
+            page.locator('#id_fixed_profit').uncheck()
+            expect(amount).to_have_value('')
+            expect(amount).to_be_hidden()
+            browser.close()
