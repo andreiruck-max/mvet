@@ -1,3 +1,5 @@
+26/12/2026 — Financeiro confere saldos Bling a cada hora, recupera lacunas e permite atualizar todas as contas vinculadas. Os indicadores mostram a última consulta e a diferença sem alterar o livro financeiro.
+
 15/12/2026 — Comissões. Apuração líquida por parcela e comissionado, filtros de situação, ajustes com impostos e saldo residual, conferência histórica auditada e detalhamento em PDF e Excel.
 
 12/12/2026 — Apuração de parceiros detalha correções retroativas e saldos transportados em tela, PDF e Excel. O administrador pode vincular o título consolidado existente e conferir suas baixas pelo Financeiro.

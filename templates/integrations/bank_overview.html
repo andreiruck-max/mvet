@@ -1,0 +1,12 @@
+{% load static %}
+<section data-bank-overview data-url="{% url 'bling_bank_overview' %}?company={{ company_id }}">
+<div class="actions">
+{% if perms.core.fetch_bling %}<form method="post" action="{% url 'bling_bank_overview' %}?company={{ company_id }}">{% csrf_token %}
+<input type="hidden" name="bling_company" value="{{ company_id }}">
+<button type="submit">Atualizar todas as contas Bling</button></form>{% endif %}
+<small class="muted">Conferência de saldo a cada 60 minutos · não valida lançamentos individuais.</small>
+</div>
+<small role="status"></small>
+<div data-bank-summary></div>
+</section>
+<script defer src="{% static 'bank-overview.js' %}"></script>
