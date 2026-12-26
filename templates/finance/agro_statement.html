@@ -2,6 +2,7 @@
 <a href="{% url 'agro_accounts' %}">Contas da Agro</a>
 <a href="{% url 'agro_cash_flow' %}">Fluxo de caixa</a>
 <h1>Extrato · {{ account.name }}</h1>
+<a href="{% url 'bling_bank_statement' account.pk %}">Conferir com Bling</a>
 <form method="get">{{ form.as_p }}<button>Consultar</button></form>
 {% if page != None %}
 <p>Saldo inicial do período R$ {{ initial|floatformat:2 }} · Saldo final R$ {{ closing|floatformat:2 }}</p>

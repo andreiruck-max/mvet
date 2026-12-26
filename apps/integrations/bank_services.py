@@ -18,7 +18,16 @@ ZERO = Decimal('0.00')
 ACTIVE = ['QUEUED', 'RUNNING']
 
 
+def owner(actor):
+    company_id = bling.connection_owner(actor)
+    if company_id == 2:
+        from apps.sales.tax_access import require_agro_configuration
+        require_agro_configuration(actor, 'core.view_finance', 'core.fetch_bling')
+    return company_id
+
+
 def access(actor):
+    owner(actor)
     require(actor, 'core.view_finance')
     require(actor, 'core.fetch_bling')
 
@@ -41,11 +50,11 @@ def fetch_accounts(*, actor, page):
     master(actor)
     if not 1 <= page <= 1000:
         raise ValidationError('Página inválida.')
-    conn = BlingConnection.objects.filter(pk=1).first()
+    conn = BlingConnection.objects.filter(company_id=owner(actor)).first()
     if not conn or not conn.tokens:
         raise ValidationError('Conecte o Bling antes de consultar as contas.')
     data = rows(bling.read('/contas-contabeis?' + urlencode(dict(pagina=page, limite=100,
-        ocultarInvisiveis='false', ocultarTipoContaBancaria='false'))))
+        ocultarInvisiveis='false', ocultarTipoContaBancaria='false')), company_id=conn.company_id))
     normalized = []
     for row in data:
         if not isinstance(row, dict) or not isinstance(row.get('descricao'), str):
@@ -61,7 +70,10 @@ def fetch_accounts(*, actor, page):
 @transaction.atomic
 def configure(*, actor, account_id, external, start_date, opening_balance, automatic):
     master(actor)
-    account = FinancialAccount.objects.select_for_update().get(company_id=1,pk=account_id)
+    company_id = owner(actor)
+    if external.connection.company_id != company_id:
+        raise ValidationError('A conta Bling pertence a outra empresa.')
+    account = FinancialAccount.objects.select_for_update().get(company_id=company_id, pk=account_id)
     if start_date < account.opening_date or start_date > timezone.localdate():
         raise ValidationError('A data inicial deve estar entre a abertura da conta MVet e hoje.')
     obj = BlingBankLink.objects.select_for_update().filter(account=account).first()
@@ -83,7 +95,9 @@ def configure(*, actor, account_id, external, start_date, opening_balance, autom
 @transaction.atomic
 def enqueue(*, actor, link_id, start=None, end=None, automatic=False, on_open=False):
     access(actor)
-    obj = BlingBankLink.objects.select_for_update().get(pk=link_id)
+    company_id = bling.connection_owner(actor)
+    obj = BlingBankLink.objects.select_for_update().get(
+        pk=link_id, account__company_id=company_id, external__connection__company_id=company_id)
     if automatic and not obj.automatic and not on_open:
         return None
     today = timezone.localdate()
@@ -177,14 +191,30 @@ def tick():
             db.execute('SELECT pg_advisory_unlock(%s)', [LOCK_ID])
 
 
+def worker_actor(run):
+    from django.conf import settings
+    from django.contrib.auth import get_user_model
+    from apps.accounts.company_context import resolve_scope
+    company_id = run.link.account.company_id
+    if company_id != run.link.external.connection.company_id:
+        raise PermissionDenied
+    actor = get_user_model().objects.get(pk=run.actor_id)
+    if getattr(settings, 'COMPANY_CONTEXT_ENABLED', False):
+        actor._mvet_company_scope = resolve_scope(actor, company_id)
+    elif company_id != 1:
+        raise PermissionDenied
+    access(actor)
+    return actor
+
+
 def process_page(run):
     if run.status not in ACTIVE: return
     try:
-        access(run.actor)
+        actor = worker_actor(run)
         BlingBankRun.objects.filter(pk=run.pk).update(status='RUNNING')
         data = rows(bling.read('/caixas?' + urlencode(dict(pagina=run.page, dataInicial=run.start.isoformat(),
             dataFinal=run.end.isoformat(), idContaFinanceira=run.link.external.external_id,
-            situacaoConciliacao=3, situacao=run.phase))))
+            situacaoConciliacao=3, situacao=run.phase)), company_id=bling.connection_owner(actor)))
         parsed = [parse_entry(row, run) for row in data]
         if len(set(ext for ext, _ in parsed)) != len(parsed):
             raise ValidationError('O Bling repetiu movimentos na página. Reconsulte o período.')
@@ -226,6 +256,7 @@ def process_page(run):
 def publish(run):
     # Publish only after both full paginations. A failed/partial fetch cannot erase the saved statement.
     link = BlingBankLink.objects.select_for_update().get(pk=run.link_id)
+    actor = worker_actor(run)
     now = timezone.now()
     BlingBankEntry.objects.filter(link=link, date__range=(run.start,run.end)).update(present=False)
     for row in run.staged.iterator():
@@ -239,7 +270,7 @@ def publish(run):
     audit(run.actor, run, 'bling_bank_imported', after={'start':str(run.start),'end':str(run.end)})
     if link.requested_through:
         if run.end < link.requested_through and link.automatic:
-            enqueue(actor=run.actor, link_id=link.pk, automatic=True)
+            enqueue(actor=actor, link_id=link.pk, automatic=True)
         else:
             link.requested_through = None
             link.save(update_fields=['requested_through'])
@@ -250,7 +281,7 @@ def comparison(link, start, end):
     end = min(end, timezone.localdate())
     start = max(start, link.account.opening_date)
     if start > end: return None
-    local = FinancialEntry.objects.filter(account=link.account, operation__status='POSTED', operation__date__lte=end)
+    local = FinancialEntry.objects.filter(company_id=link.account.company_id, account=link.account, operation__status='POSTED', operation__date__lte=end)
     external = link.entries.filter(present=True, deleted=False)
     covered = set(link.days.filter(date__range=(min(start,link.start_date),end)).values_list('date',flat=True))
     local_daily = {r['operation__date']:r['net'] for r in local.filter(operation__date__gte=start).values('operation__date').annotate(net=Sum('amount'))}

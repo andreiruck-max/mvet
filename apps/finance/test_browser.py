@@ -343,3 +343,37 @@ class FinanceBrowser(StaticLiveServerTestCase):
         title.refresh_from_db();self.assertEqual(title.remaining,Decimal('0'))
         self.assertEqual(title.operations.count(), 2)
         self.assertEqual(DuePayment.objects.get(title=title).operation.principal, Decimal('12000'))
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_agro_bank_statement_owner_and_background_refresh(self):
+        from django.urls import reverse
+        from playwright.sync_api import sync_playwright, expect
+        from apps.integrations.models import BlingConnection, BlingBankAccount, BlingBankLink
+        today = timezone.localdate()
+        Company.objects.update_or_create(pk=1, defaults={})
+        Company.objects.update_or_create(pk=2, defaults={'active':True, 'cnpj':'12345678000299'})
+        actor = User.objects.create_superuser('bank-agro-browser')
+        Account.objects.create(name='Outra empresa', kind='BANK', opening_date=today)
+        account = Account.objects.create(company_id=2, name='Banco Agro', kind='BANK', opening_date=today)
+        conn = BlingConnection.objects.create(pk=2, company_id=2, issuer='12345678000299', tokens='synthetic')
+        external = BlingBankAccount.objects.create(connection=conn, external_id='12', description='Agro externa')
+        link = BlingBankLink.objects.create(account=account, external=external, actor=actor, start_date=today)
+        self.client.force_login(actor)
+        self.client.post(reverse('company_context'), {'company':'2'})
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context(viewport={'width':390, 'height':844})
+            context.add_cookies([{'name':'sessionid','value':self.client.cookies['sessionid'].value,
+                                  'url':self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('agro_accounts'))
+            with page.expect_response(lambda r: '/atualizar/' in r.url, timeout=8000) as refresh:
+                page.get_by_role('link', name='Conferir com Bling').click()
+            self.assertEqual(refresh.value.status, 200)
+            page.get_by_role('link', name='Abrir nesta página', exact=True).click()
+            expect(page.locator('#bank-account option')).to_have_count(1)
+            expect(page.locator('#bank-account')).to_contain_text('Banco Agro')
+            page.get_by_role('link', name='Extrato MVet', exact=True).click()
+            expect(page).to_have_url(self.live_server_url + reverse('agro_statement', args=[account.pk]))
+            browser.close()
+        self.assertEqual(link.runs.count(), 1)

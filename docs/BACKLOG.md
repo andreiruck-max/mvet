@@ -554,3 +554,7 @@ Identidade visual empresarial aplicada ao laboratório, incluindo consulta de du
 13/12/2026 — Compras do Bling aceitam preços fiscais de até dez casas. Consulta por número com zeros, ID ou chave e reprocessamento individual na fila de pendências.
 
 14/12/2026 — O detalhe diário e o extrato bancário exibem o favorecido do título. Na ausência desse nome, compras antigas usam o fornecedor da parcela. A descrição do título aparece quando difere da observação da baixa ou do motivo do estorno. O detalhe diário também identifica o favorecido nos títulos previstos.
+
+## Atualização financeira do 3.0 — ADR 0132
+
+Implementada a conferência de extrato da Agro por conexão, com atualização em segundo plano e proteção contra troca de contexto. Esta entrega resolve a pendência de comparação bancária por CNPJ. A homologação com a conexão real continua pendente. A identificação automática de lançamentos individuais fica fora deste fluxo.
