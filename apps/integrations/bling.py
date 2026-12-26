@@ -117,7 +117,12 @@ def request_json(path, *, token=None, form=None, method="GET", payload=None, com
         if not isinstance(result, dict): raise ValueError
         return result
     except HTTPError as exc:
-        if exc.code == 429: raise BlingError('Limite do Bling atingido. Aguarde e reexecute a página; nenhum lançamento será duplicado.') from None
+        if exc.code == 429:
+            error = BlingError('Limite do Bling atingido. Aguarde e reexecute a página; nenhum lançamento será duplicado.', code='http_429')
+            retry = (exc.headers or {}).get('Retry-After', '')
+            if retry.isascii() and retry.isdigit() and len(retry) <= 7:
+                error.retry_seconds = int(retry)
+            raise error from None
         if exc.code in (400, 401, 403): raise BlingError('Acesso ao Bling recusado. O master deve conferir autorização e escopos.') from None
         raise BlingError(f'Consulta Bling falhou (HTTP {exc.code}). Reexecute a página.', code=f'http_{exc.code}') from None
     except (URLError, TimeoutError, OSError, ValueError):
