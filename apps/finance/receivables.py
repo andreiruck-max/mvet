@@ -17,14 +17,64 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from apps.accounts.company_access import has_company_permission
 from apps.sales.models import Sale
 from apps.sales.tax_access import require_agro_configuration
-from . import services
+from . import services, installments
 from .forms import DateInput, ReverseForm, SettlementForm
 from .models import FinancialAccount, FinancialTitle, FinancialOperation
 
 
+class CollectionFilter(forms.Form):
+    start = forms.DateField(label='Vencimento de', required=False, widget=DateInput())
+    end = forms.DateField(label='Até', required=False, widget=DateInput())
+    bucket = forms.ChoiceField(label='Situação', required=False, choices=[
+        ('', 'Todas em aberto'), ('late','Vencidas'), ('today','Vencem hoje'), ('future','A vencer')])
+
+    def clean(self):
+        data = super().clean()
+        if data.get('start') and data.get('end') and data['start'] > data['end']:
+            raise forms.ValidationError('Confira a ordem das datas.')
+        return data
+
+
+def collections(request, rows, q):
+    today = timezone.localdate()
+    form = CollectionFilter(request.GET)
+    lines = []
+    totals = dict.fromkeys(('late', 'today', 'future'), Decimal(0))
+    if form.is_valid():
+        data = form.cleaned_data
+        rows = rows.filter(status='OPEN', settled__lt=F('amount')-F('returned_total')).annotate(
+            forecast_amount=F('amount')-F('settled')-F('returned_total'))
+        if data['end']:
+            rows = rows.filter(due_date__lte=data['end'])
+        for line in installments.expand(rows, data.get('end')):
+            if data['start'] and line.due_date < data['start']:
+                continue
+            line.days_late = (today - line.due_date).days
+            line.bucket = 'late' if line.days_late > 0 else 'today' if not line.days_late else 'future'
+            if data['bucket'] and line.bucket != data['bucket']:
+                continue
+            totals[line.bucket] += line.forecast_amount
+            lines.append(line)
+        lines.sort(key=lambda line:(line.due_date, line.pk))
+    fmt = request.GET.get('export')
+    if fmt in ('xlsx', 'pdf') and form.is_valid():
+        return export_collections(request, lines, totals, fmt)
+    return render(request, 'finance/collections.html', {
+        'form':form, 'q':q, 'totals':totals, 'total':sum(totals.values()),
+        'page':Paginator(lines,40).get_page(request.GET.get('page'))})
+
+
+class ExtraTerm(forms.Form):
+    due = forms.DateField(label='Vencimento', widget=DateInput())
+    amount = forms.DecimalField(label='Valor (R$)', max_digits=14, decimal_places=2, min_value=Decimal('0.01'))
+
+
+Terms = forms.formset_factory(ExtraTerm, extra=0, max_num=59, validate_max=True, absolute_max=59)
+
+
 class Registration(forms.Form):
     revision = forms.IntegerField(widget=forms.HiddenInput)
-    due_date = forms.DateField(label='Vencimento', widget=DateInput())
+    due_date = forms.DateField(label='Primeiro vencimento', widget=DateInput())
 
 
 def allowed(user, *codes):
@@ -69,6 +119,8 @@ def index(request):
         rows = titles()
         if q:
             rows = rows.filter(Q(counterparty__icontains=q) | Q(sale__invoice_number__icontains=q))
+        if mode == 'due':
+            return collections(request, rows, q)
         if mode == 'open':
             rows = rows.filter(status='OPEN', settled__lt=F('amount')-F('returned_total'))
             total = rows.aggregate(value=Sum(F('amount') - F('settled') - F('returned_total')))['value'] or 0
@@ -76,6 +128,8 @@ def index(request):
             rows = rows.filter(status='OPEN', received_total__gt=F('refund_total'), settled__gt=F('amount')-F('returned_total')+F('refund_total'))
         elif mode != 'all':
             raise Http404
+    if mode != 'new':
+        rows = installments.with_receipts(rows)
     return render(request, 'finance/receivables.html', {
         'page': Paginator(rows, 40).get_page(request.GET.get('page')), 'total': total,
         'can_register': can_register, 'q': q, 'mode': mode})
@@ -94,18 +148,32 @@ def detail(request, pk):
         require_agro_configuration(request.user, 'core.view_sales', 'core.operate_finance', 'core.receive_titles')
         sale = get_object_or_404(Sale, pk=pk, company_id=2, status='CONFIRMED')
         form = Registration(request.POST or None, initial={'revision': sale.revision})
-        if request.method == 'POST' and request.POST.get('action') == 'register' and form.is_valid():
+        posted = any(key.startswith('terms-') for key in request.POST)
+        terms = Terms(request.POST if posted else None, prefix='terms')
+        if (request.method == 'POST' and request.POST.get('action') == 'register'
+                and form.is_valid() and (not posted or terms.is_valid())):
             try:
-                services.register_agro_receivable(actor=request.user, sale_id=pk, **form.cleaned_data)
+                extras = [(row['due'], row['amount']) for row in terms.cleaned_data if row] if posted else []
+                services.register_agro_receivable(actor=request.user, sale_id=pk, extras=extras, **form.cleaned_data)
             except ValidationError as exc:
                 form.add_error(None, exc)
             else:
                 return redirect('agro_receivable', pk=pk)
-        return render(request, 'finance/receivable.html', {'form': form, 'sale': sale,
+        return render(request, 'finance/receivable.html', {'form': form, 'sale': sale, 'terms':terms,
             'amount': sale.products_amount - sale.discount + sale.shipping_received})
     form = SettlementForm(request.POST or None, initial={
         'principal': title.remaining, 'actual': title.remaining, 'revision': title.revision})
     form.fields['account'].queryset = FinancialAccount.objects.filter(company_id=2, active=True)
+    parts = installments.breakdown(title)
+    if parts:
+        first = next((p for p in parts if p['balance']), parts[0])
+        selected = request.GET.get('parcela')
+        first = next((p for p in parts if p['balance'] and str(p['number']) == selected), first)
+        form.fields['receipt_number'] = forms.TypedChoiceField(label='Parcela', coerce=int,
+            choices=[(p['number'], f"{p['number']} · {p['due']:%d/%m/%Y} · saldo R$ {p['balance']:.2f}".replace('.', ','))
+                     for p in parts])
+        form.initial.update(receipt_number=first['number'], principal=first['balance'], actual=first['balance'])
+        form.order_fields(['receipt_number', 'account', 'date'])
     if request.method == 'POST' and request.POST.get('action') in ('refund', 'undo_refund'):
         from uuid import UUID
         try:
@@ -141,7 +209,7 @@ def detail(request, pk):
     return render(request, 'finance/receivable.html', {
         'refund_key': uuid4(), 'refunds': title.refunds.select_related('reversal'),
         'can_refund': allowed(request.user, 'operate_finance', 'pay_titles'),
-        'title': title, 'form': form, 'can_receive': can_receive,
+        'title': title, 'parts':parts, 'form': form, 'can_receive': can_receive,
         'can_reverse': allowed(request.user, 'operate_finance', 'reverse_finance'),
         'operations': title.operations.select_related('reversal').prefetch_related('entries__account'),
         'reverse_form': ReverseForm()})
@@ -167,3 +235,31 @@ def undo(request, pk, operation_id):
     else:
         messages.error(request, 'Confira a data e o motivo do estorno.')
     return redirect('agro_receivable', pk=pk)
+
+
+def export_collections(request, lines, totals, fmt):
+    from apps.core.models import Company
+    from apps.core.services import audit
+    from apps.reporting.datasets import Dataset
+    from apps.reporting.files import pdf, xlsx
+    require_agro_configuration(request.user, 'core.view_finance', 'core.export_finance')
+    limit = 2000 if fmt == 'pdf' else 10000
+    if len(lines) > limit:
+        return HttpResponse(f'Limite de {limit} parcelas. Reduza o período para exportar.', status=400)
+    company = Company.objects.get(pk=2)
+    dataset = Dataset('Agenda de cobrança da Agro',
+        ['Vencimento', 'Cliente', 'Venda e parcela', 'Atraso (dias)', 'Saldo (R$)'],
+        [[line.due_date, line.counterparty or '—', line.description, max(line.days_late, 0),
+          line.forecast_amount] for line in lines],
+        notes=f'Saldos pendentes em {timezone.localdate():%d/%m/%Y}. Filtros da agenda aplicados.',
+        totals={'Vencidas':totals['late'], 'Vencem hoje':totals['today'],
+                'A vencer':totals['future'], 'Total em aberto':sum(totals.values())})
+    content = (xlsx if fmt == 'xlsx' else pdf)(dataset, company.trade_name or company.name)
+    audit(request.user, company, 'export_report', after={
+        'report':'agro_collections', 'format':fmt, 'rows':len(lines), 'filters':dict(request.GET.lists())})
+    response = HttpResponse(content, content_type='application/pdf' if fmt == 'pdf' else
+                            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = f'attachment; filename="agro-cobrancas-{timezone.localdate()}.{fmt}"'
+    response['Cache-Control'] = 'private, no-store'
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response

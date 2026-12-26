@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% load static l10n %}
 {% block title %}Recebimento · MVet Agro{% endblock %}
 {% block content %}
 <a href="{% url 'agro_receivables' %}">Contas a receber da Agro</a>
@@ -9,10 +9,25 @@
 <h2>Valor a receber R$ {{ amount|floatformat:2 }}</h2>
 <p>O registro cria um título único. A conta bancária só será movimentada na baixa.</p>
 <form method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
-{{ form.as_p }}<button name="action" value="register">Registrar título</button></form></section>
+{{ form.as_p }}
+<div id="terms" data-total="{{ amount|unlocalize }}">
+{{ terms.management_form }}{{ terms.non_form_errors }}
+<p>Para parcelar, informe os próximos vencimentos em ordem crescente. O restante fica na primeira parcela.</p>
+<div id="term-list">{% for term in terms %}<div class="form-grid">{{ term.as_p }}</div>{% endfor %}</div>
+<template id="new-term"><div class="form-grid">{{ terms.empty_form.as_p }}</div></template>
+<button type="button" id="add-term">Adicionar parcela</button>
+<button type="button" id="remove-term">Remover última</button>
+<p role="status" id="first-value"></p></div>
+<script src="{% static 'receipt-plan.js' %}" defer></script>
+<button name="action" value="register">Registrar título</button></form></section>
 {% else %}
 <h1>{{ title.description }}</h1>
-<p>{{ title.counterparty }} · Vencimento {{ title.due_date|date:'d/m/Y' }} · {{ title.display_status }}</p>
+<p>{{ title.counterparty }} {% if parts %}· {{ parts|length }} parcelas{% else %}· Vencimento {{ title.due_date|date:'d/m/Y' }}{% endif %} · {{ title.display_status }}</p>
+{% if parts %}<section class="panel"><h2>Parcelas</h2>
+<div class="table-wrap"><table><thead><tr><th>Nº</th><th>Vencimento</th><th>Valor</th><th>Baixado</th><th>Saldo</th></tr></thead>
+<tbody>{% for part in parts %}<tr><td>{{ part.number }}</td><td>{{ part.due|date:'d/m/Y' }}</td>
+<td>R$ {{ part.amount|floatformat:2 }}</td><td>R$ {{ part.paid|floatformat:2 }}</td><td>R$ {{ part.balance|floatformat:2 }}</td></tr>{% endfor %}</tbody></table></div>
+<p>As devoluções reduzem primeiro os últimos saldos em aberto. Confira a parcela, o principal e o valor efetivo antes da baixa.</p></section>{% endif %}
 {% if title.customer_credit %}<p class="notice">Crédito do cliente de R$ {{ title.customer_credit|floatformat:2 }}. Confira descontos e retenções do principal antes do reembolso. Saldo após reembolsos.</p>{% endif %}
 {% if title.customer_credit and can_refund %}
 <details class="panel"><summary>Registrar reembolso</summary>
@@ -37,7 +52,7 @@
 <div class="form-grid">{% for field in form.visible_fields %}<div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}<small>{{ field.help_text }}</small></div>{% endfor %}</div>
 <button name="action" value="receive">Registrar recebimento</button></form></section>{% endif %}
 <h2>Histórico de recebimentos</h2>
-{% for op in operations %}<article class="panel"><p>{{ op.date|date:'d/m/Y' }} · {{ op.actor }}
+{% for op in operations %}<article class="panel"><p>{{ op.date|date:'d/m/Y' }} · {{ op.actor }}{% if op.receipt_number %} · Parcela {{ op.receipt_number }}{% endif %}
 {% for entry in op.entries.all %} · {{ entry.account }}{% endfor %}</p>
 <p>Principal R$ {{ op.principal }} · Juros R$ {{ op.interest }} · Abatimento R$ {{ op.discount }} · Entrada R$ {{ op.actual }}</p>
 <p>{{ op.description }}</p>

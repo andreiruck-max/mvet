@@ -31,6 +31,7 @@ class FinancialAccount(models.Model):
 
 
 class FinancialTitle(models.Model):
+    receipt_plan = models.JSONField(default=list, blank=True, editable=False)
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
     DIRECTIONS = [('PAY','Pagar'),('RECEIVE','Receber')]
     CATEGORIES = CHOICES
@@ -134,17 +135,25 @@ class FinancialTitle(models.Model):
         return self.credit_for(self.amount - self.returned_amount)
 
     @property
+    def next_due(self):
+        if not self.receipt_plan:
+            return self.due_date
+        from .installments import breakdown
+        return next((part['due'] for part in breakdown(self) if part['balance']), None)
+
+    @property
     def display_status(self):
         if self.status=='CANCELLED': return 'Cancelado'
         if self.customer_credit: return 'Crédito do cliente'
         future = self.operations.filter(kind='SETTLEMENT', date__gt=timezone.localdate(), reversal__isnull=True).exists() if self.settled else False
         if future: return 'Baixa futura' if not self.remaining else 'Parcial · baixa futura'
         if not self.remaining: return 'Pago' if self.direction=='PAY' else 'Recebido'
-        if self.due_date<timezone.localdate(): return 'Vencido (parcial)' if self.settled else 'Vencido'
+        if self.next_due and self.next_due<timezone.localdate(): return 'Vencido (parcial)' if self.settled else 'Vencido'
         return 'Parcial' if self.settled else 'Pendente'
 
 
 class FinancialOperation(models.Model):
+    receipt_number = models.PositiveSmallIntegerField(null=True, blank=True, editable=False)
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
     key = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     fingerprint = models.CharField(max_length=64)

@@ -691,3 +691,98 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertEqual(title.customer_credit, 0)
         self.assertNotContains(self.client.get(reverse('agro_receivables'), {'mode':'credit'}), self.receivable)
         self.assertEqual(self.client.get(reverse('agro_receivables')).context['total'], 0)
+
+    def prepare_terms(self):
+        from datetime import timedelta
+        self.create()
+        self.client.post(self.detail, self.post)
+        self.sale.refresh_from_db()
+        self.url = reverse('agro_receivable', args=[self.sale.pk])
+        self.later = self.sale.date + timedelta(days=7)
+        return {'action':'register', 'sales_company':'2', 'revision':self.sale.revision,
+                'due_date':self.sale.date, 'terms-TOTAL_FORMS':1, 'terms-INITIAL_FORMS':0,
+                'terms-0-due':self.later, 'terms-0-amount':'65.00'}
+
+    def test_installment_replay_and_rejection(self):
+        from django.db import transaction, DatabaseError
+        data = self.prepare_terms()
+        for key, value in [('terms-0-due', self.sale.date), ('terms-0-amount','100'),
+                           ('terms-0-amount','-1'), ('terms-0-amount','1.001'), ('terms-TOTAL_FORMS',60)]:
+            self.client.post(self.url, {**data, key:value})
+            self.assertFalse(FinancialTitle.objects.exists())
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.url,data), self.url)
+        title = FinancialTitle.objects.get()
+        self.assertEqual(title.receipt_plan[0]['amount'],'35.00')
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            FinancialTitle.objects.filter(pk=title.pk).update(receipt_plan=[])
+
+    def test_split_cash_out_of_order_return_and_reversal(self):
+        from apps.finance.models import FinancialAccount, FinancialEntry
+        data = self.prepare_terms()
+        self.assertRedirects(self.client.post(self.url,data), self.url)
+        today = self.sale.date
+        bank = FinancialAccount.objects.create(company_id=2,name='Agro',kind='BANK',opening_date=today)
+        def cash(end):
+            return self.client.get(reverse('agro_cash_flow'), {'mode':'projected','start':today,'end':end}).context
+        self.assertEqual(cash(today)['closing'],35)
+        self.assertEqual(cash(self.later)['closing'],100)
+        self.assertEqual(len(cash(self.later)['page']),2)
+        payment = dict(action='receive',sales_company='2',key=uuid4(),revision=0,date=today,
+                       principal='40',actual='40',interest=0,discount=0,account=bank.pk)
+        for n in [0,1,3]:
+            self.client.post(self.url,dict(payment,receipt_number=n))
+        self.assertFalse(FinancialEntry.objects.exists())
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.url,dict(payment,receipt_number=2)),self.url)
+        op = FinancialEntry.objects.get().operation
+        self.assertEqual(op.receipt_number,2)
+        self.assertEqual(cash(today)['closing'],75)
+        row = self.finish_return()
+        self.assertEqual(cash(self.later)['closing'],50)
+        self.assertEqual(self.client.get(self.url).context['parts'][0]['balance'],10)
+        self.undo_return(row)
+        self.assertEqual(cash(self.later)['closing'],100)
+        undo = reverse('agro_receive_reverse',args=[self.sale.pk,op.pk])
+        self.assertRedirects(self.client.post(undo,dict(sales_company='2',date=today,reason='Erro')),self.url)
+        self.assertEqual(cash(today)['closing'],35)
+        self.assertEqual(self.client.get(self.url).context['parts'][1]['balance'],65)
+
+    def test_agenda_filters_and_preselects_independent_term(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        data = self.prepare_terms()
+        self.assertRedirects(self.client.post(self.url,data),self.url)
+        def agenda(**params):
+            return self.client.get(reverse('agro_receivables'),dict(mode='due',**params))
+        response = agenda()
+        self.assertEqual(response.context['total'],100)
+        self.assertContains(response,self.url+'?parcela=2')
+        self.assertEqual(agenda(start=self.later).context['total'],65)
+        self.assertEqual(agenda(end=self.sale.date).context['total'],35)
+        self.assertEqual(agenda(q='inexistente').context['total'],0)
+        self.assertContains(agenda(start=self.later,end=self.sale.date),'ordem das datas')
+        with patch('django.utils.timezone.localdate', return_value=self.sale.date+timedelta(days=1)):
+            self.assertEqual(agenda(bucket='late').context['total'],35)
+            self.assertEqual(agenda(bucket='future').context['total'],65)
+        form = self.client.get(self.url,{'parcela':2}).context['form']
+        self.assertEqual((form.initial['receipt_number'],form.initial['principal']), (2,65))
+
+    def test_agenda_exports_respect_company_permission_and_filter(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        data = self.prepare_terms()
+        self.client.post(self.url, data)
+        url = reverse('agro_receivables')
+        query = dict(mode='due', start=self.later, export='xlsx')
+        response = self.client.get(url,query)
+        with ZipFile(BytesIO(response.content)) as book:
+            sheet = book.read('xl/worksheets/sheet1.xml')
+            self.assertIn(b'parcela 2/2', sheet)
+            self.assertNotIn(b'parcela 1/2', sheet)
+        self.assertTrue(self.client.get(url,dict(query,export='pdf')).content.startswith(b'%PDF'))
+        UserCompanyAccess.objects.create(company_id=2,user=self.operator,rules={'core.view_finance':True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.get(url,query).status_code,403)
+        self.assertNotContains(self.client.get(url,{'mode':'due'}),'Exportar Excel')

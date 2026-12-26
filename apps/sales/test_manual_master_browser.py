@@ -167,6 +167,12 @@ class ManualMasterBrowser(Fixture, StaticLiveServerTestCase):
     'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}})
 class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
     def test_product_search_and_confirmation(self):
+        self.exercise_sale(split=False)
+
+    def test_installments_and_agenda(self):
+        self.exercise_sale(split=True)
+
+    def exercise_sale(self, split):
         from django.urls import reverse
         from playwright.sync_api import sync_playwright
         from apps.core.models import Company
@@ -210,7 +216,28 @@ class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
             sale_url = page.url
             page.locator('a.button', has_text='Contas a receber').click()
             page.locator('#id_due_date').fill(timezone.localdate().isoformat())
+            if split:
+                from datetime import timedelta
+                from playwright.sync_api import expect
+                page.get_by_role('button', name='Adicionar parcela').click()
+                page.locator('#id_terms-0-due').fill((timezone.localdate()+timedelta(days=10)).isoformat())
+                page.locator('#id_terms-0-amount').fill('65.00')
+                page.locator('#id_terms-0-amount').blur()
+                expect(page.locator('#first-value')).to_contain_text('35,00')
             page.get_by_role('button', name='Registrar título').click()
+            if split:
+                expect(page.locator('#id_receipt_number')).to_have_value('1')
+                page.goto(self.live_server_url + reverse('agro_receivables') + '?mode=due')
+                page.get_by_role('link', name='parcela 2/2').click()
+                expect(page.locator('#id_receipt_number')).to_have_value('2')
+                page.locator('#id_account').select_option(str(account.pk))
+                page.get_by_role('button', name='Registrar recebimento').click()
+                expect(page.get_by_text('Recebimento registrado.', exact=True)).to_be_visible()
+                page.goto(self.live_server_url + reverse('agro_receivables') + '?mode=due')
+                expect(page.locator('tbody tr')).to_have_count(1)
+                expect(page.locator('tbody')).to_contain_text('35,00')
+                browser.close()
+                return
             page.locator('#id_account').select_option(str(account.pk))
             page.get_by_role('button', name='Registrar recebimento').click()
             page.get_by_text('Recebimento registrado.', exact=True).wait_for()
