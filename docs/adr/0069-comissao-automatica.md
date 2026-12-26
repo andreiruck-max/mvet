@@ -1,4 +1,4 @@
-# 0068 — Valor fixo explícito para comissão sobre lucro
+# 0069 — Valor fixo explícito para comissão sobre lucro
 
 Um zero digitado na conferência pode impedir todo recálculo posterior. Nas telas de lançamento e importação, a escolha padrão é o percentual do parceiro ou o padrão global. Para parceiros sobre lucro, o operador precisa escolher valor fixo e informá-lo, mesmo se zero. O servidor valida essa intenção e desconsidera o custo oculto do formulário no modo automático.
 

@@ -113,7 +113,7 @@ class CommissionBrowser(Fixture,StaticLiveServerTestCase):
             sale.locator('summary').click()
             sale.get_by_title('Ordenar por Valor', exact=True).click()
             expect(sale.locator('table')).to_be_visible()
-            page.get_by_label('Conteúdo da exportação do parceiro').select_option('parts_open')
+            page.get_by_label('Conteúdo da exportação do parceiro').select_option('full')
             with page.expect_download() as download:
                 page.get_by_role('button', name='Exportar PDF').click()
             self.assertIsNone(download.value.failure())
