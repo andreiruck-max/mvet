@@ -2,6 +2,12 @@
 
 Main auditada: `2fe7b1a5653f5965907e0e8e7e10cf99541c034b`
 
+## Financeiro da Agro até a ADR 0134
+
+A conciliação diária por conexão da Agro está na ADR 0132. A agenda de cobrança separa vencimentos, reservas de principal e devoluções (ADR 0133). A comparação entre vencimentos contratuais e vigentes, inclusive no Excel e no PDF, acompanha a renegociação de prazos (ADR 0134). Mudanças de valor e quantidade de parcelas ficam fora do acordo.
+
+Para homologar, confira uma venda de R$ 100 com parcelas de R$ 35 e R$ 65. Registre uma baixa futura de R$ 10 na primeira. Após prorrogar apenas essa parcela, o filtro de prorrogações deve mostrar R$ 25 e a agenda completa R$ 90. O caixa realizado reconhece R$ 10 na data da baixa. O saldo previsto de R$ 25 muda de data uma única vez. Estorne a baixa e confira R$ 35 na data renegociada. Consulte as versões no histórico da venda. As posições abaixo são históricas.
+
 ## Posição após a PR #218 e a ADR 0131
 
 As etapas de vendas, DRE, comissões, devoluções e fechamento da Agro estão registradas nas ADRs 0125 a 0130. A ADR 0131 amplia o financeiro da Agro com despesas por competência, recorrência, regras, baixa em lote e caixa diário. O Grupo consulta o realizado por empresa e a soma dos saldos. A consulta financeira por conta continua no contexto individual.

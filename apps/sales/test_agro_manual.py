@@ -903,3 +903,19 @@ class ManualAgroTests(Fixture, TestCase):
             self.assertIn(b'parcela 1/2', sheet)
             self.assertNotIn(b'parcela 2/2',sheet)
         self.assertTrue(self.client.get(url,dict(query,export='pdf')).content.startswith(b'%PDF'))
+
+    def test_reschedule_expiry_and_migration_preserves_history(self):
+        from importlib import import_module
+        from unittest.mock import patch
+        from django.db import connection, transaction, DatabaseError
+        title = self.schedule()
+        with patch('django.core.signing.time.time', return_value=1700000000):
+            old = self.confirmation()
+        self.client.post(self.change,old)
+        self.assertFalse(title.reschedules.exists())
+        self.client.post(self.change,self.confirmation())
+        migration = import_module('apps.finance.migrations.0021_receipt_reschedule').Migration
+        with self.assertRaisesRegex(DatabaseError,'Cannot remove receipt reschedule history'), transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute(migration.operations[-1].reverse_sql)
+        self.assertEqual(title.reschedules.count(),1)
