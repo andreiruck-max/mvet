@@ -60,14 +60,14 @@ def purchase_edit(request,pk=None):
     obj=get_object_or_404(Purchase,pk=pk) if pk else None
     if obj and obj.status!='DRAFT':messages.error(request,'Somente rascunhos podem ser editados.');return redirect('purchase_detail',pk=pk)
     form=PurchaseForm(request.POST or None,instance=obj)
-    initial=[{'product':i.product_id,'quantity':i.quantity,'unit_cost':i.unit_cost,'discount':i.discount,'ncm':i.ncm,'ipi':i.ipi,'st':i.st,'difal':i.difal,'invoice_st':i.invoice_st,'invoice_other_tax':i.invoice_other_tax,'recoverable_tax':i.recoverable_tax,'mode':'STOCK' if i.moves_stock else 'NONSTOCK','name':i.name_snapshot,'category':i.category_id} for i in obj.items.all()] if obj else []
+    initial=[{'product':i.product_id,'quantity':i.quantity,'unit_cost':i.unit_cost,'discount':i.discount,'ncm':i.ncm,'ipi':i.ipi,'st':i.st,'difal':i.difal,'invoice_st':i.invoice_st,'invoice_other_tax':i.invoice_other_tax,'recoverable_tax':i.recoverable_tax,'mode':'STOCK' if i.moves_stock else 'NONSTOCK','name':i.name_snapshot,'expense_date':i.expense_date,'category':i.category_id} for i in obj.items.all()] if obj else []
     schedule=list(obj.installments.values('due_date','amount','notes')) if obj else []
     items=Items(request.POST or None,initial=initial);installments=Installments(request.POST or None,initial=schedule,prefix='installments')
     if request.method=='POST':
         valid=form.is_valid();items_valid=items.is_valid();schedule_valid=installments.is_valid()
         if valid and items_valid and schedule_valid:
             try:
-                lines=[dict(product_id=f.cleaned_data['product'].pk if f.cleaned_data.get('product') else None,quantity=f.cleaned_data['quantity'],unit_cost=f.cleaned_data['unit_cost'],discount=f.cleaned_data['discount'],ncm=f.cleaned_data.get('ncm',''),ipi=f.cleaned_data['ipi'],st=f.cleaned_data['st'],difal=f.cleaned_data['difal'],invoice_st=f.cleaned_data['invoice_st'],invoice_other_tax=f.cleaned_data['invoice_other_tax'],recoverable_tax=f.cleaned_data['recoverable_tax'],moves_stock=f.cleaned_data['mode']=='STOCK',name=f.cleaned_data.get('name',''),category_id=f.cleaned_data['category'].pk if f.cleaned_data.get('category') else None) for f in items if f.cleaned_data and not f.cleaned_data.get('DELETE')]
+                lines=[dict(product_id=f.cleaned_data['product'].pk if f.cleaned_data.get('product') else None,quantity=f.cleaned_data['quantity'],unit_cost=f.cleaned_data['unit_cost'],discount=f.cleaned_data['discount'],ncm=f.cleaned_data.get('ncm',''),ipi=f.cleaned_data['ipi'],st=f.cleaned_data['st'],difal=f.cleaned_data['difal'],invoice_st=f.cleaned_data['invoice_st'],invoice_other_tax=f.cleaned_data['invoice_other_tax'],recoverable_tax=f.cleaned_data['recoverable_tax'],moves_stock=f.cleaned_data['mode']=='STOCK',expense_date=f.cleaned_data.get('expense_date'),name=f.cleaned_data.get('name',''),category_id=f.cleaned_data['category'].pk if f.cleaned_data.get('category') else None) for f in items if f.cleaned_data and not f.cleaned_data.get('DELETE')]
                 if obj:
                     originals=list(obj.items.all())
                     kept=[i for i,f in enumerate(items) if f.cleaned_data and not f.cleaned_data.get('DELETE')]
@@ -84,7 +84,7 @@ def purchase_edit(request,pk=None):
 @login_required
 def purchase_detail(request,pk):
     check_read(request.user);p=get_object_or_404(Purchase.objects.select_related('supplier','location','created_by','received_by','cancelled_by'),pk=pk)
-    return render(request,'purchases/detail.html',{'purchase':p,'items':p.items.all(),'installments':p.installments.select_related('financial_title','purchase'),'receive_form':ReceiveForm(initial={'revision':p.revision}),'cancel_form':CancelForm()})
+    return render(request,'purchases/detail.html',{'purchase':p,'items':p.items.select_related('expense_override'),'installments':p.installments.select_related('financial_title','purchase'),'receive_form':ReceiveForm(initial={'revision':p.revision}),'cancel_form':CancelForm()})
 
 @login_required
 @permission_required('core.operate_purchases',raise_exception=True)

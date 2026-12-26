@@ -93,3 +93,13 @@ Após importar e revisar o rascunho, **Confirmar compra e recebimento** registra
 
 ## Conferência sem caixas obrigatórias — 20/11/2026
 As declarações de destinatário e conferência contábil foram removidas por decisão do usuário (ADR 0062). Importar e confirmar são ações explícitas; não exigem marcar checkboxes em cada nota. Campos históricos de revisão são preservados, sem simular conferência da contabilidade. As validações fiscais e financeiras existentes continuam ativas. A tela de importação adapta seus campos e itens à largura do popup.
+
+### Competência de materiais de consumo
+
+Na conferência da NF do Bling, escolha **Somente financeiro — sem estoque** para visualizar a categoria e a competência do item. O campo inicia com a data da nota e permite escolher o período de consumo antes de importar o rascunho. No rascunho manual, preencha a competência do item sem estoque caso o consumo ocorra em outro período. Em branco, vale a data da compra, inclusive para as notas anteriores à atualização. Após confirmação ou recebimento, o administrador pode abrir **Corrigir categoria e competência** pela compra ou por Despesas. A correção exige motivo, registra o histórico e passa a valer na DRE e nas consultas por categoria. A NF, seus vencimentos, seus pagamentos e os movimentos de estoque conservam os dados originais.
+
+## Preço fiscal de entrada
+
+O valor unitário da NF-e de compra admite até dez casas decimais. O sistema arredonda o preço gerencial para seis casas com Decimal e ROUND_HALF_UP. O bruto da linha usa a quantidade multiplicada pelo preço fiscal original, com arredondamento em centavos. Se houver perda de precisão, a conferência mostra o original, o bruto e a diferença entre o bruto fiscal e o calculado pelo preço gerencial. A origem aprovada e os componentes do item conservam esses valores. Na edição do rascunho, mantenha a quantidade e o unitário dessas linhas.
+
+Por exemplo, 100.000 unidades a 1,2345675000 resultam em R$ 123.456,75. O unitário gerencial de 1,234568 daria R$ 123.456,80. A diferença registrada de −R$ 0,05 não gera desconto, ajuste bancário ou despesa. Descontos, impostos e demais custos seguem a composição fiscal. Divergência no total da nota ou nas parcelas bloqueia o rascunho. Vendas e outros campos monetários mantêm seus limites.

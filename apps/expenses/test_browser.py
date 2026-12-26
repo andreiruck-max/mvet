@@ -10,6 +10,7 @@ from django.utils import timezone
 from apps.core.models import Company
 from apps.finance.models import FinancialEntry, FinancialTitle
 from apps.finance.services import save_account
+from apps.reporting.tests import ReportingFixture
 from .models import Expense
 from .services import save_category, save_rule
 
@@ -183,3 +184,41 @@ class ExpenseBrowser(StaticLiveServerTestCase):
         self.assertEqual(FinancialEntry.objects.count(),2)
         self.assertEqual(sum(FinancialEntry.objects.values_list('amount',flat=True)),Decimal('-200'))
         self.assertEqual(list(Expense.objects.order_by('pk').values_list('category_id',flat=True)),[first.pk,second.pk])
+
+@skipUnless(os.environ.get('MVET_BROWSER_TESTS')=='1','Browser acceptance is enabled in CI')
+@override_settings(STORAGES={'default':{'BACKEND':'django.core.files.storage.FileSystemStorage'},'staticfiles':{'BACKEND':'django.contrib.staticfiles.storage.StaticFilesStorage'}})
+class PurchaseExpenseBrowser(ReportingFixture,StaticLiveServerTestCase):
+    def test_modal_correction_and_one_obligation_for_two_selected_items(self):
+        from uuid import uuid4
+        from playwright.sync_api import sync_playwright, expect
+        from django.urls import reverse
+        from apps.purchases.models import Supplier
+        from apps.purchases.services import save_draft, confirm
+
+        supplier = Supplier.objects.create(legal_name='Fornecedor de teste')
+        lines = [dict(product_id=None,quantity=Decimal(1),unit_cost=Decimal(value),moves_stock=False,
+                      name='Consumo '+value,category_id=self.category.pk) for value in ('200','43.20')]
+        purchase = save_draft(actor=self.actor,key=uuid4(),data=dict(supplier=supplier,document='12091',
+            series='2',date=self.today,location=self.location,discount=Decimal(0),freight=Decimal(0),
+            other_costs=Decimal(0),notes=''),items=lines,installments=[(self.today,Decimal('243.20'),'')])
+        confirm(actor=self.actor,purchase_id=purchase.pk,revision=purchase.revision)
+        client=Client()
+        client.force_login(self.actor)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch()
+            page=browser.new_page()
+            page.context.add_cookies([dict(name='sessionid',value=client.cookies['sessionid'].value,url=self.live_server_url)])
+            page.goto(self.live_server_url+reverse('expenses')+'?origin=Compra')
+            page.get_by_role('link',name='NF 12091 / 2').first.click()
+            frame=page.frame_locator('#action-modal-frame')
+            expect(frame.get_by_role('heading',name='Compra 12091 / 2')).to_be_visible()
+            page.locator('#action-modal-close').click()
+            page.get_by_role('link',name='Corrigir categoria e competência').first.click()
+            frame.get_by_label('Motivo da correção').fill('Conferência do período de consumo')
+            frame.get_by_role('button',name='Salvar correção').click()
+            expect(page.locator('#action-modal')).not_to_be_visible()
+            page.locator('#expense-select-all').check()
+            page.get_by_role('button',name='Baixar selecionadas').click()
+            expect(page.get_by_text('Total a baixar: R$ 243,20')).to_be_visible()
+            expect(page.locator('tbody tr')).to_have_count(1)
+            browser.close()

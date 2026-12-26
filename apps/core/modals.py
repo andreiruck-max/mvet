@@ -13,7 +13,7 @@ QUICK_ACTIONS = frozenset({
     'financial_transfer', 'financial_account_entry', 'financial_account_new', 'financial_account_edit',
     'financial_title_new', 'financial_title_edit',
     'financial_settlement_form', 'financial_due_payment',
-    'expense_new', 'expense_edit',
+    'expense_new', 'expense_edit', 'purchase_expense_edit',
     'expense_category_new', 'expense_category_edit', 'expense_rule_new', 'expense_rule_edit',
     'commission_action', 'commission_schedule', 'commission_payment_new',
     'crm_new', 'crm_edit', 'crm_interaction', 'crm_state', 'crm_decide',

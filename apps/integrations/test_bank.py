@@ -238,3 +238,70 @@ class BankTests(TestCase):
         self.assertIn('period=today',response.url)
         response=self.client.get(reverse('bling_bank_statement',args=[self.account.pk]))
         self.assertContains(response,'data-open-refresh="1"')
+
+    def test_hourly_scheduler_freshness_and_missing_days_without_opening(self):
+        self.link.automatic=False
+        self.link.save()
+        self.assertEqual(svc.refresh_accounts(),1)
+        self.assertEqual(svc.refresh_accounts(),0)
+        run=self.link.runs.get()
+        self.assertEqual(svc.balance_badge(self.account)['state'],'busy')
+        self.complete(run,[])
+        self.assertEqual(svc.balance_badge(self.account)['state'],'match')
+        self.assertEqual(svc.refresh_accounts(),0)
+        self.link.days.filter(date=self.today).update(checked_at=timezone.now()-timedelta(hours=1))
+        self.assertEqual(svc.balance_badge(self.account)['state'],'stale')
+        self.assertEqual(svc.refresh_accounts(),1)
+        current=self.link.runs.latest('pk')
+        self.assertEqual(current.start,self.today)
+        self.complete(current,[])
+        self.link.days.filter(date=self.start).delete()
+        self.assertEqual(svc.balance_badge(self.account)['state'],'incomplete')
+        self.assertEqual(svc.refresh_accounts(),1)
+        repair=self.link.runs.latest('pk')
+        self.assertEqual(repair.start,self.start)
+        self.complete(repair,[self.row(valor='0.01')])
+        badge=svc.balance_badge(self.account)
+        self.assertEqual((badge['state'],badge['difference'],badge['checked']),('mismatch',D('-0.01'),repair.finished_at))
+        self.assertFalse(FinancialEntry.objects.exists() or FinancialTitle.objects.exists() or FinancialOperation.objects.exists())
+        self.account.refresh_from_db()
+        self.assertEqual(self.account.opening_balance,100)
+
+    def test_bulk_high_volume_priority_deduplication_and_throttle(self):
+        other=FinancialAccount.objects.create(name='M PAGO',kind='WALLET',opening_date=self.start)
+        external=BlingBankAccount.objects.create(connection=self.conn,external_id='45',description='Mercado Pago')
+        wallet=svc.configure(actor=self.actor,account_id=other.pk,external=external,start_date=self.start,opening_balance=0,automatic=False)
+        url=reverse('bling_bank_overview')+'?company=1'
+        user=User.objects.create_user('reader')
+        user.user_permissions.add(Permission.objects.get(codename='view_finance'))
+        self.client.force_login(user)
+        self.assertEqual(self.client.post(url,{'bling_company':'1'}).status_code,403)
+        self.client.force_login(self.actor)
+        self.assertEqual(self.client.get(url).json()['queued'],None)
+        self.assertFalse(BlingBankRun.objects.exists())
+        self.assertEqual(self.client.post(url,{'bling_company':'1'}).json()['queued'],2)
+        self.assertEqual(self.client.post(url,{'bling_company':'1'}).json()['queued'],0)
+        self.assertEqual(BlingBankRun.objects.count(),2)
+        limit = svc.bling.BlingError('Limite do Bling atingido. Aguarde.')
+        limit.retry_seconds = 900
+        with patch('apps.integrations.bling.read',side_effect=limit) as read:
+            self.assertTrue(svc.tick())
+            self.assertIn('idContaFinanceira=45',read.call_args.args[0])
+            self.assertFalse(svc.tick())
+            read.assert_called_once()
+        self.assertEqual(svc.balance_badge(other)['state'],'failure')
+        self.assertIn('Limite do Bling',self.client.get(url).json()['html'])
+        self.assertEqual(wallet.runs.get().attempts,1)
+        self.assertGreater(wallet.runs.get().next_attempt,timezone.now()+timedelta(minutes=14))
+        self.assertIn('fila pausada',svc.balance_badge(self.account)['message'])
+
+    def test_worker_once_starts_without_browser_and_keeps_payment_runner_separate(self):
+        from django.core.management import call_command
+        with patch('apps.integrations.management.commands.bling_worker.payment_tick') as payment, \
+             patch('apps.integrations.management.commands.bling_worker.tick'), \
+             patch('apps.integrations.management.commands.bling_worker.close_old_connections'), \
+             patch('apps.integrations.bling.read',return_value={'data':[]}) as read:
+            call_command('bling_worker',once=True)
+            payment.assert_called_once()
+            read.assert_called_once()
+        self.assertEqual(self.link.runs.get().phase,'E')

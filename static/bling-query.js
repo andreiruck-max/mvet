@@ -9,6 +9,14 @@
   let running = false, stopping = false, nextPage = 1, previousKey = '', finished = false;
   const counts = new Map();
   const totals = () => [...counts.values()].reduce((a, b) => [a[0] + b[0], a[1] + b[1]], [0, 0]);
+  document.querySelectorAll('[data-retry-invoice]').forEach(button => {
+    button.addEventListener('click', () => {
+      if (running) return;
+      for (const name of ['access_key', 'number', 'series']) form.elements[name].value = '';
+      form.elements.external_id.value = button.dataset.retryInvoice;
+      form.requestSubmit();
+    });
+  });
   start.disabled = false;
   stop.addEventListener('click', () => {
     stopping = true; stop.disabled = true;
@@ -21,7 +29,8 @@
     event.preventDefault();
     if (running) return;
     const data = new FormData(form);
-    const key = JSON.stringify(['start', 'end', 'source_status', 'number', 'series'].map(name => data.get(name)));
+    let issue = '';
+    const key = JSON.stringify(['start', 'end', 'source_status', 'number', 'series', 'access_key', 'external_id'].map(name => data.get(name)));
     if (key !== previousKey || finished) { nextPage = 1; counts.clear(); }
     previousKey = key; finished = false; running = true; stopping = false;
     start.disabled = true; stop.hidden = false; stop.disabled = false;
@@ -42,6 +51,7 @@
         counts.set(nextPage, [batch.processed, batch.errors]);
         results.hidden = false;
         if (batch.blocked) throw new Error(batch.message || 'Consulta parcial. Retome este lote.');
+        if (batch.message) issue = batch.message;
         if (!batch.has_more) { finished = true; break; }
         if (batch.next_page !== nextPage + 1 || batch.next_page > 10000) {
           throw new Error('Limite ou sequência inválida. Reduza o período.');
@@ -49,7 +59,18 @@
         nextPage = batch.next_page;
       }
       const [seen, errors] = totals();
-      progress.textContent = `${finished ? 'Busca concluída' : 'Busca interrompida'}. ${seen} notas consultadas; ${errors} pendências. Nenhuma venda foi confirmada.`;
+      progress.textContent = `${finished ? 'Busca concluída' : 'Busca interrompida'}. ${seen} notas consultadas; ${errors} pendências. ${form.elements.external_id ? issue || 'Confira as notas consultadas.' : 'Nenhuma venda foi confirmada.'}`;
+      if (finished && !errors && data.get('external_id')) {
+        document.querySelectorAll('[data-retry-invoice]').forEach(button => {
+          if (button.dataset.retryInvoice === data.get('external_id')) {
+            const panel = button.closest('details');
+            button.closest('p').remove();
+            const count = panel.querySelectorAll('[data-retry-invoice]').length;
+            if (!count) panel.remove();
+            else panel.querySelector('summary').textContent = 'Pendências de importação (' + count + ')';
+          }
+        });
+      }
     } catch (error) {
       const [seen, errors] = totals();
       progress.textContent = `Busca interrompida. ${seen} consultadas; ${errors} pendências. ${error.message} As notas já consultadas estão preservadas.`;

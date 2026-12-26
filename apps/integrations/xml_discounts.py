@@ -41,7 +41,7 @@ def extract(raw, payload):
                 raise ValueError
             quantity = Decimal(decimal_text(product.findtext('n:qCom', namespaces=NS), 4))
             price = Decimal(decimal_text(product.findtext('n:vUnCom', namespaces=NS), 10))
-            if quantity != Decimal(decimal_text(item.get('quantidade'), 4)) or price != Decimal(decimal_text(item.get('valor'))):
+            if quantity != Decimal(decimal_text(item.get('quantidade'), 4)) or price != Decimal(decimal_text(item.get('valor'), 10 if str(payload.get('tipo')) == '0' else 6)):
                 raise ValueError
             gross = money(product, 'vProd')
             if gross != (quantity * price).quantize(Decimal('.01'), rounding=ROUND_HALF_UP):

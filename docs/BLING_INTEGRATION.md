@@ -132,4 +132,26 @@ Clique no número da nota de venda/compra para conferir em pop-up mantendo a lis
 
 Extrato aceita débito com sinal negativo e datas ISO com horário sem inverter ou converter a data. Falha identifica campo e página; histórico anterior só é substituído após consulta completa válida. A causa específica de um retorno real deve ser conferida com o campo indicado, sem desativar as validações de conta/período.
 
-03/12/2026 — Conferência de saldos Bling recupera dias ausentes desde a data inicial, publica extratos em lotes e identifica falhas, saldo inicial ausente e diferença MVet menos Bling. O indicador exige cobertura do dia atual atualizada hoje.
+## Localizar e reprocessar uma compra
+
+Em Notas de compra do Bling, abra **Localizar uma NF específica**. Use um dos seguintes critérios.
+
+- Número com série opcional. A consulta conserva os zeros informados. Se o Bling devolver lista vazia, tenta a forma numérica e as representações de seis e nove dígitos.
+- ID Bling. O sistema lê diretamente o detalhe da entrada.
+- Chave de acesso com 44 dígitos. A busca usa número e série extraídos da chave e só aceita o detalhe com a mesma chave completa.
+
+A busca específica independe do período e da situação. A conferência continua obrigatória. Na lista local, o filtro de situação continua valendo. Se já criou um rascunho, selecione Importadas ou Todas.
+
+Ao concluir a consulta, abra **Ver notas consultadas e pendências**. Uma falha de validação individual não bloqueia a próxima NF. A pendência identifica o documento, o fornecedor e, para preços e quantidades inválidos, a linha, o SKU quando disponível e o campo. Corrija a origem e clique em **Reprocessar nota**. O sistema consulta só aquele ID, atualiza a mesma pendência se a falha persistir e a remove ao validar. Chaves associadas a outro ID permanecem bloqueadas. Erros de comunicação ou de autenticação ainda interrompem o lote.
+
+Falhas anteriores à atualização sem registro local podem ser consultadas diretamente pelo ID. A migração cria uma fila vazia e preserva as compras existentes.
+
+## Conferência bancária automática — 26/12/2026
+
+O serviço Docker bling-worker verifica a fila de contas a cada minuto e inicia a atualização quando a cobertura de hoje tem 60 minutos, falta uma data ou mudou o dia. Funciona com o navegador fechado. O vínculo deve ter responsável ativo com acesso ao Financeiro e ao Bling. A opção de abertura do extrato é independente do ciclo horário. Para conferir o serviço, use `docker compose ps bling-worker`. Sem sinal recente, confira a conexão e os logs do serviço.
+
+Financeiro → Atualizar todas as contas Bling solicita nova leitura, reutilizando consultas em andamento ou concluídas no último minuto. As telas consultam o estado local, sem fazer chamadas diretas ao Bling. A consulta de período no extrato continua disponível para alterações retroativas em dias já cobertos. A busca automática cobre lacunas desde a data inicial em janelas de até 366 dias, com sobreposição de um dia. Um dia sem lançamentos também recebe marca de cobertura após a paginação completa.
+
+O saldo Bling usa a abertura informada mais os movimentos publicados. Diferença positiva significa saldo MVet maior. A marca verde exige cobertura contínua, abertura e consulta de hoje com menos de uma hora. Igualdade anterior aparece separadamente. Uma consulta histórica bem-sucedida não renova a cobertura de hoje. Saldo conferido não comprova conciliação individual. As telas distinguem fila, histórico incompleto, falha e divergência. Valores de títulos, despesas, caixa e saldos de abertura não são ajustados pela consulta.
+
+Mercado Pago e carteiras de maior volume entram primeiro na fila. O processamento alterna páginas, respeita o intervalo do cliente Bling e pausa as consultas bancárias da mesma conexão em HTTP 429 por pelo menos cinco minutos, considerando Retry-After em segundos. Três falhas consecutivas na página encerram a tentativa. O ciclo horário tenta novamente. A publicação em lotes é atômica e mantém o último extrato válido durante falhas.

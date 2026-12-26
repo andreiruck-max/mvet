@@ -22,10 +22,12 @@ from . import bling, purchase_services as services
 def queue(request):
     from . import bulk
     rows=bulk.filtered_rows('PURCHASE',request.GET)
+    from .models import PurchaseImportIssue
+    issues = PurchaseImportIssue.objects.filter(connection__pk=1).order_by('-updated_at')
     state=request.GET.get('status','pending')
     page=Paginator(rows,50).get_page(request.GET.get('page'))
     bulk_context=bulk.context(request.user,'PURCHASE',rows,page)
-    return render(request, 'integrations/purchase_queue.html', dict(page=page, **bulk_context,
+    return render(request, 'integrations/purchase_queue.html', dict(page=page, issues=issues, **bulk_context,
         query_form=PurchaseQueryForm(), state=state, runs=ImportRun.objects.filter(kind='PURCHASE')[:10], connection=BlingConnection.objects.filter(pk=1).first()))
 
 
@@ -33,13 +35,19 @@ def queue(request):
 @permission_required(['core.operate_purchases', 'core.fetch_bling'], raise_exception=True)
 @require_POST
 def query(request):
-    form = PurchaseQueryForm(request.POST)
-    if not form.is_valid(): return JsonResponse({'message': 'Informe período e situação válidos.'}, status=400)
+    params = request.POST.copy()
+    if params.get('external_id') or params.get('access_key') or params.get('number'):
+        from django.utils import timezone
+        params['start'] = params['end'] = timezone.localdate().isoformat()
+        params['source_status'] = '7'
+        params.setdefault('page', '1')
+    form = PurchaseQueryForm(params)
+    if not form.is_valid(): return JsonResponse({'message': ' '.join(message for errors in form.errors.values() for message in errors)}, status=400)
     try: run = bling.sync_page(actor=request.user, kind='PURCHASE', **form.cleaned_data)
     except ValidationError as exc: return JsonResponse({'message': '; '.join(exc.messages)}, status=400)
     blocked = bool(run.message) or (run.has_more and run.page >= 10000)
     return JsonResponse(dict(page=run.page, processed=run.processed, errors=run.errors, has_more=run.has_more,
-        blocked=blocked, next_page=run.page if blocked else (run.page+1 if run.has_more else None), message=run.message))
+        blocked=blocked, next_page=run.page if blocked else (run.page+1 if run.has_more else None), message=run.message or getattr(run, 'issue', '')))
 
 
 @login_required
@@ -62,7 +70,7 @@ def detail(request, pk):
             phone=source.get('supplier_phone',''),email=source.get('supplier_email',''),trade_name=source.get('supplier_trade_name','')))
     item_initial = [{'product': Product.objects.filter(sku=row['code'], active=True, kind='SIMPLE').first(),
         'discount':Decimal(row.get('discount', '0')), 'ncm':row.get('ncm',''), 'ipi':Decimal(row.get('ipi','0')), 'invoice_st':Decimal(row.get('invoice_st','0')), 'new_sku':row['code'] if len(row['code'])<=60 else '', 'new_name':row['name'],'new_unit':'UN',
-        'mode':invoice.review_overrides.get('item_mode','STOCK'),'category':invoice.review_overrides.get('category')} for row in source.get('items', [])]
+        'expense_date':invoice.issued_on,'mode':invoice.review_overrides.get('item_mode','STOCK'),'category':invoice.review_overrides.get('category')} for row in source.get('items', [])]
     items = PurchaseProducts(post, initial=item_initial, prefix='products')
     schedule = [{'due_date': date.fromisoformat(row['date']), 'amount': Decimal(row['amount']), 'notes': ''} for row in source.get('installments', [])]
     bonus=(post.get('acquisition_kind') if post is not None else initial.get('acquisition_kind'))=='BONUS'

@@ -1,0 +1,8 @@
+{% if perms.core.fetch_bling and issues %}
+<details class="panel" open><summary>Pendências de importação ({{ issues|length }})</summary>
+{% for issue in issues %}
+<p>{{ issue.message }} · ID {{ issue.external_id }}
+<button type="button" data-retry-invoice="{{ issue.external_id }}">Reprocessar nota</button></p>
+{% endfor %}
+</details>
+{% endif %}

@@ -4,7 +4,7 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection, transaction
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.utils import timezone
 from apps.accounts.access import master
 from apps.core.services import audit, require
@@ -170,13 +170,75 @@ def parse_entry(row, run):
         raise ValidationError(f'Lançamento Bling inválido: campo {field}, página {run.page}, situação {run.phase}. Conta, período e precisão precisam corresponder à consulta. O extrato anterior foi preservado.') from None
 
 
+INTERVAL = timedelta(hours=1)
+BACKOFF = 'Limite do Bling atingido'
+
+
+def links_for(actor):
+    return BlingBankLink.objects.all()
+
+
+@transaction.atomic
+def request_current(link_id, actor=None, *, force=False):
+    """Serialize the due check with enqueue, including simultaneous worker and browser requests."""
+    link = BlingBankLink.objects.select_for_update(of=('self',)).select_related(
+        'actor', 'external__connection', 'account').get(pk=link_id)
+    if actor is None:
+        actor = link.actor
+    access(actor)
+    now = timezone.now()
+    today = timezone.localdate(now)
+    last = link.runs.order_by('-pk').first()
+    if last and last.status in ACTIVE:
+        if last.end < today and link.requested_through != today:
+            link.requested_through = today
+            link.save(update_fields=['requested_through'])
+        return False
+    if last and last.status == 'FAILED' and not force and (last.finished_at or last.created_at) > now - INTERVAL:
+        return False
+    if last and last.status == 'DONE' and not first_missing_day(link, today):
+        freshness = timedelta(seconds=60) if force else INTERVAL
+        if link.days.filter(date=today, checked_at__date=today, checked_at__gt=now-freshness).exists():
+            return False
+    enqueue(actor=actor, link_id=link.pk, automatic=True, on_open=True)
+    return True
+
+
+def refresh_accounts(actor=None):
+    """The opening preference is independent of the hourly schedule."""
+    if actor is not None:
+        access(actor)
+    links = links_for(actor) if actor is not None else BlingBankLink.objects.all()
+    # Start large wallets first. The page queue rotates by next_attempt, so smaller banks also progress.
+    batch = links.annotate(volume=Count('entries')).values_list(
+        'pk', 'account__kind', 'external__description', 'account__name', 'volume')
+    def priority(item):
+        pk, kind, external, name, volume = item
+        names = [''.join(c for c in v.lower() if c.isalnum()) for v in (external, name)]
+        mp = any('mercadopago' in v or v == 'mpago' for v in names)
+        return (not mp, -volume, kind != 'WALLET', pk)
+    queued = 0
+    for pk, *_ in sorted(batch, key=priority):
+        try:
+            queued += request_current(pk, actor, force=actor is not None)
+        except PermissionDenied:
+            if actor is not None:
+                raise
+            # Revoked permissions on one connection cannot starve other accounts.
+            continue
+    return queued
+
+
 def tick():
     with connection.cursor() as db:
         db.execute('SELECT pg_try_advisory_lock(%s)', [LOCK_ID])
         locked = db.fetchone()[0]
     if not locked: return False
     try:
-        run = BlingBankRun.objects.filter(status__in=ACTIVE, next_attempt__lte=timezone.now()).select_related(
+        now = timezone.now()
+        paused = BlingBankRun.objects.filter(message__startswith=BACKOFF, next_attempt__gt=now).values('link__external__connection_id')
+        run = BlingBankRun.objects.filter(status__in=ACTIVE, next_attempt__lte=now).exclude(
+            link__external__connection_id__in=paused).select_related(
             'actor', 'link__external', 'link__account').order_by('next_attempt','pk').first()
         if not run: return False
         process_page(run)
@@ -226,10 +288,12 @@ def process_page(run):
             message='Consulta interrompida: usuário sem permissão financeira/Bling. Histórico salvo preservado.')
     except ValidationError as exc:
         attempts = run.attempts + 1
+        delay = max(300, getattr(exc, 'retry_seconds', 0))
+        retry_at = timezone.now() + timedelta(seconds=delay)
+        note = f' Nova tentativa em {timezone.localtime(retry_at):%d/%m/%Y às %H:%M}.' if attempts < 3 else ' Use Atualizar para tentar novamente.'
         BlingBankRun.objects.filter(pk=run.pk).update(attempts=attempts,
-            status='FAILED' if attempts >= 3 else 'QUEUED',
-            next_attempt=timezone.now()+timedelta(minutes=5),
-            message=('; '.join(exc.messages) + (' Nova tentativa em 5 minutos.' if attempts < 3 else ' Use Atualizar para tentar novamente.'))[:500])
+            status='FAILED' if attempts >= 3 else 'QUEUED', finished_at=timezone.now() if attempts >= 3 else None,
+            next_attempt=retry_at, message=('; '.join(exc.messages) + note)[:500])
 
 
 @transaction.atomic
@@ -299,21 +363,51 @@ def comparison(link, start, end):
 
 
 def balance_badge(account):
-    today=timezone.localdate()
-    link=BlingBankLink.objects.filter(account=account).select_related('account').first()
-    if not link: return dict(symbol='—',label='Sem vínculo Bling',css='')
-    run=link.runs.order_by('-pk').first()
+    today = timezone.localdate()
+    link = BlingBankLink.objects.filter(account=account).select_related('account', 'actor', 'external').first()
+    if not link:
+        return dict(symbol='—', label='Sem vínculo Bling', css='', state='unlinked')
+    run = link.runs.order_by('-pk').first()
+    last = link.runs.filter(status='DONE').order_by('-finished_at').first()
+    checked = last.finished_at if last else None
+
+    def badge(state, symbol, message, difference=None):
+        stamp = timezone.localtime(checked).strftime('%d/%m/%Y %H:%M') if checked else 'nenhuma'
+        return dict(state=state, symbol=symbol, css='bank-' + state, checked=checked,
+                    label=f'{message} · Última consulta concluída: {stamp}', message=message,
+                    difference=difference, busy=bool(run and run.status in ACTIVE))
+
+    if run and (run.status == 'FAILED' or run.status in ACTIVE and run.attempts):
+        return badge('failure', '!', run.message or 'Falha na consulta ao Bling')
     if run and run.status in ACTIVE:
-        return dict(symbol='◷',label=run.message or 'Bling: consulta na fila',css='')
-    if run and run.status == 'FAILED':
-        return dict(symbol='!',label=run.message or 'A atualização do Bling falhou',css='')
+        paused = BlingBankRun.objects.filter(link__external__connection_id=link.external.connection_id,
+            message__startswith=BACKOFF, next_attempt__gt=timezone.now()).order_by('-next_attempt').first()
+        if paused:
+            return badge('failure', '!', f'Limite do Bling · fila pausada até {timezone.localtime(paused.next_attempt):%d/%m/%Y %H:%M}')
+        return badge('busy', '◷', run.message or 'Atualização na fila')
+    try:
+        access(link.actor)
+    except PermissionDenied:
+        return badge('failure', '!', 'Responsável pelo vínculo sem acesso. Salve o vínculo com um administrador autorizado.')
     if link.opening_balance is None:
-        return dict(symbol='?',label='Bling: informe o saldo anterior aos movimentos da data inicial',css='')
-    missing = first_missing_day(link,today)
+        return badge('incomplete', '?', 'Informe o saldo do Bling anterior aos movimentos da data inicial.')
+    missing = first_missing_day(link, today)
+    end = today
     if missing:
-        return dict(symbol='◷',label=f'Bling: falta consultar {missing:%d/%m/%Y}',css='')
-    if not run or not link.days.filter(date=today, checked_at__date=today).exists():
-        return dict(symbol='◷',label='Bling: extrato de hoje ainda não atualizado',css='')
-    difference=comparison(link,today,today)['balance_difference']
-    if difference == ZERO: return dict(symbol='✓',label='Saldo igual ao Bling na consulta de hoje; não valida cada lançamento',css='bank-match')
-    return dict(symbol='≠',label=f'Diferença MVet menos Bling: R$ {difference:.2f}'.replace('.', ','),css='bank-mismatch')
+        if missing != today or today <= link.start_date or not last:
+            return badge('incomplete', '…', f'Histórico incompleto · falta consultar {missing:%d/%m/%Y}')
+        end = today - timedelta(days=1)
+    day = link.days.filter(date=end).first()
+    if not day or not last:
+        return badge('incomplete', '…', 'Histórico incompleto · aguardando a primeira consulta')
+    stale = end != today or timezone.localdate(day.checked_at) != today or day.checked_at <= timezone.now()-INTERVAL
+    difference = comparison(link, end, end)['balance_difference']
+    if difference is None:
+        return badge('incomplete', '…', 'Histórico incompleto · confira a data inicial')
+    if difference:
+        amount = format(difference, '.2f').replace('.', ',')
+        suffix = f' · consulta anterior até {end:%d/%m/%Y}' if stale else ''
+        return badge('mismatch', '≠', f'Diferença MVet menos Bling: R$ {amount}{suffix}', difference)
+    if stale:
+        return badge('stale', '≈', f'Saldo igual em consulta anterior · até {end:%d/%m/%Y}. Aguarde nova consulta.', ZERO)
+    return badge('match', '✓', 'Saldo conferido · a igualdade não valida cada lançamento.', ZERO)

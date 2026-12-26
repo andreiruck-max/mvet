@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 
 urlpatterns=[
+    path('compra/item/<int:pk>/',views.purchase_allocation,name='purchase_expense_edit'),
     path('',views.expense_list,name='expenses'),
     path('baixar-lote/',views.expense_bulk_payment,name='expense_bulk_payment'),
     path('<int:pk>/editar/',views.expense_edit,name='expense_edit'),

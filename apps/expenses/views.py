@@ -28,8 +28,8 @@ def form_error(form,exc):
 @login_required
 def expense_list(request):
     check_read(request.user);form=forms.FilterForm(selectors.list_filters(request.GET))
-    rows=selectors.expenses(form.cleaned_data) if form.is_valid() else Expense.objects.none()
-    return render(request,'expenses/list.html',{'today':timezone.localdate(),'can_bulk':all(request.user.has_perm(p) for p in ['core.operate_expenses','core.operate_finance','core.pay_titles']),'form':form,'summary':selectors.expense_summary(rows) if request.user.has_perm('core.view_expense_reports') else None,'page':Paginator(rows,30).get_page(request.GET.get('page'))})
+    rows=selectors.ledger(form.cleaned_data) if form.is_valid() else []
+    return render(request,'expenses/list.html',{'today':timezone.localdate(),'can_bulk':all(request.user.has_perm(p) for p in ['core.operate_expenses','core.operate_finance','core.pay_titles']),'form':form,'summary':selectors.ledger_summary(rows) if request.user.has_perm('core.view_expense_reports') else None,'page':Paginator(rows,30).get_page(request.GET.get('page'))})
 
 
 @login_required
@@ -194,10 +194,11 @@ def expense_bulk_payment(request):
     form=forms.BulkPaymentForm(request.POST if request.POST.get('action')=='review' else None)
     try:
         raw_ids=request.POST.getlist('expense_ids')
-        if len(raw_ids)>100 or any(not pk.isascii() or not pk.isdecimal() or len(pk)>18 for pk in raw_ids):
+        purchase_ids=set(request.POST.getlist('purchase_titles'))
+        if len(raw_ids)+len(purchase_ids)>100 or any(not pk.isascii() or not pk.isdecimal() or len(pk)>18 or int(pk)<1 for pk in [*raw_ids,*purchase_ids]):
             raise ValidationError('Seleção inválida: use até 100 despesas.')
         ids=[int(pk) for pk in raw_ids]
-        rows=bulk.selection(ids)
+        rows=bulk.selection(ids, [int(pk) for pk in purchase_ids])
     except (ValueError,ValidationError) as exc:
         return render(request,'expenses/bulk.html',{'error':'; '.join(exc.messages) if isinstance(exc,ValidationError) else 'Seleção inválida.'},status=400)
     token=None
@@ -212,3 +213,23 @@ def expense_bulk_payment(request):
                                 'account':account.pk,'date':selected_date.isoformat()},salt='expenses.bulk')
     return render(request,'expenses/bulk.html',{'form':form,'rows':rows,'total':sum((obj.title.remaining for obj in rows),Decimal(0)),
         'preview':token,'future':form.is_bound and form.is_valid() and form.cleaned_data['date']>timezone.localdate()})
+
+
+@login_required
+def purchase_allocation(request, pk):
+    from apps.purchases import expense_classification
+    from apps.core.models import AuditLog
+    master(request.user)
+    item = get_object_or_404(expense_classification.editable_items(), pk=pk)
+    form = forms.PurchaseAllocationForm(request.POST or None, initial=expense_classification.classification(item))
+    if request.method == 'POST' and form.is_valid():
+        try:
+            expense_classification.correct(actor=request.user,item_id=pk,**form.cleaned_data)
+        except ValidationError as exc:
+            form_error(form,exc)
+        else:
+            messages.success(request,'Categoria e competência atualizadas.')
+            return redirect('purchase_detail',pk=item.purchase_id)
+    history = AuditLog.objects.filter(entity=item._meta.label,entity_id=str(pk),
+        operation='purchase_expense_classification').select_related('actor')
+    return render(request,'expenses/purchase_classification.html',dict(form=form, item=item, history=history))

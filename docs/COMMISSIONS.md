@@ -1,3 +1,17 @@
+## Ajustes de períodos anteriores
+
+Em Comissões → Apuração mensal, escolha o parceiro e o mês do ajuste. A seção agrupa as parcelas de cada correção em uma linha. A comissão anterior e a nova representam a venda inteira. A diferença liberada acompanha apenas o recebimento. O saldo da venda após o ajuste considera os pagamentos alocados até aquele evento. A alíquota e a diferença de imposto exigem acesso a custos e margens. Em revisões antigas, os dados fiscais aparecem quando o comando identifica a revisão tributária.
+
+Exemplo com comissão paga de R$ 43,88 e comissão revista de R$ 41,50. O débito é R$ 2,38. Uma liberação de R$ 1,00 deixa R$ 1,38 para o mês seguinte. Com mais R$ 5,00 liberados, o máximo a pagar é R$ 3,62.
+
+O fechamento parte do crédito anterior menos a dívida anterior, soma liberações e ajustes com sinal e deduz pagamentos líquidos de estornos. Compensações realizadas indicam quanto foi absorvido pelos créditos. Subtraí-las novamente duplicaria o desconto. Os filtros de vendas e parcelas preservam esse fechamento integral.
+
+### Título consolidado
+
+Em Apuração mensal → Vincular título existente, o administrador seleciona um título manual a pagar de “Comissões já apropriadas”. Confira o favorecido, o saldo líquido **atual** de todas as competências e os pagamentos anteriores. Use somente um título que represente o saldo integral do parceiro. O vínculo é permanente e exige motivo. Títulos já encerrados ficam no histórico. A primeira vinculação de títulos antigos exige conferência humana porque a classificação financeira original não identifica o parceiro.
+
+Enquanto houver saldo vinculado, registre a baixa no Financeiro, na data efetiva, pelo principal líquido. O operador precisa das permissões financeiras e de gestão de comissões. O estorno dessa baixa também começa pelo Financeiro. Baixas anteriores ao vínculo permanecem sob conferência manual no livro. O sistema não cria título substituto ao encerrar uma obrigação. Sem título pendente vinculado, use o registro de pagamento em Comissões.
+
 18/11/2026 — Comissões: valor da venda (produtos − desconto + frete recebido) exibido separadamente da base no controle, conferência e detalhe. Cálculos e valores das comissões preservados.
 
 Vendas recebidas inclui vendas com recebimento líquido positivo em qualquer parcela no mês. A mesma venda pode ter saldo em Vendas a receber. O fechamento conta cada venda uma vez.
@@ -70,3 +84,11 @@ O fechamento apresenta os seguintes valores por parceiro:
 - **Comissão liberada a receber** é o saldo das liberações até o fechamento, já descontados os pagamentos ao parceiro e consideradas as compensações anteriores.
 
 Valores comerciais, custos, situação da venda e cronograma usam as condições na emissão. Recebimentos, liberações e pagamentos seguem a data efetiva. O saldo de clientes se refere aos planos de comissão do parceiro.
+
+## Apuração líquida mensal
+
+Em Comissões → Apuração mensal, selecione a competência e o comissionado. O padrão Somente pendentes destaca o saldo ainda disponível e os débitos em aberto. A compensação indica qual crédito cobriu qual débito. Consulte Pagas, Estornadas, Compensadas ou Todas para examinar o histórico. Futuras depende dos recebimentos do cliente e da previsão vigente do contrato. Os filtros detalham o fechamento, sem reduzir os totais do mês. No PDF e no Excel use as posições para conferir o saldo. Os eventos de auditoria e os relatórios de vendas não devem ser somados às posições.
+
+O saldo de abertura inclui créditos quitados durante o mês. O pendente de períodos anteriores mostra quanto restou deles no corte. Por exemplo, com 100 de abertura, pagamento de 100 e nova liberação de 8, restam zero de períodos anteriores e 8 a pagar. Uma correção negativa de 10 deixaria 2 a transportar. Compensações já integram o cálculo e são informativas. O recebimento do cliente libera comissão e o pagamento ao comissionado consome o crédito.
+
+O administrador pode usar **Conferir histórico de comissões sobre lucro** após aplicar o filtro de comissionado. A ação verifica todas as competências dos planos ativos de vendas confirmadas sobre lucro. Compara base, comissão da venda, plano, previsão e liberação proporcional por parcela, respeitando valores fixados. Registra commission_history_check por plano e lista diferenças para investigação. Não lança correções nem identifica vendas sem plano. Para dados antigos, consulte a revisão fiscal vinculada quando os impostos não estiverem disponíveis no evento. A rotina não estima valores históricos ausentes.

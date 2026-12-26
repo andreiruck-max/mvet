@@ -84,6 +84,7 @@ class PurchaseItem(models.Model):
     moves_stock=models.BooleanField('Movimentar estoque',default=True)
     category=models.ForeignKey('expenses.ChartOfAccount',on_delete=models.PROTECT,null=True,blank=True,related_name='purchase_items',verbose_name='Categoria sem estoque')
     category_snapshot=models.JSONField(default=dict,blank=True,editable=False)
+    expense_date = models.DateField('Competência da despesa', null=True, blank=True)
     nonstock_total=money('Valor sem estoque')
     quantity=models.DecimalField('Quantidade',max_digits=18,decimal_places=4,validators=[MinValueValidator(Decimal('0.0001'))])
     unit_cost=models.DecimalField('Preço unitário (R$)',max_digits=24,decimal_places=6,validators=[MinValueValidator(0)])
@@ -140,3 +141,12 @@ class PurchaseTaxObligation(models.Model):
     title=models.OneToOneField('finance.FinancialTitle',on_delete=models.PROTECT,related_name='purchase_tax_obligation')
     class Meta:
         constraints=[models.UniqueConstraint(fields=['purchase','kind'],name='purchase_tax_obligation_unique')]
+
+
+class PurchaseExpenseClassification(models.Model):
+    """Managerial override. The confirmed invoice item is immutable."""
+    item = models.OneToOneField(PurchaseItem, on_delete=models.CASCADE, related_name='expense_override')
+    category = models.ForeignKey('expenses.ChartOfAccount', null=True, on_delete=models.PROTECT)
+    snapshot = models.JSONField(default=dict, blank=True)
+    competence = models.DateField()
+    revision = models.PositiveIntegerField(default=1)

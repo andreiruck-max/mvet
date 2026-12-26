@@ -244,7 +244,7 @@ class FinanceBrowser(StaticLiveServerTestCase):
         self.assertEqual(Entry.objects.count(),4)
         self.assertFalse(Title.objects.exists())
 
-    def test_saved_bling_statement_updates_in_background_on_each_visit(self):
+    def test_saved_bling_statement_and_bulk_refresh_without_duplicate_reads(self):
         from playwright.sync_api import sync_playwright, expect
         from unittest.mock import patch
         from concurrent.futures import ThreadPoolExecutor
@@ -276,7 +276,11 @@ class FinanceBrowser(StaticLiveServerTestCase):
             with page.expect_response(lambda response: '/atualizar/' in response.url):
                 page.get_by_role('link',name='Ver extrato e diferenças',exact=True).click()
             expect(page.frame_locator('#action-modal-frame').get_by_role('heading',name='Carteira demonstrativa · conferência com Bling')).to_be_visible()
-            page.get_by_role('link',name='Abrir nesta página',exact=True).click()
+            # Expanding the modal opens a new document. Wait for that document's
+            # refresh to reuse the pending run before simulating its completion.
+            with page.expect_response(lambda response: response.request.method == 'POST'
+                                      and '/atualizar/' in response.url and response.frame == page.main_frame):
+                page.get_by_role('link',name='Abrir nesta página',exact=True).click()
             expect(page.get_by_text('Liberação sintética salva',exact=True)).to_be_visible()
             expect(page.locator('.workspace-location')).to_have_text('Financeiro / Bancos e contas')
             self.assertEqual(database(lambda: BlingBankRun.objects.count()),1)
@@ -295,8 +299,24 @@ class FinanceBrowser(StaticLiveServerTestCase):
             page.screenshot(path=str(output/'bling-bank-mobile.png'),full_page=True)
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),390)
             with page.expect_response(lambda response: '/atualizar/' in response.url): page.reload()
-            self.assertEqual(database(lambda: BlingBankRun.objects.count()),2)
+            self.assertEqual(database(lambda: BlingBankRun.objects.count()),1)
             expect(page.get_by_text('Taxa sintética importada',exact=True)).to_be_visible()
+            from django.urls import reverse
+            from datetime import timedelta
+            page.goto(self.live_server_url+reverse('finance'))
+            card = page.locator('[data-bank-summary]')
+            expect(card).to_contain_text('-1000,00')
+            database(lambda: BlingBankDay.objects.update(checked_at=timezone.now()-timedelta(hours=2)))
+            page.get_by_role('button',name='Atualizar todas as contas Bling').click()
+            expect(card).to_contain_text('Atualização na fila')
+            def complete_bulk():
+                run = BlingBankRun.objects.latest('pk')
+                with patch('apps.integrations.bling.read',return_value={'data':[]}):
+                    for _ in range(2):
+                        run.refresh_from_db()
+                        bank_services.process_page(run)
+            database(complete_bulk)
+            expect(card).to_contain_text('Saldo conferido',timeout=15000)
             self.assertEqual(errors,[])
             browser.close()
 

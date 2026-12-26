@@ -129,3 +129,5 @@ No fluxo, escolha uma classificação ou **Resumo de todas as classificações**
 O histórico da conta aceita o mesmo filtro e conserva os cartões de saldo integral da conta. Em **Contas a pagar e receber** e nas parcelas de compra, o período seleciona vencimentos. No extrato por classificação do fluxo, o período seleciona movimentos bancários e pendências pelas regras acima. Os filtros acompanham as exportações Excel e PDF.
 
 O administrador pode **Reclassificar título** na ficha, inclusive após a baixa. O histórico registra usuário, motivo, data e classificação anterior e nova. A reclassificação altera a leitura gerencial do título nos relatórios. Se a origem for uma despesa, a competência continua determinada pela categoria da despesa. A migração não reclassifica títulos antigos.
+
+14/12/2026 — O detalhe diário e o extrato bancário exibem o favorecido do título. Na ausência desse nome, compras antigas usam o fornecedor da parcela. A descrição do título aparece quando difere da observação da baixa ou do motivo do estorno. O detalhe diário também identifica o favorecido nos títulos previstos.

@@ -45,9 +45,17 @@ class PurchaseForm(forms.ModelForm):
             if data.get(field) is None and field not in self.errors:data[field]=Decimal('0')
         return data
 
+class ExpenseCompetenceField(forms.DateField):
+    def __init__(self):
+        super().__init__(label='Competência da despesa', required=False,
+            widget=forms.DateInput(attrs={'type':'date'}, format='%Y-%m-%d'),
+            help_text='Em branco, vale a data da compra.')
+
+
 class ItemForm(forms.Form):
     mode=forms.ChoiceField(label='Destino do item',choices=[('STOCK','Movimentar estoque'),('NONSTOCK','Somente financeiro — sem estoque')],initial='STOCK',required=False)
     name=forms.CharField(label='Descrição sem estoque',max_length=240,required=False)
+    expense_date = ExpenseCompetenceField()
     category=NonstockCategoryField()
     product=forms.ModelChoiceField(required=False,queryset=Product.objects.filter(active=True,kind='SIMPLE'),widget=forms.HiddenInput(attrs={'data-product-lookup':'true'}),label='Produto')
     quantity=forms.DecimalField(label='Quantidade',max_digits=18,decimal_places=4,min_value=Decimal('0.0001'),initial=1)

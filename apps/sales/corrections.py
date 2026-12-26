@@ -118,7 +118,7 @@ def correct_sale(*,actor,sale_id,revision,key,reason,values,channel_id=None,loca
     sale.location = location
     if managed_plan:
         from apps.commissions.services import sync_sale_values
-        sync_sale_values(sale,actor,reason)
+        sync_sale_values(sale,actor,reason,prior_tax=before)
     after=snapshot(sale)
     if before==after:raise ValidationError('Nenhum valor, canal ou depósito foi alterado.')
     after['tax_correction_request']=tax_request

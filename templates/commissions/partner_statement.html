@@ -1,10 +1,10 @@
 {% load l10n %}
 <section class="partner-report panel">
   <header>
-    <h2>{{ person.payee }}</h2>
+    <h2>Recebimentos dos clientes · {{ person.payee }}</h2>
     <p class="muted">Parceiro comercial · comissão sobre o lucro</p>
   </header>
-  {% for label, sales in person.receipt_groups %}
+  {% for label, sales in person.screen_groups %}
     <h3>Vendas {{ label|lower }} <small>({{ sales|length }})</small></h3>
     <div class="partner-ledger{% if person.show_partner_costs %} with-costs{% endif %}">
       <div class="partner-line partner-head" id="group-{{ person.payee.pk|unlocalize }}-{{ forloop.counter }}">
@@ -49,7 +49,11 @@
   <footer class="partner-closing">
     <h3>Fechamento do período</h3>
     <dl>{% for label, value in person.closing %}<div><dt>{{ label }}</dt><dd>R$ {{ value|floatformat:'2g' }}</dd></div>{% endfor %}</dl>
-    <p><strong>Comissão liberada a receber no fechamento</strong> · R$ {{ person.total|floatformat:'2g' }}</p>
+
+    {% if user.is_superuser %}
+      {% for title in person.linked_titles %}<p>Título atual #{{ title.pk }} · baixa pelo Financeiro · R$ {{ title.remaining|floatformat:'2g' }}</p>
+      {% empty %}<a class="button" href="{% url 'commission_link_title' person.payee.pk %}">Vincular título existente</a>{% endfor %}
+    {% endif %}
     <small class="muted">{{ partner_notes }}</small>
   </footer>
 </section>

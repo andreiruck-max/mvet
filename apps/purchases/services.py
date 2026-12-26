@@ -94,6 +94,17 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0):
     # Legacy callers retain stock movement by default. Extended rows carry explicit treatment.
     items=[dict(product_id=i[0],quantity=i[1],unit_cost=i[2],moves_stock=True) if not isinstance(i,dict) else dict(i) for i in items]
     products={p.pk:p for p in Product.objects.filter(pk__in=[i.get('product_id') for i in items],active=True,kind='SIMPLE')}
+    if purchase_id and hasattr(purchase, 'bling_import'):
+        original = purchase.bling_import.approved_source.get('items', [])
+        if any('fiscal_price' in row for row in original):
+            if len(original) != len(items):
+                raise ValidationError('Preserve as linhas da NF com preços fiscais de alta precisão.')
+            for row, line in zip(original, items):
+                if 'fiscal_price' in row:
+                    if line['quantity'] != Decimal(row['quantity']) or line['unit_cost'] != Decimal(row['price']):
+                        raise ValidationError('Preserve quantidade e preço fiscal da NF importada.')
+                    line['fiscal_components'] = {**row.get('fiscal_components', {}),
+                        **{k: row[k] for k in ('fiscal_price', 'fiscal_gross', 'rounding_delta')}}
     subtotals=[];net_subtotals=[]
     from apps.expenses.models import ChartOfAccount
     from apps.expenses.services import category_path
@@ -106,6 +117,8 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0):
         if stock and item.get('category_id'):raise ValidationError('Categoria de despesa é apenas para itens sem estoque.')
         if not stock:
             require(actor,'core.operate_expenses')
+            from .expense_classification import validate_competence
+            validate_competence(item.get('expense_date'))
             if not str(item.get('name') or (products[pid].name if pid in products else '')).strip():raise ValidationError('Informe a descrição do item sem estoque.')
             if item.get('category_id'):
                 category=ChartOfAccount.objects.filter(pk=item['category_id'],postable=True).exclude(nature__in=['REVENUE','DEPRECIATION','GROUP']).first()
@@ -114,6 +127,15 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0):
         number(qty,QTY);number(cost,MONEY,zero=True)
         if (stock or pid is not None) and pid not in products:raise ValidationError('Compra exige produtos simples ativos. Kits virtuais não são recebidos.')
         subtotal=(qty*cost).quantize(CENT,rounding=ROUND_HALF_UP)
+        components = item.get('fiscal_components', {})
+        if 'fiscal_price' in components:
+            from decimal import localcontext
+            with localcontext() as context:
+                context.prec = 40
+                original_price = Decimal(components['fiscal_price'])
+                subtotal = (qty * original_price).quantize(CENT, rounding=ROUND_HALF_UP)
+            if original_price.quantize(MONEY, rounding=ROUND_HALF_UP) != cost or subtotal != Decimal(components['fiscal_gross']):
+                raise ValidationError('Preço ou total fiscal incompatível com a linha importada.')
         item['discount']=number(item.get('discount',Decimal('0')),CENT,zero=True)
         item['ncm']=str(item.get('ncm') or '').strip()
         if item['ncm'] and (len(item['ncm'])!=8 or not item['ncm'].isascii() or not item['ncm'].isdecimal()):
@@ -165,7 +187,7 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0):
         obj=PurchaseItem(purchase=purchase,product=p,quantity=qty,unit_cost=item['unit_cost'],subtotal=subtotal,discount=item['discount'],
             ncm=item['ncm'],ipi=item['ipi'],st=item['st'],difal=item['difal'],invoice_st=item['invoice_st'],invoice_other_tax=item['invoice_other_tax'],recoverable_tax=item['recoverable_tax'],fiscal_components=item.get('fiscal_components',{}),
             moves_stock=stock,allocated_total=value if stock else Decimal('0'),nonstock_total=Decimal('0') if stock else value,
-            category_id=item.get('category_id'),category_snapshot=item['category_snapshot'],
+            expense_date=item.get('expense_date') if not stock else None,category_id=item.get('category_id'),category_snapshot=item['category_snapshot'],
             landed_unit_cost=quant(value/qty) if stock else Decimal('0'),sku_snapshot=p.sku if p else '',name_snapshot=p.name if p else item['name'])
         obj.full_clean(exclude=['movement']);obj.save()
     for index,(due,amount,notes) in enumerate(installments,1):PurchaseInstallment.objects.create(purchase=purchase,number=index,due_date=due,amount=amount,notes=notes)

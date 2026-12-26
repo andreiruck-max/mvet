@@ -47,6 +47,7 @@ def change_rate(*,actor,rule_id,rate,effective_from,base,reason,revision):
     change=TaxRateChange(rule=rule,rate=rate,effective_from=effective_from,base=base,reason=reason,actor=actor)
     change.full_clean();change.save()
     count=0
+    deferred = {}
     if connection.vendor=='postgresql':
         with connection.cursor() as cursor:cursor.execute("SELECT set_config('mvet.tax_revision', %s, true)",[str(change.pk)])
     try:
@@ -61,10 +62,15 @@ def change_rate(*,actor,rule_id,rate,effective_from,base,reason,revision):
             from datetime import timedelta
             end=following.effective_from-timedelta(days=1) if following else timezone.localdate()
             refresh_profit_commission(sale,actor,
-                f'Alteração da alíquota de imposto período {effective_from:%d/%m/%Y} a {end:%d/%m/%Y}; regra {rule.pk}, revisão {change.pk}.')
+                f'Alteração da alíquota de imposto período {effective_from:%d/%m/%Y} a {end:%d/%m/%Y}; regra {rule.pk}, revisão {change.pk}. {reason}'[:500], prior_tax=before, deferred=deferred)
             count+=1
     finally:
         if connection.vendor=='postgresql':
             with connection.cursor() as cursor:cursor.execute("SELECT set_config('mvet.tax_revision', '', true)")
+    if deferred:
+        from apps.commissions.models import Payee
+        from apps.commissions.obligations import reconcile
+        for payee in Payee.objects.filter(pk__in=deferred):
+            reconcile(payee, actor, deferred[payee.pk])
     audit(actor,change,'change_tax_rate',{}, {'rule_id':rule.pk,'rate':str(rate),'effective_from':str(effective_from),'base':base,'reason':reason,'recalculated':count})
     return change,count

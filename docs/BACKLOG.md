@@ -1,3 +1,12 @@
+26/12/2026 — Financeiro confere saldos Bling a cada hora, recupera lacunas e permite atualizar todas as contas vinculadas. Os indicadores mostram a última consulta e a diferença sem alterar o livro financeiro.
+
+15/12/2026 — Comissões. Apuração líquida por parcela e comissionado, filtros de situação, ajustes com impostos e saldo residual, conferência histórica auditada e detalhamento em PDF e Excel.
+
+12/12/2026 — Apuração de parceiros detalha correções retroativas e saldos transportados em tela, PDF e Excel. O administrador pode vincular o título consolidado existente e conferir suas baixas pelo Financeiro.
+
+
+02/12/2026 — Despesas e DRE consolidam itens de consumo das compras, com competência por item, correção auditada, filtro de origem e rateio dos títulos originais.
+
 01/12/2026 — Apuração do parceiro: ordenação por coluna na tela e exportação por tipo de venda ou parcela, com cliente, ordem cronológica e fechamento integral.
 
 Vendas recebidas inclui vendas com recebimento líquido positivo em qualquer parcela no mês. A mesma venda pode ter saldo em Vendas a receber. O fechamento conta cada venda uma vez.
@@ -303,4 +312,6 @@ Baixa confirmada no vencimento, previsão diária sem conta e fechamento da comi
 
 Apuração do parceiro por mês de recebimento efetivo entregue na tela, no PDF e no Excel. O fechamento conserva saldos anteriores e ajustes do período.
 
-03/12/2026 — Conferência de saldos Bling recupera dias ausentes desde a data inicial, publica extratos em lotes e identifica falhas, saldo inicial ausente e diferença MVet menos Bling. O indicador exige cobertura do dia atual atualizada hoje.
+13/12/2026 — Compras do Bling aceitam preços fiscais de até dez casas. Consulta por número com zeros, ID ou chave e reprocessamento individual na fila de pendências.
+
+14/12/2026 — O detalhe diário e o extrato bancário exibem o favorecido do título. Na ausência desse nome, compras antigas usam o fornecedor da parcela. A descrição do título aparece quando difere da observação da baixa ou do motivo do estorno. O detalhe diário também identifica o favorecido nos títulos previstos.

@@ -25,6 +25,13 @@ def titles(data):
     return rows.order_by(data.get('sort') or 'due_date','pk')
 
 
+def with_statement_details(rows):
+    return rows.select_related(
+        'operation__title__purchase_installment__purchase__supplier',
+        'operation__reversal_of__title__purchase_installment__purchase__supplier',
+    )
+
+
 def pending_cash_titles(end):
     return Title.objects.filter(status='OPEN', settled__lt=F('amount'), due_date__lte=end).annotate(
         forecast_account_id=Case(When(due_payment__enabled=True, then=F('due_payment__account_id')),

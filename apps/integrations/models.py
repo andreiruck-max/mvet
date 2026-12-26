@@ -236,3 +236,14 @@ class BlingBankDay(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['link','date'], name='bling_bank_day_identity')]
+
+
+class PurchaseImportIssue(models.Model):
+    connection = models.ForeignKey(BlingConnection, on_delete=models.PROTECT)
+    external_id = models.CharField(max_length=40)
+    message = models.CharField(max_length=500)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [models.UniqueConstraint(fields=['connection', 'external_id'], name='purchase_issue_identity')]

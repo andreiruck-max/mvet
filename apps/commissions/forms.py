@@ -8,6 +8,7 @@ from apps.sales.models import Sale
 from apps.crm.forms import DateInput
 from .partner_statement import REPORT_TYPES
 from .models import Payee
+from .positions import FILTERS
 
 class ActionForm(forms.Form):
     key=forms.UUIDField(initial=uuid4,widget=forms.HiddenInput)
@@ -129,9 +130,27 @@ class FilterForm(forms.Form):
         return d
 
 class MonthForm(forms.Form):
+    status = forms.ChoiceField(label='Situação da comissão', choices=FILTERS, required=False)
+
+    def clean_status(self):
+        return self.cleaned_data['status'] or 'pending'
+
     month=forms.DateField(label='Mês de apuração',input_formats=['%Y-%m'],widget=forms.DateInput(format='%Y-%m',attrs={'type':'month'}))
     payee=forms.ModelChoiceField(label='Comissionado',queryset=Payee.objects.all(),required=False)
     report_type = forms.ChoiceField(label='Conteúdo da exportação do parceiro', choices=REPORT_TYPES, required=False)
     def __init__(self,*args,actor,**kwargs):
         super().__init__(*args,**kwargs)
         if not actor.has_perm('core.manage_commissions'):self.fields.pop('payee')
+
+
+class TitleLinkForm(forms.Form):
+    title = forms.ChoiceField(label='Título a pagar · saldo pendente')
+    reason = forms.CharField(label='Motivo do vínculo', max_length=500)
+    confirmed = forms.BooleanField(label='Conferi o favorecido e as baixas anteriores no livro de comissões.')
+
+    def __init__(self, *args, **kwargs):
+        from .obligations import candidates
+        super().__init__(*args, **kwargs)
+        self.fields['title'].choices = [('', 'Selecione o título consolidado')] + [
+            (f'{t.pk}:{t.revision}', f'#{t.pk} · {t.counterparty} · {t.description} · {t.due_date:%d/%m/%Y} · R$ {t.remaining:.2f}')
+            for t in candidates()]

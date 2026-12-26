@@ -1,4 +1,11 @@
-03/12/2026 — Conferência de saldos Bling recupera dias ausentes desde a data inicial, publica extratos em lotes e identifica falhas, saldo inicial ausente e diferença MVet menos Bling. O indicador exige cobertura do dia atual atualizada hoje.
+26/12/2026 — Financeiro confere saldos Bling a cada hora, recupera lacunas e permite atualizar todas as contas vinculadas. Os indicadores mostram a última consulta e a diferença sem alterar o livro financeiro.
+
+15/12/2026 — Comissões. Apuração líquida por parcela e comissionado, filtros de situação, ajustes com impostos e saldo residual, conferência histórica auditada e detalhamento em PDF e Excel.
+
+12/12/2026 — Apuração de parceiros detalha correções retroativas e saldos transportados em tela, PDF e Excel. O administrador pode vincular o título consolidado existente e conferir suas baixas pelo Financeiro.
+
+
+02/12/2026 — Despesas e DRE consolidam itens de consumo das compras, com competência por item, correção auditada, filtro de origem e rateio dos títulos originais.
 
 01/12/2026 — A apuração do parceiro exibe as parcelas recebidas pelo mês do recebimento efetivo do cliente. A tela, o PDF e o Excel identificam a data do último recebimento válido.
 
@@ -441,3 +448,7 @@ Dashboard inclui Resultado antes do imposto: receita operacional − CMV histór
 - Ação atômica de confirmar compra e recebimento integral no rascunho; sem pagamento automático.
 
 - Conferência de compras reorganizada para popup e celular; retiradas declarações obrigatórias de destinatário e conferência contábil, preservando validações (ADR 0062).
+
+13/12/2026 — Compras do Bling aceitam preços fiscais de até dez casas. Consulta por número com zeros, ID ou chave e reprocessamento individual na fila de pendências.
+
+14/12/2026 — O detalhe diário e o extrato bancário exibem o favorecido do título. Na ausência desse nome, compras antigas usam o fornecedor da parcela. A descrição do título aparece quando difere da observação da baixa ou do motivo do estorno. O detalhe diário também identifica o favorecido nos títulos previstos.

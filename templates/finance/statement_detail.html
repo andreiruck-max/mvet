@@ -1,0 +1,9 @@
+{% if title %}
+  {% with name=title.counterparty_display %}
+    {% if name and name != description and name != title.description %}
+      <div class="muted">{{ name }}{% if title.description != description %} · {{ title.description }}{% endif %}</div>
+    {% elif title.description != description %}
+      <div class="muted">{{ title.description }}</div>
+    {% endif %}
+  {% endwith %}
+{% endif %}
