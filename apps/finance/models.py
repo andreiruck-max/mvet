@@ -70,6 +70,10 @@ class FinancialTitle(models.Model):
         ordering = ['due_date','pk']
         constraints = [models.CheckConstraint(
             condition=models.Q(company_id=1, group_transfer__isnull=True) | models.Q(
+                company_id=2, source='expense', direction='PAY', category__in=('OPERATING', 'OTHER'),
+                group_transfer__isnull=True, purchase_installment__isnull=True, sale__isnull=True,
+                opening=False, due_date__gte=models.F('date')
+            ) | models.Q(
                 company_id=2, source='sale', direction='RECEIVE', category='PRINCIPAL',
                 sale__isnull=False, group_transfer__isnull=True, purchase_installment__isnull=True,
                 account__isnull=True, opening=False, due_date__gte=models.F('date')

@@ -47,9 +47,10 @@ class CategoryForm(forms.ModelForm):
 
 
 class RuleForm(forms.ModelForm):
-    def __init__(self,*args,**kwargs):
+    def __init__(self,*args,company_id=1,**kwargs):
         super().__init__(*args,**kwargs)
-        self.fields['category'].queryset=ChartOfAccount.objects.filter(company_id=1)
+        self.instance.company_id = company_id
+        self.fields['category'].queryset=ChartOfAccount.objects.filter(company_id=company_id)
 
     class Meta:
         model=ClassificationRule
@@ -64,18 +65,27 @@ class ExpenseForm(forms.ModelForm):
         model=Expense
         fields=['description','amount','competence','document_date','supplier','counterparty','category','cost_center','notes','recurrence_enabled']
         widgets={'competence':DateInput(),'document_date':DateInput()}
-    def __init__(self,*args,**kwargs):
+    def __init__(self,*args,company_id=1,actor=None,**kwargs):
         super().__init__(*args,**kwargs)
+        self.instance.company_id = company_id
+        self.fields['account'].queryset = FinancialAccount.objects.filter(company_id=company_id, active=True)
+        if company_id == 2:
+            if not actor or not actor.has_perm('core.view_finance'):
+                self.fields['account'].queryset = FinancialAccount.objects.none()
+                self.fields['account'].widget = forms.HiddenInput()
+            if not actor or not actor.has_perm('core.manage_recurrence'):
+                self.fields['recurrence_enabled'].disabled = True
+                self.fields['recurrence_enabled'].widget = forms.HiddenInput()
         self.fields['competence'].initial=timezone.localdate
         self.fields['document_date'].initial=timezone.localdate
-        self.fields['category'].queryset=ChartOfAccount.objects.filter(company_id=1,active=True,postable=True,nature__in=['OPERATING','FINANCIAL','DEPRECIATION','UNCLASSIFIED'])
+        self.fields['category'].queryset=ChartOfAccount.objects.filter(company_id=company_id,active=True,postable=True,nature__in=['OPERATING','FINANCIAL','DEPRECIATION','UNCLASSIFIED'])
         self.fields['category'].empty_label='Aplicar regras / deixar a classificar'
         self.fields['supplier'].queryset=Supplier.objects.filter(active=True)
         self.fields['supplier'].label='Fornecedor cadastrado (opcional)'
         self.fields['supplier'].help_text='Use apenas se quiser vincular um cadastro. Sem favorecido, o título usa o nome do fornecedor.'
         self.fields['counterparty'].label='Favorecido (opcional)'
         self.fields['counterparty'].help_text='Nome livre; não exige cadastro. Pode deixar em branco.'
-        paths,_=chart_options()
+        paths,_=chart_options(company_id)
         self.fields['category'].queryset=self.fields['category'].queryset.filter(pk__in=paths)
         self.fields['category'].label_from_instance=lambda obj:paths[obj.pk]
         self.fields['category'].help_text='Em branco aplica regras. Depreciação/amortização não gera conta a pagar. Não repita impostos, taxas ou comissões já registrados nas vendas.'
@@ -84,7 +94,13 @@ class ExpenseForm(forms.ModelForm):
 
 
 class ReclassifyForm(forms.Form):
-    category=forms.ModelChoiceField(label='Nova categoria',queryset=ChartOfAccount.objects.filter(company_id=1,active=True,postable=True,nature__in=['OPERATING','FINANCIAL','DEPRECIATION','UNCLASSIFIED']),required=False)
+    def __init__(self, *args, company_id=1, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['category'].queryset = ChartOfAccount.objects.filter(
+            company_id=company_id, active=True, postable=True,
+            nature__in=['OPERATING','FINANCIAL','DEPRECIATION','UNCLASSIFIED'])
+
+    category=forms.ModelChoiceField(label='Nova categoria',queryset=ChartOfAccount.objects.none(),required=False)
     automatic=forms.BooleanField(label='Aplicar regras atuais',required=False)
     cost_center=forms.CharField(label='Centro de custo',max_length=120,required=False)
     reason=forms.CharField(label='Motivo da correção',max_length=500)
@@ -93,6 +109,10 @@ class ReclassifyForm(forms.Form):
 
 class CancelForm(forms.Form):
     reason=forms.CharField(label='Motivo do cancelamento',max_length=500)
+
+
+class AgroCancelForm(CancelForm):
+    revision = forms.IntegerField(widget=forms.HiddenInput)
 
 
 class RecurrenceForm(forms.Form):
@@ -132,11 +152,11 @@ class ExpenseEditForm(ExpenseForm):
             self.fields['category'].queryset=ChartOfAccount.objects.filter(
                 Q(pk__in=self.fields['category'].queryset.values('pk')) |
                 Q(pk=obj.category_id))
-            paths,_=chart_options()
+            paths,_=chart_options(obj.company_id)
             self.fields['category'].label_from_instance=lambda item:paths.get(item.pk,str(item))
         if obj.supplier_id:self.fields['supplier'].queryset=Supplier.objects.filter(Q(active=True)|Q(pk=obj.supplier_id))
         if obj.title_id and obj.title.account_id:
-            self.fields['account'].queryset=FinancialAccount.objects.filter(Q(active=True)|Q(pk=obj.title.account_id),company_id=1)
+            self.fields['account'].queryset=FinancialAccount.objects.filter(Q(active=True)|Q(pk=obj.title.account_id),company_id=obj.company_id)
         self.fields['category'].empty_label='Sem categoria / aplicar regras ao remover categoria atual'
         self.fields['category'].help_text='Manter a categoria conserva sua classificação histórica. Alterar registra uma revisão.'
         if not obj.title_id:
@@ -159,13 +179,9 @@ class PurchaseAllocationForm(forms.Form):
 
 class AgroExpenseFilter(FilterForm):
     invoice = forms.IntegerField(required=False, min_value=1, max_value=2**63-1, widget=forms.HiddenInput)
-    origin = supplier = cost_center = None
     category = forms.ModelChoiceField(label='Categoria da Agro', required=False,
                                       queryset=ChartOfAccount.objects.filter(company_id=2))
-    status = forms.ChoiceField(label='Situação', required=False, choices=[
-        ('pending','Pendentes'), ('overdue','Vencidas'), ('paid','Pagas'),
-        ('unclassified','A classificar'), ('all','Todas')])
-    q = forms.CharField(label='NF, fornecedor ou item', required=False, max_length=240)
+    q = forms.CharField(label='Descrição, favorecido, NF ou item', required=False, max_length=240)
 
 
 class AgroAllocationForm(PurchaseAllocationForm):

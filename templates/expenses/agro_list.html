@@ -1,26 +1,49 @@
-{% extends 'base.html' %}
-{% block title %}Despesas de compras · MVet Agro{% endblock %}
+{% extends 'base.html' %}{% load l10n static %}
+{% block title %}Despesas · MVet Agro{% endblock %}
 {% block content %}
 <a href="{% url 'company_context' %}">Voltar às empresas</a>
-<h1>Despesas de compras · MVet Agro</h1>
-<p>Somente itens sem estoque de notas confirmadas. Os valores pagos e pendentes correspondem à parte de cada item nas parcelas do fornecedor.</p>
+<h1>Despesas · MVet Agro</h1>
+<nav>
+{% if perms.core.operate_expenses %}<a class="button primary" href="{% url 'agro_expense_new' %}">Nova despesa</a>{% endif %}
+{% if perms.core.manage_expense_rules %}<a href="{% url 'agro_chart' %}">Plano de contas e regras</a>{% endif %}
+{% if perms.core.view_finance %}<a href="{% url 'company_payables' %}">Contas a pagar</a>{% endif %}
+</nav>
+<p>O período usa a competência. Itens de compra sem estoque já aparecem aqui, com a parte de cada item nas parcelas do fornecedor. Evite lançá-los novamente.</p>
 <form class="panel" method="get">
 <div class="form-grid">{{ form.as_p }}</div>
 <button>Filtrar despesas</button> <a href="{% url 'agro_expenses' %}">Limpar</a>
 </form>
 {% if not form.errors %}
 <section class="panel">
-<p>Despesas <strong>R$ {{ amount|floatformat:2 }}</strong> · Pago <strong>R$ {{ paid|floatformat:2 }}</strong> · Pendente <strong>R$ {{ pending|floatformat:2 }}</strong></p>
+<p>Despesas <strong>R$ {{ amount|floatformat:2 }}</strong> · Principal baixado <strong>R$ {{ paid|floatformat:2 }}</strong> · Pendente <strong>R$ {{ pending|floatformat:2 }}</strong></p>
+{% if summary.overdue %}<p>Do saldo pendente, R$ {{ summary.overdue|floatformat:2 }} estão vencidos.</p>{% endif %}
+{% if summary.noncash %}<p>Sem movimento financeiro · R$ {{ summary.noncash|floatformat:2 }}</p>{% endif %}
+{% if summary.cancelled %}<p>Canceladas e excluídas dos totais · R$ {{ summary.cancelled|floatformat:2 }}</p>{% endif %}
+{% if can_bulk %}
+<form method="post" action="{% url 'agro_expense_bulk' %}" id="expense-bulk-form">
+{% csrf_token %}<input type="hidden" name="company" value="2">
+<p>Ao selecionar uma compra, confira o saldo integral da parcela da NF, inclusive em notas mistas.</p>
+<div class="actions"><button>Baixar selecionadas</button><span id="expense-selection-count" aria-live="polite"></span></div>
+{% endif %}
 <div class="table-wrap"><table>
-<thead><tr><th>Competência</th><th>Fornecedor e NF-e</th><th>Item e categoria</th><th>Valor</th><th>Pago</th><th>Pendente</th><th>Vencimento</th><th>Situação</th></tr></thead>
+<thead><tr>{% if can_bulk %}<th><input type="checkbox" id="expense-select-all" aria-label="Selecionar pendentes desta página"></th>{% endif %}<th>Competência</th><th>Origem e favorecido</th><th>Descrição e categoria</th><th>Valor</th><th>Baixado</th><th>Pendente</th><th>Vencimento</th><th>Situação</th></tr></thead>
 <tbody>{% for row in page %}
-<tr><td>{{ row.competence|date:'d/m/Y' }}</td><td>{{ row.counterparty }}<br>
+<tr>{% if can_bulk %}<td>
+{% if row.origin == 'Compra' %}
+{% for part in row.parts %}{% if part.remaining %}<label><input type="checkbox" name="purchase_titles" value="{{ part.title.pk|unlocalize }}"> Parcela {{ part.number }} · R$ {{ part.title.remaining|floatformat:2 }}</label>{% endif %}{% endfor %}
+{% elif row.pending %}<input type="checkbox" name="expense_ids" value="{{ row.pk|unlocalize }}" aria-label="Selecionar {{ row.description }}">
+{% endif %}</td>{% endif %}<td>{{ row.competence|date:'d/m/Y' }}</td><td>{% firstof row.counterparty row.supplier '—' %}<br>
+{% if row.origin == 'Compra' %}
 {% if perms.core.operate_purchases and row.purchase.bling_import %}<a href="{% url 'bling_agro_review' 'compra' row.purchase.bling_import.pk %}">NF {{ row.purchase.document }} / {{ row.purchase.series }}</a>
-{% else %}NF {{ row.purchase.document }} / {{ row.purchase.series }}{% endif %}</td>
-<td>{{ row.description }}<br>{% with category=row.category_snapshot.path|last %}{{ category.code }} · {{ category.name|default:'A classificar' }}{% endwith %}</td>
+{% else %}NF {{ row.purchase.document }} / {{ row.purchase.series }}{% endif %}
+{% else %}{{ row.origin }}{% endif %}</td>
+<td>{% if row.origin == 'Compra' %}{{ row.description }}{% else %}<a href="{% url 'agro_expense_detail' row.pk %}">{{ row.description }}</a>{% endif %}<br>{% with category=row.category_snapshot.path|last %}{{ category.code }} · {{ category.name|default:'A classificar' }}{% endwith %}</td>
 <td>R$ {{ row.amount|floatformat:2 }}</td><td>R$ {{ row.paid|floatformat:2 }}</td><td>R$ {{ row.pending|floatformat:2 }}</td>
-<td>{{ row.due|date:'d/m/Y'|default:'—' }}</td><td>{{ row.situation }}{% if user.is_superuser %}<br><a href="{% url 'agro_expense_edit' row.pk %}">Corrigir classificação</a>{% endif %}</td></tr>
-{% empty %}<tr><td colspan="8">Nenhuma despesa encontrada para os filtros selecionados.</td></tr>{% endfor %}</tbody></table></div>
+<td>{{ row.due|date:'d/m/Y'|default:'—' }}</td><td>{{ row.situation }}
+{% if row.title_id and perms.core.view_finance %}<br><a href="{% url 'agro_payment' row.title_id %}">Ver título</a>{% endif %}
+{% if row.origin == 'Compra' and user.is_superuser %}<br><a href="{% url 'agro_expense_edit' row.pk %}">Corrigir classificação</a>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="{% if can_bulk %}9{% else %}8{% endif %}">Nenhuma despesa encontrada para os filtros selecionados.</td></tr>{% endfor %}</tbody></table></div>
+{% if can_bulk %}</form><script src="{% static 'expense-bulk.js' %}" defer></script>{% endif %}
 {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Anterior</a>{% endif %}
 Página {{ page.number }} de {{ page.paginator.num_pages }}
 {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Próxima</a>{% endif %}

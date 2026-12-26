@@ -2,9 +2,15 @@
 
 Main auditada: `2fe7b1a5653f5965907e0e8e7e10cf99541c034b`
 
+## Posição após a PR #218 e a ADR 0131
+
+As etapas de vendas, DRE, comissões, devoluções e fechamento da Agro estão registradas nas ADRs 0125 a 0130. A ADR 0131 amplia o financeiro da Agro com despesas por competência, recorrência, regras, baixa em lote e caixa diário. O Grupo consulta o realizado por empresa e a soma dos saldos. A consulta financeira por conta continua no contexto individual.
+
+A cobertura está em `expenses.test_agro_manual`, `expenses.test_browser`, `integrations.test_agro_review` e `sales.test_agro_manual`. A conciliação pela conexão bancária da Agro e a homologação com dados representativos permanecem pendentes. As comparações seguintes são históricas.
+
 ## Compras externas após a PR #192
 
-A Agro permite vincular itens sem correspondência por SKU antes de salvar o rascunho. A Agro confirma compras normais de estoque pelo Bling e gera títulos por parcela. A consulta, a baixa e o estorno ficam no contexto da Agro. A suíte integrations.test_agro_review cobre reenvio, autorização, revisão, erro na segunda parcela, baixa parcial e estorno. O recebimento integral utiliza o custo local da Agro. Os testes conferem o saldo compartilhado, o custo ponderado e o pagamento posterior. O cancelamento exige parcelas sem liquidação e, quando há recebimento, reverte o custo da Agro após validar a sequência dos movimentos. Bonificações externas seguem a ADR 0025, inclusive o cancelamento sem obrigação financeira. A Agro separa itens de uso e consumo por competência, com relatório próprio, e recebe apenas as mercadorias das notas mistas. A DRE da Agro ainda não está disponível.
+A Agro permite vincular itens sem correspondência por SKU antes de salvar o rascunho. A Agro confirma compras normais de estoque pelo Bling e gera títulos por parcela. A consulta, a baixa e o estorno ficam no contexto da Agro. A suíte integrations.test_agro_review cobre reenvio, autorização, revisão, erro na segunda parcela, baixa parcial e estorno. O recebimento integral utiliza o custo local da Agro. Os testes conferem o saldo compartilhado, o custo ponderado e o pagamento posterior. O cancelamento exige parcelas sem liquidação e, quando há recebimento, reverte o custo da Agro após validar a sequência dos movimentos. Bonificações externas seguem a ADR 0025, inclusive o cancelamento sem obrigação financeira. A Agro separa itens de uso e consumo por competência, com relatório próprio, e recebe apenas as mercadorias das notas mistas. A DRE da Agro foi entregue em etapa posterior.
 
 ## Revisão da versão operacional após a PR #188
 

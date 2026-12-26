@@ -1,6 +1,7 @@
 <a href="{% url 'company_context' %}">Empresas</a>
 {% if show_agro_dre %}<a href="{% url 'agro_dre' %}">DRE da Agro</a>{% endif %}
 {% if show_group_dre %}<a href="{% url 'group_dre' %}">DRE do grupo</a>{% endif %}
+{% if show_group_cash %}<a href="{% url 'group_cash' %}">Caixa do grupo</a>{% endif %}
 {% if show_group_stock %}<a href="{% url 'group_stock' %}">Estoque do grupo</a>{% endif %}
 {% if show_agro_commissions %}<a href="{% url 'agro_commissions' %}">Comissões</a>{% endif %}
 {% if show_agro_manual or show_agro_sales or show_agro_bling or show_agro_channels or show_agro_taxes %}
@@ -22,9 +23,10 @@
 {% if show_agro_accounts or show_agro_expenses or show_agro_chart %}
 <details class="nav-submenu" data-menu="finance"><summary>Financeiro</summary>
 {% if show_agro_accounts %}<a href="{% url 'agro_receivables' %}">Contas a receber</a>
+<a href="{% url 'agro_cash_flow' %}">Fluxo de caixa</a>
 <a href="{% url 'agro_accounts' %}">Contas bancárias</a>
 <a href="{% url 'company_payables' %}">Contas a pagar</a>{% endif %}
-{% if show_agro_expenses %}<a href="{% url 'agro_expenses' %}">Despesas de compras</a>{% endif %}
+{% if show_agro_expenses %}<a href="{% url 'agro_expenses' %}">Despesas</a>{% endif %}
 {% if show_agro_chart %}<a href="{% url 'agro_chart' %}">Plano de contas</a>{% endif %}
 </details>
 {% endif %}

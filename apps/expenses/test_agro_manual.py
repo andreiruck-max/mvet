@@ -1,0 +1,277 @@
+from datetime import timedelta
+from uuid import uuid4
+
+from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, connection, transaction
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+
+from apps.accounts.company_context import CompanyScope
+from apps.accounts.models import UserCompanyAccess
+from apps.core.models import Company
+from apps.finance.models import FinancialAccount, FinancialEntry, FinancialTitle
+from apps.reporting.selectors import dre
+from . import services
+from .models import ChartOfAccount, ClassificationRule, Expense, ExpenseRevision
+from .tests import Fixture
+
+
+@override_settings(COMPANY_CONTEXT_ENABLED=True)
+class AgroExpenseTests(Fixture, TestCase):
+    def setUp(self):
+        super().setUp()
+        Company.objects.update_or_create(pk=2, defaults={
+            'cnpj': '12345678000299', 'active': True, 'cutover_date': self.cutoff})
+        self.bank = FinancialAccount.objects.create(company_id=2, name='Conta exclusiva Agro',
+            kind='BANK', opening_balance=500, opening_date=self.cutoff)
+        self.rent = ChartOfAccount.objects.create(company_id=2, code='04', nature='OPERATING', name='Locação Agro')
+        self.client.force_login(self.admin)
+        self.select('2')
+        self.new = reverse('agro_expense_new')
+        self.flow = reverse('agro_cash_flow')
+        self.values = dict(company='2', key=uuid4(), description='Aluguel da Agro', amount='100.00',
+            category=self.rent.pk, document_date=self.today, competence=self.today, due_date=self.today,
+            account=self.bank.pk, cost_center='Depósito')
+        self.period = {'start': self.today, 'end': self.today}
+
+    def select(self, company):
+        self.client.post(reverse('company_context'), {'company':company})
+
+    def create(self, **changes):
+        values = dict(self.values, key=uuid4(), **changes)
+        response = self.client.post(self.new, values)
+        self.assertEqual(response.status_code, 302, response.context and response.context['form'].errors)
+        obj = Expense.objects.get(key=values['key'])
+        self.assertRedirects(response, reverse('agro_expense_detail', args=[obj.pk]))
+        return obj
+
+    def settle(self, obj, principal=40, **changes):
+        url = reverse('agro_payment', args=[obj.title_id])
+        values = dict(company='2', revision=obj.title.revision, key=uuid4(), account=self.bank.pk,
+            date=self.today, principal=principal, interest=0, discount=0, actual=principal)
+        values.update(changes)
+        for _ in range(2):
+            self.assertRedirects(self.client.post(url, values), url)
+        obj.refresh_from_db()
+        return obj.title.operations.latest('pk')
+
+    def test_expense_accrues_once_payment_reversal_and_cancellation(self):
+        expense = self.create()
+        self.assertEqual(expense.title.company_id, 2)
+        self.assertFalse(FinancialEntry.objects.exists())
+        self.assertEqual(dre(self.period, company_id=2)['result'], -100)
+        self.assertEqual(dre(self.period)['result'], 0)
+        response = self.client.get(reverse('company_payables'))
+        self.assertContains(response, reverse('agro_payment', args=[expense.title_id]))
+        self.assertEqual(response.context['total'], 100)
+        operation = self.settle(expense, interest=2, actual=42, notes='Juros do boleto')
+        self.assertEqual(FinancialEntry.objects.get().amount, -42)
+        self.assertEqual(dre(self.period, company_id=2)['result'], -102)
+        response = self.client.get(reverse('agro_expenses'))
+        self.assertEqual((response.context['paid'], response.context['pending']), (40, 60))
+        self.assertNotContains(self.client.get(reverse('agro_expenses'), {'invoice':1}), expense.description)
+        url = reverse('agro_expense_cancel', args=[expense.pk])
+        data = dict(company='2', revision=0, reason='Documento indevido')
+        self.assertEqual(self.client.post(url, data).status_code, 400)
+        undo = reverse('agro_payment_reverse', args=[expense.title_id, operation.pk])
+        self.assertEqual(self.client.post(undo, dict(date=self.today, reason='Erro')).status_code, 409)
+        self.assertEqual(self.client.post(undo, dict(company='2', date=self.today, reason='Erro')).status_code, 302)
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        expense.refresh_from_db()
+        self.assertEqual(expense.title.status, 'CANCELLED')
+        self.assertEqual(dre(self.period, company_id=2)['result'], 0)
+        self.assertEqual(self.client.get(self.flow).context['current'], 500)
+        self.assertEqual(self.client.get(reverse('agro_expenses'), {'status':'cancelled'}).context['amount'], 0)
+        self.assertContains(self.client.get(reverse('agro_payment', args=[expense.title_id])), 'Estornado')
+
+    def test_cash_default_future_partial_and_unassigned(self):
+        self.pay(self.expense())
+        tomorrow = self.today + timedelta(days=1)
+        obj = self.create(due_date=tomorrow)
+        self.create(account='', amount=15, description='Água sem previsão')
+        self.settle(obj, date=tomorrow)
+        cash = self.client.get(self.flow)
+        self.assertContains(cash, 'Realizado hoje')
+        self.assertNotContains(cash, 'Água sem previsão')
+        self.assertNotContains(cash, self.account.name)
+        self.assertEqual((cash.context['current'], cash.context['closing']), (500, 460))
+        self.assertEqual(cash.context['days'][1]['debits'], 40)
+        projected = self.client.get(self.flow, {'mode':'projected'})
+        self.assertContains(projected, 'Água sem previsão')
+        self.assertEqual(projected.context['closing'], 385)
+        self.assertEqual(projected.context['days'][1]['debits'], 100)
+        by_bank = self.client.get(self.flow, {'mode':'projected', 'account':self.bank.pk})
+        self.assertEqual(by_bank.context['closing'], 400)
+        self.assertNotContains(by_bank, 'Água sem previsão')
+        self.assertEqual(self.client.get(self.flow, {'start':tomorrow,'end':tomorrow}).context['current'], 500)
+        self.assertIn('account', self.client.get(self.flow, {'account': self.account.pk}).context['form'].errors)
+        self.assertEqual(self.client.get(reverse('agro_statement', args=[self.bank.pk]),
+            {'start':tomorrow,'end':tomorrow}).context['closing'], 460)
+
+    def test_rule_recurrence_replay_and_stop(self):
+        self.rule(value='Aluguel', priority=1)
+        data = dict(company='2', name='Aluguel mensal', category=self.rent.pk, priority=2,
+                    field='description', operator='CONTAINS', value='aluguel', active='on')
+        self.assertRedirects(self.client.post(reverse('agro_expense_rule_new'), data), reverse('agro_chart'))
+        rule = ClassificationRule.objects.get(company_id=2)
+        obj = self.create(category='', recurrence_enabled='on')
+        self.assertEqual((obj.classification, obj.rule_snapshot['id']), ('RULE', rule.pk))
+        url = reverse('agro_expense_recurrence', args=[obj.pk])
+        preview = self.client.post(url, dict(company=2, months=2))
+        self.assertContains(preview, 'Confirmar geração')
+        values = dict(company=2, months=2, preview_hash=preview.context['form'].initial['preview_hash'], action='confirm')
+        for _ in range(2):
+            self.assertEqual(self.client.post(url, values).status_code, 302)
+        self.assertEqual(obj.occurrences.filter(company_id=2, title__company_id=2, category=self.rent).count(), 2)
+        self.assertEqual(self.client.post(reverse('agro_expense_stop', args=[obj.pk]), {'company':2}).status_code, 302)
+        self.assertEqual(self.client.post(url, values).status_code, 200)
+        self.assertEqual(FinancialTitle.objects.count(), 3)
+        self.select('1')
+        self.assertNotContains(self.client.get(reverse('expense_configuration')), rule.name)
+        self.assertEqual(self.client.get(reverse('expense_rule_edit', args=[rule.pk])).status_code, 404)
+
+    def test_noncash_and_master_edit_preserve_ledger(self):
+        category = ChartOfAccount.objects.create(company_id=2, code='05', nature='DEPRECIATION', name='Depreciação')
+        obj = self.create(category=category.pk, account='')
+        self.assertIsNone(obj.title_id)
+        self.assertEqual(dre(self.period, company_id=2)['expenses']['DEPRECIATION'], 100)
+        expense = self.create()
+        self.settle(expense)
+        url = reverse('agro_expense_update', args=[expense.pk])
+        values = dict(self.values, revision=0, title_revision=0, amount=130, reason='Reajuste')
+        self.assertEqual(self.client.post(url, values).status_code, 400)
+        values.update(title_revision=1, amount=39)
+        self.assertEqual(self.client.post(url, values).status_code, 400)
+        values.update(amount=130)
+        self.assertEqual(self.client.post(url, values).status_code, 302)
+        expense.refresh_from_db()
+        self.assertEqual(expense.title.remaining, 90)
+        self.assertEqual(ExpenseRevision.objects.get().company_id, 2)
+        self.assertEqual(FinancialEntry.objects.get().amount, -40)
+        self.assertEqual(self.client.post(reverse('agro_expense_cancel', args=[obj.pk]),
+            dict(company=2, revision=0, reason='Erro')).status_code, 302)
+
+    def test_scopes_permissions_and_duplicate_submissions(self):
+        primary = self.expense()
+        self.assertEqual(self.client.get(reverse('agro_expense_detail',args=[primary.pk])).status_code, 404)
+        for company in ('1', ['2', '2'], ''):
+            self.assertEqual(self.client.post(self.new, dict(self.values, company=company)).status_code, 409)
+        for field, value in [('category', self.category.pk), ('account', self.account.pk)]:
+            self.assertIn(field, self.client.post(self.new, {**self.values, field:value}).context['form'].errors)
+        for _ in range(2):
+            self.assertEqual(self.client.post(self.new, self.values).status_code, 302)
+        obj = Expense.objects.get(company_id=2)
+        self.assertEqual(self.client.post(reverse('agro_payment',args=[obj.title_id]), {}).status_code, 409)
+        self.select('1')
+        for name in ('expense_detail','expense_edit','expense_recurrence'):
+            self.assertEqual(self.client.get(reverse(name,args=[obj.pk])).status_code, 404)
+        self.assertEqual(self.client.post(self.new, self.values).status_code, 403)
+        self.select('group')
+        self.assertEqual(self.client.get(self.flow).status_code, 403)
+        self.assertEqual(self.client.post(self.new, self.values).status_code, 403)
+        self.admin._mvet_company_scope = CompanyScope((1,))
+        with self.assertRaises(PermissionDenied):
+            services.create_expense(actor=self.admin, company_id=2, key=uuid4(), data=self.data())
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2, active=True,
+                                         rules={'core.operate_expenses':True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertNotContains(self.client.get(self.new), self.bank.name)
+        self.assertEqual(self.client.get(self.flow).status_code, 403)
+        self.assertEqual(self.client.get(reverse('agro_payment',args=[obj.title_id])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('agro_expense_update',args=[obj.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse('agro_expense_recurrence',args=[obj.pk])).status_code, 403)
+        self.create(account='', description='Despesa sem acesso ao banco')
+
+    def test_postgres_enforces_owner_and_no_orphans(self):
+        expense = self.create()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ExpenseRevision.objects.create(expense=expense, company_id=1, actor=self.admin, number=1,
+                                           reason='Inválido', before={}, after={})
+        for account in (self.account, self.bank):
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                FinancialTitle.objects.create(company_id=2, source='expense', direction='PAY', category='OPERATING',
+                    amount=15, description='Sem origem', date=self.today, due_date=self.today, account=account, actor=self.admin)
+                with connection.cursor() as cursor:
+                    cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
+
+    def test_bulk_conflict_rollback_replay_and_company_boundary(self):
+        a = self.create()
+        b = self.create()
+        primary = self.expense()
+        url = reverse('agro_expense_bulk')
+        values = dict(company='2', expense_ids=[a.pk,b.pk], action='review', account=self.bank.pk, date=self.today)
+        self.assertEqual(self.client.post(url, dict(values, expense_ids=[primary.pk])).status_code, 400)
+        review = self.client.post(url, values)
+        self.assertContains(review, 'Confirmar baixa de 2 despesas')
+        data = dict(company='2', action='confirm', preview=review.context['preview'])
+        self.select('1')
+        self.assertEqual(self.client.post(reverse('expense_bulk_payment'), data).status_code, 400)
+        self.select('2')
+        self.settle(b)
+        self.assertEqual(self.client.post(url, data).status_code, 400)
+        self.assertEqual(FinancialEntry.objects.count(), 1)
+        data['preview'] = self.client.post(url, values).context['preview']
+        for _ in range(2):
+            self.assertRedirects(self.client.post(url, data), reverse('agro_expenses'))
+        self.assertEqual(FinancialEntry.objects.count(), 3)
+        self.assertEqual(self.client.get(self.flow).context['current'], 300)
+        self.assertEqual(self.client.get(reverse('company_payables'), {'status':'paid'}).context['total'], 200)
+        self.assertEqual(primary.title.remaining, 100)
+
+    def test_deactivated_forecast_account_cannot_hide_an_open_title(self):
+        self.create()
+        FinancialAccount.objects.filter(pk=self.bank.pk).update(active=False)
+        response = self.client.get(self.flow, {'mode':'projected'})
+        self.assertEqual(response.context['unallocated']['pay'], 100)
+        self.assertEqual(response.context['closing'], -100)
+        self.assertNotContains(response, self.bank.name)
+
+    def test_group_cash_requires_both_grants_and_shows_only_posted_ledger(self):
+        url = reverse('group_cash')
+        self.pay(self.expense())
+        self.settle(self.create())
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.select('group')
+        self.assertEqual(self.client.post(url).status_code, 405)
+        response = self.client.get(url, {'mode':'projected','period':'today'})
+        self.assertEqual(response.context['closing'], dict(date=self.today, primary=900, agro=460, total=1360))
+        self.assertNotContains(response, self.bank.name)
+        self.assertNotContains(response, self.account.name)
+        UserCompanyAccess.objects.create(user=self.operator, company_id=1, can_view_group=True,
+                                         rules={'core.view_finance':True})
+        other = UserCompanyAccess.objects.create(user=self.operator, company_id=2, can_view_group=True)
+        self.client.force_login(self.operator)
+        self.select('group')
+        self.assertEqual(self.client.get(url).status_code, 403)
+        other.rules = {'core.view_finance':True}
+        other.save()
+        self.assertContains(self.client.get(url), 'Caixa do grupo')
+        other.can_view_group = False
+        other.save()
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_classification_changes_require_csrf_owner_and_current_revision(self):
+        obj = self.create(category='')
+        self.assertEqual(dre(self.period, company_id=2)['expenses']['NONE'], 100)
+        classify = reverse('agro_expense_classify', args=[obj.pk])
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.admin)
+        session = client.session
+        session['company_selection'] = '2'
+        session.save()
+        payload = dict(company='2', category=self.rent.pk, revision=0, reason='Ajustar centro de custo')
+        self.assertEqual(client.post(classify, payload).status_code, 403)
+        client.get(reverse('agro_expense_detail', args=[obj.pk]))
+        payload['csrfmiddlewaretoken'] = client.cookies['csrftoken'].value
+        self.assertEqual(client.post(classify, dict(payload, category=self.category.pk)).status_code, 400)
+        self.assertEqual(client.post(classify, payload).status_code, 302)
+        self.assertEqual(client.post(classify, payload).status_code, 400)
+        self.assertEqual(ExpenseRevision.objects.get().company_id, 2)
+        self.assertEqual(dre(self.period, company_id=2)['expenses']['OPERATING'], 100)
+        self.assertEqual(self.client.post(reverse('agro_expense_cancel', args=[obj.pk]), payload).status_code, 400)
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=False)
+    def test_no_access_without_multi_company_feature(self):
+        for path in [self.new, self.flow, reverse('group_cash'), reverse('agro_expenses')]:
+            self.assertEqual(self.client.get(path).status_code, 403)

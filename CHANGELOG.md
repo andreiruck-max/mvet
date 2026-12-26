@@ -1,3 +1,5 @@
+MVet 3.0 — A Agro registra despesas manuais e recorrentes por competência, aplica regras do próprio plano e permite baixas individuais e em lote com estorno. O caixa diário abre no realizado e desconta devoluções na previsão de recebíveis. O Grupo consulta os saldos realizados das duas empresas. Migrações expenses 0010 e finance 0019. ADR 0131.
+
 MVet 3.0 — Devolução do saldo final e estorno por ordem inversa. Registro e estorno de reembolsos, integração opcional do pagamento de comissões ao extrato da Agro e fechamento mensal por parceiro. Migrações commissions 0011 e finance 0018. ADR 0130.
 
 MVet 3.0 — Devoluções parciais de vendas da Agro, com prévia, retorno ao depósito, recálculo do resultado e crédito por excesso de principal. Migrações inventory 0018 e sales 0035. ADR 0129.

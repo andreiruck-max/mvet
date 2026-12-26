@@ -22,4 +22,16 @@
 <td>{{ row.get_nature_display }}</td><td>{{ row.postable|yesno:"Lançamento,Grupo" }}</td><td>{{ row.active|yesno:"Ativa,Inativa" }}</td></tr>
 {% empty %}<tr><td colspan="5">A Agro ainda não tem categorias cadastradas.</td></tr>{% endfor %}</tbody></table>
 </section>
+<section class="panel">
+<h2>Regras de classificação</h2>
+<p>A primeira regra aplicável classifica as novas despesas da Agro. A categoria escolhida manualmente tem prioridade.</p>
+<a class="button" href="{% url 'agro_expense_rule_new' %}">Nova regra</a>
+<div class="table-wrap"><table><thead><tr><th>Prioridade</th><th>Regra</th><th>Critério</th><th>Categoria</th><th>Situação</th></tr></thead>
+<tbody>{% for rule in rules %}<tr>
+<td>{{ rule.priority }}</td><td><a href="{% url 'agro_expense_rule_edit' rule.pk %}">{{ rule.name }}</a></td>
+<td>{{ rule.get_field_display }} {{ rule.get_operator_display }} {{ rule.value }}</td><td>{{ rule.category }}</td><td>{{ rule.active|yesno:'Ativa,Inativa' }}</td></tr>
+{% empty %}<tr><td colspan="5">Nenhuma regra cadastrada.</td></tr>{% endfor %}</tbody></table></div>
+{% if rules.has_previous %}<a href="{% querystring rules_page=rules.previous_page_number %}">Anterior</a>{% endif %}
+{% if rules.has_next %}<a href="{% querystring rules_page=rules.next_page_number %}">Próxima</a>{% endif %}
+</section>
 {% endblock %}

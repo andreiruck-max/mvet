@@ -18,6 +18,62 @@ from .services import save_category, save_rule
 @skipUnless(os.environ.get('MVET_BROWSER_TESTS')=='1','Browser acceptance is enabled in CI')
 @override_settings(STORAGES={'default':{'BACKEND':'django.core.files.storage.FileSystemStorage'},'staticfiles':{'BACKEND':'django.contrib.staticfiles.storage.StaticFilesStorage'}})
 class ExpenseBrowser(StaticLiveServerTestCase):
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_agro_manual_expense_payment_and_daily_cash(self):
+        from django.urls import reverse
+        from playwright.sync_api import sync_playwright, expect
+        from apps.finance.models import FinancialAccount
+        from .models import ChartOfAccount
+        today = timezone.localdate()
+        Company.objects.update_or_create(pk=1, defaults={})
+        Company.objects.update_or_create(pk=2, defaults={'active':True, 'cnpj':'12345678000299'})
+        account = FinancialAccount.objects.create(company_id=2, name='Conta Agro', kind='BANK',
+                                                  opening_date=today, opening_balance=500)
+        rent = ChartOfAccount.objects.create(company_id=2, code='04', name='Aluguel', nature='OPERATING')
+        self.client.force_login(User.objects.create_superuser('agro-cash-browser'))
+        session = self.client.session
+        session['company_selection'] = '2'
+        session.save()
+        output = Path('artifacts')
+        output.mkdir(exist_ok=True)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context(viewport={'width':1440,'height':1000}, locale='pt-BR')
+            context.add_cookies([{'name':'sessionid','value':self.client.cookies['sessionid'].value,
+                                  'url':self.live_server_url}])
+            page = context.new_page()
+            errors = []
+            page.on('pageerror', lambda err:errors.append(str(err)))
+            page.goto(self.live_server_url + reverse('agro_expenses'))
+            page.get_by_role('link', name='Nova despesa', exact=True).click()
+            page.locator('#id_description').fill('Aluguel Agro')
+            page.locator('#id_amount').fill('100')
+            page.locator('#id_category').select_option(str(rent.pk))
+            page.locator('#id_account').select_option(str(account.pk))
+            page.get_by_role('button', name='Registrar despesa').click()
+            page.get_by_role('link', name='Pagar total ou parcialmente').click()
+            expect(page.locator('#id_account')).to_have_value(str(account.pk))
+            page.locator('#id_principal').fill('40')
+            page.locator('#id_actual').fill('40')
+            page.get_by_role('button', name='Registrar pagamento').click()
+            page.get_by_text('Pagamento registrado na Agro.', exact=True).wait_for()
+            page.goto(self.live_server_url + reverse('agro_cash_flow'))
+            expect(page.locator('#id_mode')).to_have_value('actual')
+            expect(page.locator('.card').first).to_contain_text('460,00')
+            page.locator('#id_mode').select_option('projected')
+            page.get_by_role('button', name='Consultar', exact=True).click()
+            expect(page.locator('.card').last).to_contain_text('400,00')
+            page.screenshot(path=str(output/'agro-cash-desktop.png'), full_page=True)
+            page.set_viewport_size({'width':390,'height':844})
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),390)
+            page.screenshot(path=str(output/'agro-cash-mobile.png'), full_page=True)
+            page.get_by_role('link', name='Aluguel Agro', exact=True).click()
+            page.get_by_role('link', name='Abrir despesa', exact=True).click()
+            expect(page.get_by_role('heading', name='Aluguel Agro')).to_be_visible()
+            self.assertEqual(errors, [])
+            browser.close()
+        self.assertEqual(FinancialEntry.objects.get().amount, -40)
+
     def test_suggested_code_and_optional_counterparty_with_category_search(self):
         from playwright.sync_api import sync_playwright, expect
         Company.objects.update_or_create(pk=1, defaults={})[0];actor=User.objects.create_superuser('expense-form-browser')

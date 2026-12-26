@@ -1,3 +1,11 @@
+## Caixa da Agro e do Grupo
+
+Abra **Financeiro → Fluxo de caixa** na Agro. A abertura mostra o realizado de hoje até 15 dias à frente. O cartão de hoje continua na data atual quando o período muda. Abra uma conta para conferir as entradas, saídas e o saldo diário ou consultar o extrato do período.
+
+Selecione **Realizado + previsto** para incluir títulos com saldo pendente até a data final. Vencidos entram hoje. Uma baixa futura já confirmada entra na data informada e o principal reservado sai da previsão do título. Uma devolução ativa reduz o valor a receber. Ao escolher um banco, ficam de fora os títulos sem previsão de conta ativa. Para conferir esses valores, escolha **Todas as contas ativas**.
+
+No contexto **Grupo → Caixa do grupo**, acompanhe o saldo realizado de cada CNPJ e a soma diária das contas ativas. A consulta exige permissão de Grupo e de visualização financeira nas duas empresas. Para registrar pagamentos ou conferir um extrato, selecione a empresa correspondente.
+
 MVet Agro — Abra o título em Créditos de clientes e use Registrar reembolso para lançar uma saída já efetuada hoje. Confira o valor líquido do principal, informe a conta da Agro e identifique o comprovante. Reembolsos parciais deixam o restante disponível. Em caso de erro, use Estornar reembolso antes de alterar o recebimento. ADR 0130.
 
 MVet Agro — Em Contas a receber, o saldo deduz as devoluções registradas após a criação do título. Use Créditos de clientes para conferir principal baixado em excesso, descontos e retenções. A devolução não movimenta a conta bancária. ADR 0129.

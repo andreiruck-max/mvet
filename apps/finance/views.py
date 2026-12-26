@@ -7,10 +7,11 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from apps.inventory.services import domain_lock
-from django.db.models import F, Q
-from django.http import JsonResponse
+from django.db.models import F, Q, Sum
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from .models import FinancialAccount as Account, FinancialTitle as Title, FinancialOperation as Operation, FinancialEntry as Entry
 from . import forms, services, selectors
@@ -38,7 +39,12 @@ def company_payables(request):
         raise PermissionDenied
     paid = company_id == 2 and request.GET.get('status') == 'paid'
     rows = selectors.titles({'direction': 'PAY', 'status': 'paid' if paid else 'pending'}, company_id=company_id)
+    total = None
+    if company_id == 2:
+        amount = 'settled' if paid else F('amount') - F('settled')
+        total = rows.aggregate(value=Sum(amount, default=Decimal(0)))['value']
     return render(request, 'finance/company_payables.html', {
+        'total': total,
         'company': Company.objects.get(pk=company_id), 'paid': paid,
         'page': Paginator(rows, 30).get_page(request.GET.get('page')),
     })
@@ -437,7 +443,7 @@ def agro_accounts(request, pk=None):
 
 def agro_payment_title(request, pk):
     services.require_payment_context(request.user, 2)
-    return get_object_or_404(Title, Q(source='group_invoice') | Q(
+    return get_object_or_404(Title, Q(source='group_invoice') | Q(source='expense', expense__company_id=2) | Q(
         source='purchase', purchase_installment__purchase__status__in=('ORDERED', 'RECEIVED'),
         purchase_installment__purchase__source='bling'), company_id=2, pk=pk)
 
@@ -446,8 +452,11 @@ def agro_payment_title(request, pk):
 @require_http_methods(['GET', 'POST'])
 def agro_payment(request, pk):
     title = agro_payment_title(request, pk)
+    if title.source == 'expense' and request.method == 'POST' and request.POST.getlist('company') != ['2']:
+        return HttpResponse('Confira a empresa e reabra o título.', status=409)
     form = forms.SettlementForm(request.POST if request.method == 'POST' else None,
-        initial={'principal':title.remaining, 'actual':title.remaining, 'revision':title.revision})
+        initial={'principal':title.remaining, 'actual':title.remaining, 'revision':title.revision,
+                 'account':title.account_id if title.account_id and title.account.active else None})
     form.fields['account'].queryset = Account.objects.filter(company_id=2, active=True)
     can_pay = request.user.has_perms(['core.operate_finance', 'core.pay_titles'])
     if request.method == 'POST':
@@ -458,7 +467,7 @@ def agro_payment(request, pk):
             account = data.pop('account')
             try:
                 services.settle(actor=request.user, company_id=2, title_id=pk, account_id=account.pk, **data)
-            except ValidationError as exc:
+            except (ValidationError, IntegrityError) as exc:
                 error(form, exc)
             else:
                 messages.success(request, 'Pagamento registrado na Agro.')
@@ -473,6 +482,8 @@ def agro_payment(request, pk):
 @require_POST
 def agro_payment_reverse(request, pk, operation_id):
     title = agro_payment_title(request, pk)
+    if title.source == 'expense' and request.method == 'POST' and request.POST.getlist('company') != ['2']:
+        return HttpResponse('Confira a empresa e reabra o título.', status=409)
     if not request.user.has_perms(['core.operate_finance', 'core.reverse_finance']):
         raise PermissionDenied
     op = get_object_or_404(title.operations, company_id=2, pk=operation_id, kind='SETTLEMENT')
@@ -512,3 +523,68 @@ def agro_statement(request, pk):
             opens_in_period=start < account.opening_date <= end,
             page=Paginator(entries, 50).get_page(request.GET.get('page')))
     return render(request, 'finance/agro_statement.html', context)
+
+
+@login_required
+@require_GET
+@never_cache
+@transaction.atomic
+def agro_cash_flow(request):
+    services.require_payment_context(request.user, 2)
+    domain_lock()
+    form = forms.CashForm(request.GET or {'period': 'next15', 'mode': 'actual'})
+    form.fields.pop('category')
+    form.fields['account'].queryset = Account.objects.filter(company_id=2, active=True)
+    form.fields['account'].empty_label = 'Todas as contas ativas'
+    context = {'form': form}
+    if form.is_valid():
+        data = form.cleaned_data
+        start, end = data['start'], data['end']
+        account_id = data['account'].pk if data['account'] else None
+        projected = data['mode'] == 'projected'
+        form.data = form.data.copy()
+        form.data.update(start=start.isoformat(), end=end.isoformat(), mode=data['mode'])
+        rows, unallocated = selectors.daily_cash(start, end, account_id, active_only=True, company_id=2,
+                                                include_forecast=projected)
+        dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+        matrix, days = selectors.cash_matrix(rows, dates, data['mode'])
+        today = timezone.localdate()
+        if start <= today <= end:
+            current = sum((r['final'] for r in rows if r['date'] == today), Decimal(0))
+        else:
+            current = selectors.cash_summary(today, today, account_id, active_only=True, company_id=2)['actual']
+        context.update(projected=projected, start=start, end=end, today=today, current=current,
+                       days=days, matrix=matrix, closing=days[-1]['balance'])
+        if projected and end >= today:
+            pending = selectors.pending_cash_titles(end, company_id=2).select_related('account')
+            if account_id:
+                pending = pending.filter(forecast_account_id=account_id)
+            else:
+                context['unallocated'] = unallocated
+            context['page'] = Paginator(pending.order_by('due_date', 'pk'), 30).get_page(request.GET.get('page'))
+    return render(request, 'finance/agro_cash.html', context)
+
+
+@login_required
+@require_GET
+@never_cache
+@transaction.atomic
+def group_cash(request):
+    from apps.accounts.company_context import can_read_group_cash
+    if not can_read_group_cash(request.user, getattr(request, 'company_scope', None)):
+        raise PermissionDenied
+    form = forms.CashForm(request.GET or {'period':'next15'})
+    for field in ('category', 'mode', 'account'):
+        form.fields.pop(field)
+    context = {'form':form}
+    if form.is_valid():
+        domain_lock()
+        start, end = form.cleaned_data['start'], form.cleaned_data['end']
+        form.data = form.data.copy()
+        form.data.update(start=start.isoformat(), end=end.isoformat())
+        days = selectors.group_daily_balances(start, end)
+        today = timezone.localdate()
+        current = (days[(today - start).days] if start <= today <= end
+                   else selectors.group_daily_balances(today, today)[0])
+        context.update(days=days, current=current, closing=days[-1])
+    return render(request, 'finance/group_cash.html', context)

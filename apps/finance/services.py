@@ -173,6 +173,13 @@ def settle(*, actor, key, title_id, account_id, date, principal, interest, disco
             if (title.direction != 'RECEIVE' or title.sale.company_id != 2
                     or title.sale.status != 'CONFIRMED'):
                 raise ValidationError('Recebimento exige uma venda confirmada da Agro.')
+        elif title.source == 'expense':
+            from apps.expenses.models import Expense
+            from apps.expenses.services import require_owner
+            require_owner(actor, 2, 'core.operate_finance', 'core.pay_titles')
+            if title.direction != 'PAY' or not Expense.objects.filter(
+                    company_id=2, title=title, amount=title.amount, document_date=title.date, status='ACTIVE').exists():
+                raise ValidationError('O pagamento exige uma despesa ativa da Agro.')
         elif title.source == 'purchase' and title.purchase_installment_id:
             term = title.purchase_installment
             order = term.purchase
@@ -252,6 +259,9 @@ def reverse(*, actor, pk, date, reason, company_id=1):
     if company_id == 2 and op.title_id and op.title.source == 'sale':
         from apps.sales.tax_access import require_agro_configuration
         require_agro_configuration(actor, 'core.operate_finance', 'core.reverse_finance')
+    if company_id == 2 and op.title_id and op.title.source == 'expense':
+        from apps.expenses.services import require_owner
+        require_owner(actor, 2, 'core.operate_finance', 'core.reverse_finance')
     if op.kind in ('REFUND', 'COMMISSION', 'CASH_UNDO'):
         raise ValidationError('Estorne a saída pela operação de origem.')
     if company_id == 2 and op.title_id and op.title.refunded:

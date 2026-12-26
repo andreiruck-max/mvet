@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}Caixa do grupo · MVet 3.0{% endblock %}
+{% block content %}
+<h1>Caixa do grupo</h1>
+<form method="get" class="panel filter-form">{{ form.as_p }}
+<button>Consultar</button><a href="{% url 'group_cash' %}">Limpar filtros</a></form>
+{% if not form.errors %}
+<section class="grid">
+<article class="card"><h2>Realizado hoje · {{ current.date|date:'d/m/Y' }}</h2><strong>R$ {{ current.total|floatformat:2 }}</strong></article>
+<article class="card"><h2>Em {{ closing.date|date:'d/m/Y' }}</h2><strong>R$ {{ closing.total|floatformat:2 }}</strong></article>
+</section>
+<p class="help">Saldos finais em reais das contas ativas de cada empresa. As baixas entram na data informada. Títulos em aberto ficam fora da soma.</p>
+<div class="panel table-wrap"><table>
+<thead><tr><th>Data</th><th>Mercadovet</th><th>MVet Agro</th><th>Grupo</th></tr></thead>
+<tbody>{% for day in days %}<tr><th scope="row">{{ day.date|date:'d/m/Y' }}</th>
+<td>{{ day.primary|floatformat:2 }}</td><td>{{ day.agro|floatformat:2 }}</td>
+<td><strong>{{ day.total|floatformat:2 }}</strong></td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endblock %}

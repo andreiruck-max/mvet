@@ -1,19 +1,21 @@
 {% extends 'base.html' %}{% block content %}
 <h1>Contexto empresarial · MVet 3.0</h1>
-<p class="notice">Selecione a empresa para acessar suas operações. O Grupo permite consultar o estoque consolidado.</p>
+<p class="notice">Selecione a empresa para acessar suas operações. O Grupo permite consultar estoque, DRE e caixa conforme suas permissões.</p>
 <form method="post" class="panel">{% csrf_token %}<label for="company-scope">Empresa</label><select id="company-scope" name="company">{% for company in scope_companies %}<option value="{{ company.pk }}" {% if selection == company.pk|stringformat:'s' %}selected{% endif %}>{{ company.trade_name|default:company.name }}</option>{% endfor %}{% if group_allowed %}<option value="group" {% if selection == 'group' %}selected{% endif %}>Grupo · somente leitura</option>{% endif %}</select><button>Selecionar contexto</button></form>
 {% if show_agro_intake %}<p><a href="{% url 'agro_invoice_intake' %}">Importar NF-e da Mercadovet</a></p>{% endif %}
 {% if selection == '2' %}<div class="actions">{% if show_agro_bling %}<a href="{% url 'bling_queue' %}">Notas de venda do Bling</a>{% endif %}{% if show_agro_intake %}<a href="{% url 'bling_purchase_queue' %}">Notas de compra do Bling</a>{% endif %}</div>{% endif %}
 {% if show_agro_connection %}<p><a href="{% url 'bling_connection' %}">Conexão Bling da MVet Agro</a></p>{% endif %}
-{% if show_agro_expenses %}<p><a href="{% url 'agro_expenses' %}">Despesas de compras da Agro</a></p>{% endif %}
+{% if show_agro_expenses %}<p><a href="{% url 'agro_expenses' %}">Despesas da Agro</a></p>{% endif %}
 {% if show_agro_commissions %}<p><a href="{% url 'agro_commissions' %}">Comissões da Agro</a></p>{% endif %}
 {% if show_agro_manual %}<p><a href="{% url 'agro_manual' %}">Vendas manuais da Agro</a></p>{% endif %}
 {% if show_agro_sales %}<p><a href="{% url 'agro_sales_report' %}">Relatório de vendas da Agro</a></p>{% endif %}
 {% if show_agro_channels %}<p><a href="{% url 'agro_sales_configuration' 'canais' %}">Canais de venda da Agro</a></p>{% endif %}
 {% if show_agro_taxes %}<p><a href="{% url 'agro_sales_configuration' 'impostos' %}">Regras tributárias da Agro</a></p>{% endif %}
 {% if show_agro_chart %}<p><a href="{% url 'agro_chart' %}">Plano de contas da Agro</a></p>{% endif %}
-{% if show_agro_accounts %}<p><a href="{% url 'agro_accounts' %}">Contas bancárias da Agro</a></p>{% endif %}
+{% if show_agro_accounts %}<p><a href="{% url 'agro_cash_flow' %}">Fluxo de caixa</a>
+<a href="{% url 'agro_accounts' %}">Contas bancárias da Agro</a></p>{% endif %}
 {% if show_payables or show_agro_accounts %}<p><a href="{% url 'company_payables' %}">Consultar contas a pagar da empresa</a></p>{% endif %}
+{% if show_group_cash %}<a href="{% url 'group_cash' %}">Caixa do grupo</a>{% endif %}
 {% if show_group_stock %}<p><a class="button primary" href="{% url 'group_stock' %}">Consultar estoque do grupo</a></p>{% endif %}
 {% if selection == '1' %}<a href="{% url 'home' %}">Abrir Mercadovet</a>{% endif %}
 {% endblock %}

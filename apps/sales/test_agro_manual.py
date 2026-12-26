@@ -385,6 +385,20 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertContains(response, 'Confirmar devolução', msg_prefix=str(response.context['form'].errors))
         return dict(data, action='confirm', token=response.context['token'])
 
+    def test_agro_daily_forecast_after_partial_return(self):
+        self.commission_sale()
+        self.receive_agro(20)
+        url = reverse('agro_cash_flow')
+        projected = {'mode': 'projected'}
+        self.assertEqual(self.client.get(url, projected).context['closing'], 100)
+        data = self.preview_return()
+        self.assertRedirects(self.client.post(self.return_url, data), self.return_url)
+        self.assertEqual(self.client.get(url).context['closing'], 20)
+        response = self.client.get(url, projected)
+        self.assertEqual(response.context['closing'], 50)
+        self.assertEqual(response.context['unallocated']['receive'], 30)
+        self.assertContains(response, self.receivable)
+
     def test_partial_return(self):
         from decimal import Decimal as D
         from .models import AgroReturn

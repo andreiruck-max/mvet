@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Fluxo de caixa · MVet Agro{% endblock %}
+{% block content %}
+<h1>Fluxo de caixa · MVet Agro</h1>
+<nav class="actions"><a href="{% url 'agro_accounts' %}">Contas bancárias</a>
+<a href="{% url 'company_payables' %}">Contas a pagar</a>
+<a href="{% url 'agro_receivables' %}">Contas a receber</a></nav>
+<form method="get" class="panel filter-form">{{ form.as_p }}
+<button>Consultar</button><a href="{% url 'agro_cash_flow' %}">Limpar filtros</a></form>
+{% if not form.errors %}
+<section class="grid">
+<article class="card"><h2>Realizado hoje · {{ today|date:'d/m/Y' }}</h2><strong>R$ {{ current|floatformat:2 }}</strong></article>
+<article class="card"><h2>Saldo {% if projected %}projetado{% else %}realizado{% endif %} em {{ end|date:'d/m/Y' }}</h2><strong>R$ {{ closing|floatformat:2 }}</strong></article>
+</section>
+<p class="help">Valores em reais. O realizado inclui baixas confirmadas na data informada, inclusive as futuras.
+{% if projected %}A projeção acrescenta o saldo em aberto de cada título no vencimento. Valores vencidos entram hoje.
+{% if form.account.value %}O filtro por conta exclui títulos sem conta prevista.
+{% elif unallocated.pay or unallocated.receive %}O total inclui <strong>R$ {{ unallocated.pay|floatformat:2 }} a pagar</strong> e <strong>R$ {{ unallocated.receive|floatformat:2 }} a receber</strong> sem conta definida.{% endif %}
+{% endif %}</p>
+{% if not matrix %}<p>Nenhuma conta ativa no período.</p>{% else %}
+<section class="panel">
+<h2>Movimento diário · {% if projected %}realizado e previsto{% else %}somente realizado{% endif %}</h2>
+<div class="table-wrap"><table><thead><tr><th>Data</th><th>Entradas</th><th>Saídas</th><th>Saldo final</th></tr></thead>
+<tbody>{% for day in days %}<tr><th scope="row">{{ day.date|date:'d/m/Y' }}</th>
+<td>{{ day.credits|floatformat:2 }}</td><td>{{ day.debits|floatformat:2 }}</td>
+<td><strong>{{ day.balance|floatformat:2 }}</strong></td></tr>{% endfor %}</tbody></table></div>
+</section>
+<h2>Detalhes por conta</h2>
+{% for row in matrix %}<details class="panel">
+<summary>{{ row.account|default:'Sem conta prevista' }} · saldo final R$ {% with closing_cell=row.cells|last %}{{ closing_cell.balance|floatformat:2 }}{% endwith %}</summary>
+{% if row.account %}<p><a href="{% url 'agro_statement' row.account.pk %}?start={{ start|date:'Y-m-d' }}&amp;end={{ end|date:'Y-m-d' }}">Abrir extrato do período</a></p>{% endif %}
+<div class="table-wrap"><table><thead><tr><th>Data</th><th>Entradas</th><th>Saídas</th><th>Saldo final</th></tr></thead>
+<tbody>{% for cell in row.cells %}{% if cell %}<tr><th scope="row">{{ cell.date|date:'d/m/Y' }}</th>
+<td>{{ cell.credits|floatformat:2 }}</td><td>{{ cell.debits|floatformat:2 }}</td><td>{{ cell.balance|floatformat:2 }}</td></tr>{% endif %}{% endfor %}</tbody></table></div>
+</details>{% endfor %}
+{% endif %}
+{% if page != None %}
+<section class="panel">
+<h2>Títulos em aberto até {{ end|date:'d/m/Y' }}</h2>
+<div class="table-wrap"><table><thead><tr><th>Vencimento</th><th>Título</th><th>Conta prevista</th><th>Direção</th><th>Saldo (R$)</th></tr></thead>
+<tbody>{% for item in page %}<tr><td>{{ item.due_date|date:'d/m/Y' }}</td><td>
+{% if item.sale_id %}<a href="{% url 'agro_receivable' item.sale_id %}">{{ item.description }}</a>
+{% else %}<a href="{% url 'agro_payment' item.pk %}">{{ item.description }}</a>{% endif %}
+</td><td>{% if item.forecast_account_id %}{{ item.account }}{% else %}Sem conta prevista{% endif %}</td><td>{{ item.get_direction_display }}</td><td>{{ item.forecast_amount|floatformat:2 }}</td></tr>
+{% empty %}<tr><td colspan="5">Nenhum título em aberto.</td></tr>{% endfor %}</tbody></table></div>
+{% include 'finance/pagination.html' %}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}
