@@ -82,6 +82,7 @@ def summarize(person, events, start, end, show_costs, forecasts):
     plan_balances = defaultdict(Decimal)
     adjustments = []
     person['changes'] = []
+    person['change_plans'] = []
     for (day, command_id), (event, movement) in sorted(timeline.items()):
         if event is None:
             for plan_id, amount in movement.items():
@@ -106,6 +107,7 @@ def summarize(person, events, start, end, show_costs, forecasts):
             if show_costs:
                 taxes = tax_details(cmd, sale)
                 row.extend(taxes[:3])
+            person['change_plans'].append(plan.pk)
             person['changes'].append(row + (taxes[3:] if show_costs else []) +
                                      [person['by_command'][cmd.pk]])
             adjustments.append(row)
