@@ -73,7 +73,7 @@ class CompanyContextMiddleware:
         elif name == 'group_review':
             if scope.group or not request.user.is_superuser or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied
-        elif name in {'group_stock', 'group_dre', 'group_cash'}:
+        elif name in {'group_stock', 'group_dre', 'group_bank_status', 'group_cash'}:
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
         elif name in {'agro_commission_closing', 'agro_return', 'agro_commissions', 'agro_commission_channel', 'agro_commission_partner', 'agro_receivables', 'agro_receivable', 'agro_batch_receipts', 'agro_reschedule', 'agro_receive_reverse', 'agro_manual', 'agro_manual_new', 'agro_manual_edit', 'agro_manual_detail',

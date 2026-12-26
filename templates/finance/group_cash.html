@@ -1,7 +1,8 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% load static %}
 {% block title %}Caixa do grupo · MVet 3.0{% endblock %}
 {% block content %}
 <h1>Caixa do grupo</h1>
+<section class="panel" data-bank-overview data-url="{% url 'group_bank_status' %}"><h2>Conferência de saldos Bling · Grupo MVet</h2><p>Comparação atual por conta. Saldos iguais não confirmam os lançamentos individuais.</p><small role="status"></small><div data-bank-summary>Consultando…</div></section><script defer src="{% static 'bank-overview.js' %}"></script>
 <form method="get" class="panel filter-form">{{ form.as_p }}
 <button>Consultar</button><a href="{% url 'group_cash' %}">Limpar filtros</a></form>
 {% if not form.errors %}

@@ -1,0 +1,7 @@
+<div class="table-wrap"><table>
+<thead><tr><th>Empresa</th><th>Conta</th><th>Situação</th><th>Última consulta concluída</th></tr></thead>
+<tbody>{% for account, badge in banks %}<tr>
+<td><strong>{% if account.company_id == 1 %}Mercadovet{% else %}MVet Agro{% endif %}</strong> · {{ account.company.cnpj|default:'CNPJ não cadastrado' }}</td>
+<td>{{ account.name }}</td><td class="{{ badge.css }}">{{ badge.symbol }} {{ badge.message|default:badge.label }}</td>
+<td>{{ badge.checked|date:'d/m/Y H:i'|default:'Nenhuma' }}</td>
+</tr>{% empty %}<tr><td colspan="4">Sem contas ativas.</td></tr>{% endfor %}</tbody></table></div>

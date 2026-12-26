@@ -1,3 +1,7 @@
+## Grupo MVet · saldos Bling
+
+O caixa do Grupo consulta somente os indicadores publicados de contas ativas por titular. Exige acesso financeiro nas duas empresas. A atualização horária e a solicitação manual permanecem nas conexões individuais.
+
 ## Receber em lote na Agro
 
 Em **Contas a receber → Agenda de cobrança**, filtre e marque os vencimentos da página. Confira a soma, escolha a conta e a data e use **Conferir lote**. Compare as vendas, os clientes e o total com o extrato antes de **Confirmar recebimentos**. Há uma entrada por parcela. O registro não envia ordens ao banco.

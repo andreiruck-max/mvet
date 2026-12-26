@@ -2,6 +2,7 @@ from django.urls import path
 from . import receivables, views
 
 urlpatterns=[
+    path('grupo/caixa/bling/', views.group_bank_status, name='group_bank_status'),
     path('grupo/caixa/', views.group_cash, name='group_cash'),
     path('agro/caixa/', views.agro_cash_flow, name='agro_cash_flow'),
     path('agro/receber/', receivables.index, name='agro_receivables'),
