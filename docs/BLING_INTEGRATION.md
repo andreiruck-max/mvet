@@ -166,3 +166,11 @@ A busca específica independe do período e da situação. A conferência contin
 Ao concluir a consulta, abra **Ver notas consultadas e pendências**. Uma falha de validação individual não bloqueia a próxima NF. A pendência identifica o documento, o fornecedor e, para preços e quantidades inválidos, a linha, o SKU quando disponível e o campo. Corrija a origem e clique em **Reprocessar nota**. O sistema consulta só aquele ID, atualiza a mesma pendência se a falha persistir e a remove ao validar. Chaves associadas a outro ID permanecem bloqueadas. Erros de comunicação ou de autenticação ainda interrompem o lote.
 
 Falhas anteriores à atualização sem registro local podem ser consultadas diretamente pelo ID. A migração cria uma fila vazia e preserva as compras existentes.
+
+## Conferência bancária por CNPJ
+
+Na empresa MVet Agro, abra **Financeiro → Contas bancárias → Conferir com Bling**. O master vincula a conta local à conta do catálogo da conexão da Agro. Confira a data inicial e, se conhecido, o saldo do Bling antes dos movimentos daquele dia. Sem saldo inicial, o relatório continua mostrando os movimentos e deixa a comparação de saldos em aberto.
+
+Quem possui consulta financeira pode consultar o histórico salvo. A atualização exige também permissão para consultar o Bling. Ao abrir o extrato vinculado, o sistema solicita a atualização em segundo plano. Use **Atualizar período no Bling** para rever lançamentos antigos. O processamento depende do worker e das permissões de leitura da conexão.
+
+Confira o líquido de cada dia e a diferença de saldos. Totais iguais podem esconder divergências entre lançamentos. Investigue pelos identificadores e horários antes de corrigir a origem. Nenhum pagamento, ajuste ou baixa é criado pela consulta.

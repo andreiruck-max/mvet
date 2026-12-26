@@ -216,3 +216,79 @@ class BankTests(TestCase):
         self.assertIn('period=today',response.url)
         response=self.client.get(reverse('bling_bank_statement',args=[self.account.pk]))
         self.assertContains(response,'data-open-refresh="1"')
+
+    def agro_bank(self):
+        Company.objects.update_or_create(pk=2, defaults={'active':True, 'cnpj':'12345678000299'})
+        conn = BlingConnection.objects.create(pk=2, company_id=2, issuer='12345678000299', tokens='synthetic')
+        bank = FinancialAccount.objects.create(company_id=2, name='Banco Agro', kind='BANK',
+                                               opening_date=self.start, opening_balance=200)
+        self.client.force_login(self.actor)
+        self.client.post(reverse('company_context'), {'company':'2'})
+        return conn, bank
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_same_external_id_separate_connections_and_no_financial_writes(self):
+        conn, bank = self.agro_bank()
+        url = reverse('bling_bank_settings', args=[bank.pk])
+        statement = reverse('bling_bank_statement', args=[bank.pk])
+        with patch('apps.integrations.bling.read', return_value={'data':[{'id':12,'descricao':'Bling Agro'}]}) as read:
+            response = self.client.post(url, {'bling_company':'2', 'action':'catalog'})
+            self.assertEqual(read.call_args.kwargs['company_id'], 2)
+        self.assertContains(response, 'Bling Agro')
+        self.assertNotContains(response, self.external.description)
+        self.external.refresh_from_db()
+        self.assertEqual(self.external.description, 'Carteira externa')
+        external = BlingBankAccount.objects.get(connection=conn)
+        values = dict(bling_company='2', action='save', external=self.external.pk, start_date=self.start,
+                      opening_balance='200', automatic='on')
+        self.assertIn('external', self.client.post(url, values).context['form'].errors)
+        self.assertFalse(BlingBankLink.objects.filter(account=bank).exists())
+        values['external'] = external.pk
+        self.assertRedirects(self.client.post(url, values), statement)
+        run = BlingBankRun.objects.get(link__account=bank)
+        for page in [[self.row(valor='50')], [], []]:
+            read = self.page(run, page)
+            self.assertEqual(read.call_args.kwargs['company_id'], 2)
+        self.assertEqual(run.status, 'DONE')
+        self.assertFalse(self.link.entries.exists())
+        result = svc.comparison(run.link, self.start, self.today)
+        self.assertEqual((result['local_balance'], result['remote_balance'], result['balance_difference']),
+                         (200, 250, -50))
+        self.assertFalse(FinancialEntry.objects.exists())
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.assertNotContains(self.client.get(statement), self.account.name)
+        self.assertContains(self.client.get(statement), reverse('agro_statement',args=[bank.pk]))
+        self.assertEqual(self.client.get(statement, {'account':self.account.pk}).status_code,404)
+        for name in ('bling_bank_statement','bling_bank_settings','bling_bank_status'):
+            self.assertEqual(self.client.get(reverse(name,args=[self.account.pk])).status_code,404)
+        self.client.post(reverse('company_context'), {'company':'1'})
+        self.assertEqual(self.client.get(statement).status_code,404)
+        self.assertNotContains(self.client.get(reverse('bling_bank_settings',args=[self.account.pk])), 'Bling Agro')
+        self.assertEqual(self.client.post(url, values).status_code,409)
+        self.client.post(reverse('company_context'), {'company':'group'})
+        self.assertEqual(self.client.get(statement).status_code,403)
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_worker_rechecks_company_grant_and_stale_post(self):
+        from apps.accounts.models import UserCompanyAccess
+        conn, bank = self.agro_bank()
+        external = BlingBankAccount.objects.create(connection=conn,external_id='12',description='Bling Agro')
+        link = BlingBankLink.objects.create(account=bank,external=external,start_date=self.start,actor=self.actor)
+        user = User.objects.create_user('agro-bank-user')
+        grant = UserCompanyAccess.objects.create(company_id=2,user=user,
+            rules={'core.view_finance':True,'core.fetch_bling':True})
+        self.client.force_login(user)
+        self.client.post(reverse('company_context'), {'company':'2'})
+        url = reverse('bling_bank_refresh',args=[bank.pk])
+        for value in ['', '1', ['2','2']]:
+            self.assertEqual(self.client.post(url, {'bling_company':value, 'mode':'open'}).status_code,409)
+        self.assertEqual(self.client.post(url, {'bling_company':'2','mode':'open'}).status_code,200)
+        run = link.runs.get()
+        self.page(run,[self.row()])
+        grant.rules={'core.view_finance':True}
+        grant.save()
+        self.page(run,[]).assert_not_called()
+        self.assertEqual(run.status,'FAILED')
+        self.assertFalse(link.entries.exists())
+        self.assertEqual(self.client.post(url, {'bling_company':'2','mode':'open'}).status_code,403)
+        self.assertEqual(self.client.get(reverse('bling_bank_statement',args=[bank.pk])).status_code,200)

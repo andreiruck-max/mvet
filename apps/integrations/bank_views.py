@@ -15,7 +15,7 @@ from apps.accounts.access import master
 from apps.finance.models import FinancialAccount
 from apps.reporting.forms import PeriodForm
 from .models import BlingBankAccount, BlingBankLink, BlingSchedule
-from . import bank_services as services
+from . import bank_services as services, bling
 
 
 class LinkForm(forms.ModelForm):
@@ -32,11 +32,12 @@ class LinkForm(forms.ModelForm):
 @permission_required('core.view_finance', raise_exception=True)
 def settings(request, pk):
     master(request.user)
-    account = get_object_or_404(FinancialAccount,company_id=1,pk=pk)
+    account = get_object_or_404(FinancialAccount,company_id=bling.connection_owner(request.user),pk=pk)
     obj = BlingBankLink.objects.filter(account=account).first()
     action = request.POST.get('action')
     form = LinkForm(request.POST if request.method == 'POST' and action == 'save' else None, instance=obj,
         initial={'start_date': max(account.opening_date,timezone.localdate().replace(day=1))} if not obj else None)
+    form.fields['external'].queryset = BlingBankAccount.objects.filter(connection__company_id=account.company_id)
     if obj:
         form.fields['external'].disabled = True
     next_page = None
@@ -73,7 +74,7 @@ def panel_context(request, account, *, compact=False):
         display=form.data.copy();display.update(start=start.isoformat(),end=end.isoformat());form.data=display
     run = link.runs.order_by('-pk').first() if link else None
     last = link.runs.filter(status='DONE').order_by('-finished_at').first() if link else None
-    worker = BlingSchedule.objects.filter(company_id=1).first()
+    worker = BlingSchedule.objects.filter(company_id=account.company_id).first()
     return dict(account=account,bank_link=link,bank_form=form,comparison=result,bank_page=page,bank_run=run,
         bank_last=last,bank_worker_online=worker.worker_online if worker else False,bank_compact=compact)
 
@@ -83,19 +84,22 @@ def panel_context(request, account, *, compact=False):
 def statement(request, pk):
     selected=request.GET.get('account')
     if selected and selected != str(pk):
-        target=get_object_or_404(FinancialAccount,company_id=1,pk=selected)
+        if not selected.isascii() or not selected.isdecimal() or len(selected) > 18:
+            from django.http import Http404
+            raise Http404
+        target=get_object_or_404(FinancialAccount,company_id=bling.connection_owner(request.user),pk=selected)
         params=request.GET.copy();params.pop('account',None);params.pop('page',None)
         return redirect(reverse('bling_bank_statement',args=[target.pk])+'?'+params.urlencode())
-    account = get_object_or_404(FinancialAccount,company_id=1,pk=pk)
+    account = get_object_or_404(FinancialAccount,company_id=bling.connection_owner(request.user),pk=pk)
     context=panel_context(request,account)
-    context.update(bank_accounts=FinancialAccount.objects.filter(company_id=1,active=True),bank_open_refresh=True)
+    context.update(bank_accounts=FinancialAccount.objects.filter(company_id=bling.connection_owner(request.user),active=True),bank_open_refresh=bool(context['bank_link'] and request.user.has_perm('core.fetch_bling')))
     return render(request,'integrations/bank_statement.html',context)
 
 
 @login_required
 @permission_required('core.view_finance', raise_exception=True)
 def status(request, pk):
-    account = get_object_or_404(FinancialAccount,company_id=1,pk=pk)
+    account = get_object_or_404(FinancialAccount,company_id=bling.connection_owner(request.user),pk=pk)
     context=panel_context(request,account,compact=request.GET.get('compact')=='1')
     run=context['bank_run']
     return JsonResponse({'busy':bool(run and run.status in services.ACTIVE),
@@ -106,7 +110,8 @@ def status(request, pk):
 @require_POST
 def refresh(request, pk):
     services.access(request.user)
-    link=get_object_or_404(BlingBankLink,account_id=pk)
+    link=get_object_or_404(BlingBankLink, account_id=pk,
+                           account__company_id=bling.connection_owner(request.user))
     automatic=request.POST.get('mode') in ('automatic','open')
     try:
         if automatic:

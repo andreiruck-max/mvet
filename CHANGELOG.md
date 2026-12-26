@@ -634,3 +634,5 @@ MVet 3.0 — ST/DIFAL externos de compra têm credor e vencimento próprios. O r
 13/12/2026 — Compras do Bling aceitam preços fiscais de até dez casas. Consulta por número com zeros, ID ou chave e reprocessamento individual na fila de pendências.
 
 14/12/2026 — O detalhe diário e o extrato bancário exibem o favorecido do título. Na ausência desse nome, compras antigas usam o fornecedor da parcela. A descrição do título aparece quando difere da observação da baixa ou do motivo do estorno. O detalhe diário também identifica o favorecido nos títulos previstos.
+
+MVet 3.0 — Consulta e conferência do extrato Bling da Agro por conta e CNPJ, com catálogo isolado e revalidação de permissões no processamento em segundo plano. Sem alteração de esquema. ADR 0132.
