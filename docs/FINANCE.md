@@ -1,3 +1,9 @@
+## Receber em lote na Agro
+
+Em **Contas a receber → Agenda de cobrança**, filtre e marque os vencimentos da página. Confira a soma, escolha a conta e a data e use **Conferir lote**. Compare as vendas, os clientes e o total com o extrato antes de **Confirmar recebimentos**. Há uma entrada por parcela. O registro não envia ordens ao banco.
+
+O lote baixa todo o saldo selecionado. Se já recebeu R$ 15 de uma parcela de R$ 35, ela contribui com R$ 20. Para receber só parte desses R$ 20 ou informar juros e descontos, abra a parcela. Para corrigir um recebimento, abra o título e estorne a baixa específica. Uma data futura reserva o saldo agora e entra no realizado naquela data. Consulte a ADR 0135.
+
 ## Renegociar vencimentos da Agro
 
 Em **Contas a receber**, abra a venda e use **Renegociar vencimentos** com o usuário master. Preencha as datas em ordem crescente, informe o motivo e clique em **Conferir acordo**. Confira as parcelas alteradas e o saldo de cada uma antes de **Confirmar acordo**. Se ocorrer uma baixa ou devolução durante a conferência, gere outra prévia. Consulte as mudanças em **Histórico de renegociações**.

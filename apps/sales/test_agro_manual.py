@@ -919,3 +919,108 @@ class ManualAgroTests(Fixture, TestCase):
             with connection.cursor() as cursor:
                 cursor.execute(migration.operations[-1].reverse_sql)
         self.assertEqual(title.reschedules.count(),1)
+
+    def batch_data(self, single=False):
+        from apps.finance.models import FinancialAccount
+        self.title = self.schedule(single=single)
+        self.bank = FinancialAccount.objects.create(company_id=2, name='Agro', kind='BANK',
+                                                    opening_date=self.sale.date)
+        self.batch = reverse('agro_batch_receipts')
+        self.agenda = reverse('agro_receivables') + '?mode=due'
+        lines = self.client.get(self.agenda).context['page']
+        return dict(sales_company=2, date=self.sale.date, account=self.bank.pk,
+                    item=[line.selection for line in lines])
+
+    def batch_confirm(self, data, total=100):
+        preview = self.client.post(self.batch, data)
+        self.assertEqual(preview.status_code,200)
+        self.assertEqual(preview.context['total'],total)
+        return dict(sales_company=2, action='confirm', token=preview.context['token'])
+
+    def test_batch_receipt_multiple_maturities_and_individual_undo(self):
+        from apps.finance.models import FinancialEntry
+        data = self.batch_data()
+        self.assertEqual(len(data['item']),2)
+        confirmation = self.batch_confirm(data)
+        self.assertFalse(FinancialEntry.objects.exists())
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.batch,confirmation),self.agenda)
+        self.title.refresh_from_db()
+        self.assertEqual((self.title.settled,self.title.revision),(100,2))
+        self.assertEqual(sorted(FinancialEntry.objects.values_list('amount',flat=True)),[35,65])
+        op = self.title.operations.get(receipt_number=2)
+        self.client.post(reverse('agro_receive_reverse',args=[self.sale.pk,op.pk]),
+                         dict(sales_company=2,date=self.sale.date,reason='Conferência'))
+        self.client.post(self.batch,confirmation)
+        self.assertEqual(self.client.get(self.agenda).context['total'],65)
+
+    def test_batch_receipt_stale_and_invalid_selections(self):
+        from apps.finance.models import FinancialAccount, FinancialEntry
+        data = self.batch_data()
+        foreign = FinancialAccount.objects.create(company_id=1,name='Outra',kind='BANK',opening_date=self.sale.date)
+        for changes in [dict(item=[]), dict(item=data['item']*2), dict(item=['x']), dict(account=foreign.pk)]:
+            self.assertRedirects(self.client.post(self.batch,dict(data,**changes)),self.agenda)
+        confirmation = self.batch_confirm(data)
+        self.assertEqual(self.client.post(self.batch,dict(confirmation,sales_company=1)).status_code,409)
+        self.client.post(self.batch,dict(confirmation,token='x'))
+        self.assertFalse(FinancialEntry.objects.exists())
+        self.client.post(self.change,self.confirmation())
+        self.client.post(self.batch,confirmation)
+        self.assertFalse(FinancialEntry.objects.exists())
+
+    def test_batch_receipt_transaction_rollback(self):
+        from unittest.mock import patch
+        from django.core.exceptions import ValidationError
+        from apps.finance import services
+        from apps.finance.models import FinancialEntry
+        confirmation = self.batch_confirm(self.batch_data())
+        settle = services.settle
+        def fail_second(**kwargs):
+            if kwargs['receipt_number'] == 2:
+                raise ValidationError('Segunda parcela indisponível.')
+            return settle(**kwargs)
+        with patch.object(services,'settle',side_effect=fail_second) as mocked:
+            self.client.post(self.batch,confirmation)
+            self.assertEqual(mocked.call_count,2)
+        self.title.refresh_from_db()
+        self.assertEqual((self.title.settled,self.title.revision),(0,0))
+        self.assertFalse(self.title.operations.exists())
+        self.assertFalse(FinancialEntry.objects.exists())
+
+    def test_batch_receipt_future_single_and_access(self):
+        from apps.finance.models import FinancialEntry
+        data = self.batch_data(single=True)
+        confirmation = self.batch_confirm(dict(data,date=self.later))
+        UserCompanyAccess.objects.create(company_id=2,user=self.operator,rules={'core.view_finance':True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertNotContains(self.client.get(self.agenda),'Conferir lote')
+        self.assertEqual(self.client.post(self.batch,confirmation).status_code,403)
+        self.client.force_login(self.actor)
+        self.select('2')
+        self.client.post(self.batch,confirmation)
+        self.assertEqual(FinancialEntry.objects.get().operation.date,self.later)
+        self.assertEqual(self.client.get(self.agenda).context['total'],0)
+        self.assertEqual(self.client.get(self.url).context['title'].received_total,0)
+
+    def test_batch_receipt_mixed_sales_partial_and_filters(self):
+        from apps.finance.models import FinancialEntry
+        data = self.batch_data()
+        self.client.post(self.url,dict(action='receive',sales_company=2,key=uuid4(),revision=0,
+            date=self.sale.date,principal=15,actual=15,interest=0,discount=0,account=self.bank.pk,receipt_number=1))
+        second = dict(self.data, key=str(uuid4()))
+        second['form-0-quantity'] = '1'
+        self.client.post(reverse('agro_manual_new'), second)
+        other = Sale.objects.exclude(pk=self.sale.pk).get(company_id=2)
+        self.client.post(reverse('agro_manual_detail',args=[other.pk]), self.post)
+        other.refresh_from_db()
+        self.client.post(reverse('agro_receivable',args=[other.pk]),dict(action='register',sales_company=2,
+                         revision=other.revision,due_date=self.sale.date))
+        lines = self.client.get(self.agenda,{'mode':'due','end':self.sale.date}).context['page']
+        data['item'] = [line.selection for line in lines]
+        self.assertEqual(len(data['item']),2)
+        confirm = self.batch_confirm(data,120)
+        response = self.client.post(self.batch+'?page=1&export=xlsx&end='+str(self.sale.date),confirm)
+        self.assertRedirects(response,self.agenda+'&page=1&end='+str(self.sale.date))
+        self.assertEqual(sorted(FinancialEntry.objects.values_list('amount',flat=True)),[15,20,100])
+        self.assertEqual(self.client.get(self.agenda).context['total'],65)

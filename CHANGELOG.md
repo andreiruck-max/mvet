@@ -1,3 +1,5 @@
+MVet 3.0 — Recebimento em lote na agenda da Agro com soma da seleção, prévia, preservação dos filtros, auditoria e estorno por parcela. Sem migração. ADR 0135.
+
 MVet 3.0 — Renegociação de vencimentos da Agro com prévia, histórico, reflexo no caixa previsto e comparação com o contrato na agenda, Excel e PDF. Migração finance 0021. ADR 0134.
 
 MVet 3.0 — Parcelas de venda da Agro com baixas independentes, previsão diária, agenda de cobrança e relatórios em Excel e PDF. Migração finance 0020. ADR 0133.

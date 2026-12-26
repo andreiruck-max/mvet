@@ -1,0 +1,7 @@
+# 0135 — Recebimento em lote na agenda da Agro
+
+O operador com acesso financeiro, operação e recebimento no contexto individual da Agro seleciona até 40 vencimentos por página. A seleção é explícita e não se estende a outras páginas. Um lote usa uma conta ativa da Agro e uma data. Cada linha liquida somente o principal que continua aberto naquele vencimento. Valores parciais, juros, descontos e retenções continuam no formulário individual.
+
+A seleção assinada vincula operador, título, revisão e parcela. A prévia assinada inclui conta, data, cliente, valores e vencimentos. Cada etapa vale 30 minutos. A confirmação verifica novamente o acesso, trava o domínio, a conta e os títulos por ordem de identificação e compara a prévia com os saldos atuais. Se uma baixa, devolução ou renegociação alterar a revisão, o operador deve gerar nova prévia. O reenvio de uma confirmação já aplicada encontra revisões antigas e não gera novas entradas.
+
+A operação inteira usa uma transação. Cada parcela passa pelo serviço individual de baixa e avança a revisão do título. Um erro desfaz todas as operações do lote. Cada entrada mantém o próprio estorno e a auditoria do lote associa os identificadores das operações à conta, data e total. Baixas futuras reservam principal e afetam o realizado na data informada. O lote não movimenta bancos externos, não altera a DRE e não cria outra obrigação. Nenhuma migração é necessária.

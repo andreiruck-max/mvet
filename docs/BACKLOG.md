@@ -1,3 +1,5 @@
+MVet 3.0 — ADR 0135. Baixa em lote dos saldos selecionados na agenda da Agro, conferência e estorno individual. Homologar a conciliação quando o extrato externo agrupar vários recebimentos em um crédito.
+
 MVet 3.0 — ADR 0134. Renegociação de datas da Agro e acompanhamento dos saldos antecipados e prorrogados implementados. O contrato original permanece disponível. Alterar o valor ou a quantidade de parcelas exige decisão própria sobre realocação de baixas e estornos. Pendente homologação com dados representativos.
 
 MVet 3.0 — ADR 0133. Parcelamento de novos recebíveis, agenda de cobrança e exportações da Agro implementados. Mantidos os vencimentos históricos. Renegociação de planos já registrados e homologação com dados reais permanecem fora desta entrega.
