@@ -30,7 +30,7 @@ class ClassificationRule(models.Model):
     active = models.BooleanField('Ativa', default=True)
     class Meta:
         ordering=['priority','pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='expense_classification_primary_transition')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1, 2)), name='expense_rule_company')]
 
 
 class Expense(models.Model):
@@ -61,7 +61,12 @@ class Expense(models.Model):
     cancellation_reason = models.CharField(max_length=500,blank=True)
     class Meta:
         ordering=['-competence','-pk']
-        constraints=[models.CheckConstraint(condition=models.Q(company_id=1),name='expense_document_primary_transition'),models.CheckConstraint(condition=models.Q(title__isnull=False) | (models.Q(category_snapshot__has_key='nature') & models.Q(category_snapshot__nature='DEPRECIATION')), name='expense_noncash_category'),models.CheckConstraint(condition=models.Q(amount__gt=0),name='expense_positive'),models.UniqueConstraint(fields=['recurrence_of','recurrence_index'],condition=models.Q(recurrence_of__isnull=False),name='expense_unique_occurrence')]
+        constraints=[
+            models.UniqueConstraint(fields=['company', 'id'], name='expense_owner_identity'),
+            models.CheckConstraint(condition=models.Q(company_id=1) | (
+                models.Q(company_id=2) & (models.Q(title__isnull=False) | models.Q(category__isnull=False))
+            ), name='expense_document_company'),
+            models.CheckConstraint(condition=models.Q(title__isnull=False) | (models.Q(category_snapshot__has_key='nature') & models.Q(category_snapshot__nature='DEPRECIATION')), name='expense_noncash_category'),models.CheckConstraint(condition=models.Q(amount__gt=0),name='expense_positive'),models.UniqueConstraint(fields=['recurrence_of','recurrence_index'],condition=models.Q(recurrence_of__isnull=False),name='expense_unique_occurrence')]
         indexes=[models.Index(fields=['status','competence']),models.Index(fields=['category','competence'])]
 
 
@@ -75,4 +80,4 @@ class ExpenseRevision(models.Model):
     after = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
     class Meta:
-        constraints=[models.CheckConstraint(condition=models.Q(company_id=1),name='expense_revision_primary_transition'),models.UniqueConstraint(fields=['expense','number'],name='expense_revision_unique')]
+        constraints=[models.CheckConstraint(condition=models.Q(company_id__in=(1, 2)),name='expense_revision_company'),models.UniqueConstraint(fields=['expense','number'],name='expense_revision_unique')]

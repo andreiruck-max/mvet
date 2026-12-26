@@ -1,10 +1,22 @@
+## Lançamentos e recorrências da MVet Agro
+
+Em **Financeiro → Despesas**, confira as pendências da competência atual. Para localizar uma conta antiga ainda em aberto, escolha o período personalizado e limpe as duas datas. A origem separa despesas manuais, recorrentes e itens de consumo de compras.
+
+1. Confira se a despesa já aparece na NF de compra. Se aparecer, utilize a parcela existente.
+2. Em **Nova despesa**, informe descrição, valor, data do documento, competência e vencimento. A conta prevista é opcional e exige consulta financeira. Use o plano da Agro ou deixe a categoria em branco para aplicar as regras próprias, em ordem de prioridade. Valores sem classificação ficam para revisão.
+3. Para repetir uma obrigação, marque **Despesa recorrente mensal**. Na despesa registrada, abra **Preparar próximos meses**, confira a prévia e confirme. Parar a geração preserva as ocorrências anteriores.
+4. Abra o título para conferir pagamentos ou registrar baixa parcial ou integral. Em **Baixar selecionadas**, confira o valor total de cada parcela, a conta e a data antes de confirmar. Em nota mista, a parcela pode incluir mercadorias além da parte de consumo.
+5. Use **Corrigir classificação** para ajustar a categoria e o centro de custo. O master pode alterar dados da obrigação com motivo. O valor deve cobrir todo o principal já baixado. Para cancelar uma despesa paga, estorne o pagamento primeiro.
+
+A competência define quando a despesa entra no resultado. O pagamento altera o extrato na data da baixa. Depreciação e amortização não geram pagamento. Consulte a ADR 0131.
+
 ## Corrigir a competência de uma compra da Agro
 
-O administrador pode abrir **Corrigir classificação** na linha da NF ou em Despesas de compras da Agro. Confira a categoria da Agro, a competência e o motivo. O relatório passa a usar a classificação corrigida, mesmo quando a parcela já foi paga. A NF exibe a indicação de correção e o formulário mantém o histórico. Rascunhos e documentos cancelados ficam fora dessa ação. Consulte a ADR 0114.
+O administrador pode abrir **Corrigir classificação** na linha da NF ou em Despesas da Agro. Confira a categoria da Agro, a competência e o motivo. O relatório passa a usar a classificação corrigida, mesmo quando a parcela já foi paga. A NF exibe a indicação de correção e o formulário mantém o histórico. Rascunhos e documentos cancelados ficam fora dessa ação. Consulte a ADR 0114.
 
 ## Despesas de compras da Agro
 
-No contexto da Agro, abra **Despesas de compras da Agro**. A tela inicia nas pendências da competência atual. Selecione **Todas** para conferir também os itens pagos. O relatório mostra a parcela do valor pago e pendente que corresponde ao item sem estoque. Use o link da NF-e para voltar à compra quando tiver permissão. Rascunhos e compras canceladas ficam fora dos totais.
+No contexto da Agro, abra **Despesas da Agro**. A tela inicia nas pendências da competência atual. Selecione **Todas** para conferir também os itens pagos. O relatório mostra a parcela do valor pago e pendente que corresponde ao item sem estoque. Use o link da NF-e para voltar à compra quando tiver permissão. Rascunhos e compras canceladas ficam fora dos totais.
 
 ## Plano de contas da MVet Agro
 

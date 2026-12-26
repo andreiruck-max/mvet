@@ -1,7 +1,8 @@
 {% extends 'base.html' %}{% block title %}Contas a pagar · {{ company }}{% endblock %}{% block content %}
 <h1>Contas a pagar · {{ company }}</h1>
-{% if company.pk == 2 %}<nav><a href="?">Pendentes</a> · <a href="?status=paid">Pagas</a></nav>{% endif %}
-<div class="table-wrap"><table><thead><tr><th>Descrição</th><th>Favorecido</th><th>Vencimento</th><th>Saldo a pagar</th></tr></thead>
-<tbody>{% for title in page %}<tr><td>{% if title.group_transfer_id or company.pk == 2 and title.purchase_installment.purchase.status == "ORDERED" or company.pk == 2 and title.purchase_installment.purchase.status == "RECEIVED" %}<a href="{% url 'agro_payment' title.pk %}">{{ title.description }}</a>{% else %}{{ title.description }}{% endif %}</td><td>{{ title.counterparty_display }}</td><td>{{ title.due_date|date:'d/m/Y' }}</td><td>R$ {{ title.remaining|floatformat:2 }}</td></tr>
+{% if company.pk == 2 %}<nav><a href="?">Pendentes</a> · <a href="?status=paid">Pagas</a> · <a href="{% url 'agro_cash_flow' %}">Fluxo de caixa</a></nav>
+<p>{% if paid %}Principal liquidado dos títulos quitados{% else %}Saldo pendente{% endif %} <strong>R$ {{ total|floatformat:2 }}</strong></p>{% endif %}
+<div class="table-wrap"><table><thead><tr><th>Descrição</th><th>Favorecido</th><th>Vencimento</th><th>{% if paid %}Principal liquidado{% else %}Saldo a pagar{% endif %}</th></tr></thead>
+<tbody>{% for title in page %}<tr><td>{% if company.pk == 2 and title.source == 'expense' or title.group_transfer_id or company.pk == 2 and title.purchase_installment.purchase.status == "ORDERED" or company.pk == 2 and title.purchase_installment.purchase.status == "RECEIVED" %}<a href="{% url 'agro_payment' title.pk %}">{{ title.description }}</a>{% else %}{{ title.description }}{% endif %}</td><td>{{ title.counterparty_display }}</td><td>{{ title.due_date|date:'d/m/Y' }}</td><td>R$ {% if paid %}{{ title.settled|floatformat:2 }}{% else %}{{ title.remaining|floatformat:2 }}{% endif %}</td></tr>
 {% empty %}<tr><td colspan="4">Nenhuma parcela {% if paid %}paga{% else %}pendente{% endif %}.</td></tr>{% endfor %}</tbody></table></div>
 {% include 'finance/pagination.html' %}{% endblock %}

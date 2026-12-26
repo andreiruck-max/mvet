@@ -1,8 +1,10 @@
 {% extends 'base.html' %}{% load static %}{% block content %}
-{% include 'expenses/nav.html' %}<h1>{{ title }}</h1>
+{% if agro %}<nav>{% if perms.core.operate_expenses or perms.core.view_expense_reports %}<a href="{% url 'agro_expenses' %}">Despesas da Agro</a>{% endif %}
+{% if perms.core.manage_expense_rules %}<a href="{% url 'agro_chart' %}">Plano de contas e regras</a>{% endif %}</nav>
+{% else %}{% include 'expenses/nav.html' %}{% endif %}<h1>{{ title }}</h1>
 {% if help %}<p class="help">{{ help }}</p>{% endif %}
 <form method="post" class="panel expense-editor">
-  {% csrf_token %}{{ form.non_field_errors }}
+  {% csrf_token %}{% if agro %}<input type="hidden" name="company" value="2">{% endif %}{{ form.non_field_errors }}
   {% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
   <div class="form-grid">
     {% for field in form.visible_fields %}

@@ -3,7 +3,8 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError
-from django.http import JsonResponse
+from functools import wraps
+from django.http import HttpResponse, JsonResponse
 from django.core import signing
 from django.utils import timezone
 from uuid import uuid4
@@ -15,6 +16,21 @@ from django.shortcuts import get_object_or_404, render, redirect
 from django.views.decorators.http import require_POST, require_GET
 from .models import Expense, ChartOfAccount, ClassificationRule
 from . import forms, services, selectors
+
+
+def company_expense(view):
+    @wraps(view)
+    def checked(request, *args, company_id=1, **kwargs):
+        if company_id == 2:
+            services.require_owner(request.user, 2)
+            if request.method == 'POST' and request.POST.getlist('company') != ['2']:
+                return HttpResponse('Confira a empresa selecionada e reabra a página.', status=409)
+        return view(request, *args, company_id=company_id, **kwargs)
+    return checked
+
+
+def detail_url(company_id):
+    return 'agro_expense_detail' if company_id == 2 else 'expense_detail'
 
 
 def check_read(user):
@@ -34,71 +50,90 @@ def expense_list(request):
 
 @login_required
 @permission_required('core.operate_expenses',raise_exception=True)
-def expense_new(request):
-    form=forms.ExpenseForm(request.POST or None)
+@company_expense
+def expense_new(request,company_id=1):
+    form=forms.ExpenseForm(request.POST or None, company_id=company_id, actor=request.user)
     category=request.GET.get('category','')
     if request.method=='GET' and category.isascii() and category.isdecimal() and len(category)<18:
         if form.fields['category'].queryset.filter(pk=int(category)).exists():form.initial['category']=int(category)
     if request.method=='POST' and form.is_valid():
         data=dict(form.cleaned_data);key=data.pop('key')
         try:
-            obj=services.create_expense(actor=request.user,key=key,data=data)
+            obj=services.create_expense(actor=request.user,key=key,data=data,company_id=company_id)
             messages.success(request,'Despesa registrada por competência. O pagamento continua separado no financeiro.')
-            return redirect('expense_detail',pk=obj.pk)
+            return redirect(detail_url(company_id),pk=obj.pk)
         except (ValidationError,IntegrityError) as exc:form_error(form,exc)
-    return render(request,'expenses/form.html',{'title':'Nova despesa','form':form,'expense_form':True,'button':'Registrar despesa','help':'Registre a competência e o vencimento; o pagamento é feito no financeiro. Fornecedor e favorecido são opcionais. Compra de estoque, principal de dívida e abertura não são despesas.'})
+    return render(request,'expenses/form.html',{'agro':company_id == 2,'title':'Nova despesa','form':form,'expense_form':True,'button':'Registrar despesa','help':'Registre a competência e o vencimento; o pagamento é feito no financeiro. Fornecedor e favorecido são opcionais. Compra de estoque, principal de dívida e abertura não são despesas.'})
 
 
 @login_required
-def expense_detail(request,pk):
+@company_expense
+def expense_detail(request,pk,company_id=1):
     check_read(request.user)
-    obj=get_object_or_404(Expense.objects.select_related('title','category','supplier','recurrence_of'),pk=pk)
+    obj=get_object_or_404(Expense.objects.filter(company_id=company_id).select_related('title','category','supplier','recurrence_of'),pk=pk)
     history=Paginator(obj.revisions.select_related('actor').order_by('-number'),20).get_page(request.GET.get('page'))
+    show_bank = company_id == 1 or request.user.has_perm('core.view_finance')
     for entry in history:
-        entry.changes=revision_changes(entry)
-    return render(request,'expenses/detail.html',{'expense':obj,'reclassify':forms.ReclassifyForm(initial={'category':obj.category_id,'cost_center':obj.cost_center,'revision':obj.revision}),'cancel':forms.CancelForm(),'history':history})
+        entry.changes = revision_changes(entry, show_bank=show_bank)
+    agro = company_id == 2
+    return render(request, 'expenses/detail.html', {
+        'expense': obj, 'agro': agro, 'history': history,
+        'edit_url': 'agro_expense_update' if agro else 'expense_edit',
+        'classify_url': 'agro_expense_classify' if agro else 'expense_classify',
+        'recurrence_url': 'agro_expense_recurrence' if agro else 'expense_recurrence',
+        'stop_url': 'agro_expense_stop' if agro else 'expense_stop',
+        'cancel_url': 'agro_expense_cancel' if agro else 'expense_cancel',
+        'reclassify': forms.ReclassifyForm(company_id=company_id, initial={
+            'category':obj.category_id, 'cost_center':obj.cost_center, 'revision':obj.revision}),
+        'cancel': forms.AgroCancelForm(initial={'revision':obj.revision}) if agro else forms.CancelForm(),
+    })
 
 
 @login_required
 @permission_required('core.operate_expenses',raise_exception=True)
 @require_POST
-def expense_action(request,pk,action):
-    get_object_or_404(Expense,pk=pk)
-    form=(forms.ReclassifyForm if action=='classify' else forms.CancelForm)(request.POST)
+@company_expense
+def expense_action(request,pk,action,company_id=1):
+    get_object_or_404(Expense,company_id=company_id,pk=pk)
+    if action == 'classify':
+        form = forms.ReclassifyForm(request.POST, company_id=company_id)
+    else:
+        form = (forms.AgroCancelForm if company_id == 2 else forms.CancelForm)(request.POST)
     if action=='stop':
         try:
-            services.stop_recurrence(actor=request.user,pk=pk)
+            services.stop_recurrence(actor=request.user,pk=pk,company_id=company_id)
             messages.success(request,'Novas ocorrências desabilitadas. As existentes foram preservadas.')
         except ValidationError as exc:messages.error(request,'; '.join(exc.messages))
-        return redirect('expense_detail',pk=pk)
+        return redirect(detail_url(company_id),pk=pk)
     if form.is_valid():
         try:
-            if action=='classify':services.reclassify(actor=request.user,pk=pk,**form.cleaned_data)
-            else:services.cancel_expense(actor=request.user,pk=pk,**form.cleaned_data)
-            messages.success(request,'Alteração registrada com histórico.');return redirect('expense_detail',pk=pk)
+            if action=='classify':services.reclassify(actor=request.user,pk=pk,company_id=company_id,**form.cleaned_data)
+            else:services.cancel_expense(actor=request.user,pk=pk,company_id=company_id,**form.cleaned_data)
+            messages.success(request,'Alteração registrada com histórico.');return redirect(detail_url(company_id),pk=pk)
         except (ValidationError,IntegrityError) as exc:form_error(form,exc)
-    return render(request,'expenses/form.html',{'title':'Revisar despesa','form':form,'button':'Confirmar'},status=400)
+    return render(request,'expenses/form.html',{'agro':company_id == 2,'title':'Revisar despesa','form':form,'button':'Confirmar'},status=400)
 
 
 @login_required
 @permission_required('core.manage_expense_rules',raise_exception=True)
 def configuration_list(request):
-    return render(request,'expenses/configuration.html',{'categories':Paginator(ChartOfAccount.objects.filter(company_id=1).select_related('parent'),40).get_page(request.GET.get('categories_page')),'rules':Paginator(ClassificationRule.objects.select_related('category'),30).get_page(request.GET.get('rules_page'))})
+    return render(request,'expenses/configuration.html',{'categories':Paginator(ChartOfAccount.objects.filter(company_id=1).select_related('parent'),40).get_page(request.GET.get('categories_page')),'rules':Paginator(ClassificationRule.objects.filter(company_id=1).select_related('category'),30).get_page(request.GET.get('rules_page'))})
 
 
 @login_required
 @permission_required('core.manage_expense_rules',raise_exception=True)
-def configuration_edit(request,kind,pk=None):
+@company_expense
+def configuration_edit(request,kind,pk=None,company_id=1):
     model,formclass,service=(ChartOfAccount,forms.CategoryForm,services.save_category) if kind=='category' else (ClassificationRule,forms.RuleForm,services.save_rule)
-    obj=get_object_or_404(model,company_id=1,pk=pk) if pk else None
-    form=formclass(request.POST or None,instance=obj)
+    obj=get_object_or_404(model,company_id=company_id,pk=pk) if pk else None
+    form=formclass(request.POST or None,instance=obj,company_id=company_id)
     if request.method=='POST' and form.is_valid():
         try:
-            service(actor=request.user,data=form.cleaned_data,pk=pk)
+            service(actor=request.user,data=form.cleaned_data,pk=pk,company_id=company_id)
             messages.success(request,'Configuração salva. Despesas anteriores foram preservadas.')
-            return redirect('expense_configuration')
+            return redirect('agro_chart' if company_id == 2 else 'expense_configuration')
         except (ValidationError,IntegrityError) as exc:form_error(form,exc)
-    return render(request,'expenses/form.html',{'title':'Categoria do plano de contas' if kind=='category' else 'Regra de classificação','form':form,'button':'Salvar configuração','help':'Códigos: 04, 04.01, 04.01.01. Categorias agrupadoras não recebem lançamentos. Regras seguem prioridade crescente e, em empate, ordem de cadastro; seleção manual prevalece.'})
+    return render(request,'expenses/form.html',{'agro':company_id == 2,'title':'Categoria do plano de contas' if kind=='category' else 'Regra de classificação','form':form,'button':'Salvar configuração','help':'Códigos: 04, 04.01, 04.01.01. Categorias agrupadoras não recebem lançamentos. Regras seguem prioridade crescente e, em empate, ordem de cadastro; seleção manual prevalece.'})
 
 
 @login_required
@@ -120,43 +155,49 @@ def report_api(request):
 
 @login_required
 @permission_required('core.operate_expenses',raise_exception=True)
-def recurrence(request,pk):
-    obj=get_object_or_404(Expense.objects.select_related('title','category','supplier'),pk=pk)
+@company_expense
+def recurrence(request,pk,company_id=1):
+    obj=get_object_or_404(Expense.objects.filter(company_id=company_id).select_related('title','category','supplier'),pk=pk)
+    if company_id == 2:
+        services.require_owner(request.user, 2, 'core.manage_recurrence')
     form=forms.RecurrenceForm(request.POST or None);rows=[]
     if request.method=='POST' and form.is_valid():
         try:
             if request.POST.get('action')=='confirm':
-                created=services.generate_recurrence(actor=request.user,pk=pk,months=form.cleaned_data['months'],preview_hash=form.cleaned_data['preview_hash'])
+                created=services.generate_recurrence(actor=request.user,pk=pk,company_id=company_id,months=form.cleaned_data['months'],preview_hash=form.cleaned_data['preview_hash'])
                 messages.success(request,f'{len(created)} despesas geradas. Ocorrências existentes não foram duplicadas.')
-                return redirect('expense_detail',pk=pk)
+                return redirect(detail_url(company_id),pk=pk)
             rows,hash_value=services.recurrence_preview(obj,form.cleaned_data['months'])
             form=forms.RecurrenceForm(initial={'months':form.cleaned_data['months'],'preview_hash':hash_value})
         except (ValidationError,IntegrityError) as exc:form_error(form,exc)
-    return render(request,'expenses/recurrence.html',{'expense':obj,'form':form,'rows':rows})
+    return render(request,'expenses/recurrence.html',{'agro':company_id == 2,'expense':obj,'form':form,'rows':rows})
 
 
 @login_required
-def expense_edit(request,pk):
+@company_expense
+def expense_edit(request,pk,company_id=1):
     master(request.user)
-    obj=get_object_or_404(Expense.objects.select_related('title'),pk=pk)
-    form=forms.ExpenseEditForm(request.POST if request.method=='POST' else None,instance=obj)
+    obj=get_object_or_404(Expense.objects.filter(company_id=company_id).select_related('title'),pk=pk)
+    form=forms.ExpenseEditForm(request.POST if request.method=='POST' else None,instance=obj,company_id=company_id,actor=request.user)
     if request.method=='POST' and form.is_valid():
         data=dict(form.cleaned_data)
         revision=data.pop('revision');title_revision=data.pop('title_revision');reason=data.pop('reason')
         try:
-            editing.edit_expense(actor=request.user,pk=pk,revision=revision,title_revision=title_revision,reason=reason,data=data)
+            editing.edit_expense(actor=request.user,pk=pk,company_id=company_id,revision=revision,title_revision=title_revision,reason=reason,data=data)
             messages.success(request,'Despesa atualizada com histórico. Pagamentos existentes foram preservados.')
-            return redirect('expense_detail',pk=pk)
+            return redirect(detail_url(company_id),pk=pk)
         except (ValidationError,IntegrityError) as exc:form_error(form,exc)
-    return render(request,'expenses/form.html',{'title':'Editar despesa','form':form,'expense_form':True,'button':'Salvar alterações',
+    return render(request,'expenses/form.html',{'agro':company_id == 2,'title':'Editar despesa','form':form,'expense_form':True,'button':'Salvar alterações',
         'help':'A edição altera esta despesa e sua obrigação. Pagamentos já realizados permanecem no histórico; o valor não pode ser menor que o principal liquidado. Alterar a conta prevista não transfere pagamentos anteriores. Ocorrências já geradas não são alteradas.'},status=400 if request.method=='POST' else 200)
 
 
-def revision_changes(entry):
+def revision_changes(entry, *, show_bank=True):
     labels={'description':'Descrição','amount':'Valor','document_date':'Documento','competence':'Competência',
         'supplier_id':'Fornecedor (ID)','counterparty':'Favorecido','category_snapshot':'Categoria',
         'cost_center':'Centro de custo','notes':'Observação','recurrence_enabled':'Recorrência',
         'due_date':'Vencimento','account_id':'Conta prevista (ID)'}
+    if not show_bank:
+        labels.pop('account_id')
     result=[]
     for section in ['expense','title'] if 'expense' in entry.before else [None]:
         before=entry.before.get(section) or {} if section else entry.before
@@ -176,42 +217,48 @@ def revision_changes(entry):
 
 @login_required
 @require_POST
-def expense_bulk_payment(request):
-    bulk.check_access(request.user)
+@company_expense
+def expense_bulk_payment(request, company_id=1):
+    bulk.check_access(request.user, company_id)
+    agro = company_id == 2
+    salt = 'expenses.bulk.agro' if agro else 'expenses.bulk'
     if request.POST.get('action')=='confirm':
         try:
-            payload=signing.loads(request.POST.get('preview',''),salt='expenses.bulk',max_age=1800)
+            payload=signing.loads(request.POST.get('preview',''),salt=salt,max_age=1800)
             if payload['actor']!=request.user.pk:raise signing.BadSignature()
             operations=bulk.settle_batch(actor=request.user,key=payload['key'],rows=payload['rows'],
-                account_id=payload['account'],date=date.fromisoformat(payload['date']))
+                account_id=payload['account'],company_id=company_id,date=date.fromisoformat(payload['date']))
             messages.success(request,f'{len(operations)} despesas baixadas na conta e data selecionadas. Categorias preservadas.')
-            return redirect('expenses')
+            return redirect('agro_expenses' if agro else 'expenses')
         except signing.BadSignature:
             error='Conferência inválida ou expirada. Selecione as despesas novamente.'
         except (ValidationError,IntegrityError) as exc:
             error='; '.join(exc.messages) if isinstance(exc,ValidationError) else 'Não foi possível concluir o lote. Nenhuma baixa nova foi gravada; confira novamente.'
-        return render(request,'expenses/bulk.html',{'error':error},status=400)
+        return render(request,'expenses/bulk.html',{'agro':agro,'error':error},status=400)
     form=forms.BulkPaymentForm(request.POST if request.POST.get('action')=='review' else None)
+    if agro:
+        from apps.finance.models import FinancialAccount
+        form.fields['account'].queryset = FinancialAccount.objects.filter(company_id=2, active=True)
     try:
         raw_ids=request.POST.getlist('expense_ids')
         purchase_ids=set(request.POST.getlist('purchase_titles'))
         if len(raw_ids)+len(purchase_ids)>100 or any(not pk.isascii() or not pk.isdecimal() or len(pk)>18 or int(pk)<1 for pk in [*raw_ids,*purchase_ids]):
             raise ValidationError('Seleção inválida: use até 100 despesas.')
         ids=[int(pk) for pk in raw_ids]
-        rows=bulk.selection(ids, [int(pk) for pk in purchase_ids])
+        rows=bulk.selection(ids, [int(pk) for pk in purchase_ids], company_id=company_id)
     except (ValueError,ValidationError) as exc:
-        return render(request,'expenses/bulk.html',{'error':'; '.join(exc.messages) if isinstance(exc,ValidationError) else 'Seleção inválida.'},status=400)
+        return render(request,'expenses/bulk.html',{'agro':agro,'error':'; '.join(exc.messages) if isinstance(exc,ValidationError) else 'Seleção inválida.'},status=400)
     token=None
     if request.POST.get('action')=='review' and form.is_valid():
         # Validate dates without writing; authoritative checks run again at confirmation.
         from apps.core.models import Company
         selected_date=form.cleaned_data['date'];account=form.cleaned_data['account']
-        if selected_date<max(Company.objects.get(pk=1).cutover_date,account.opening_date,max(obj.document_date for obj in rows)):
+        if selected_date<max(Company.objects.get(pk=company_id).cutover_date,account.opening_date,max(obj.document_date for obj in rows)):
             form.add_error('date','Data anterior ao corte, à abertura da conta ou ao documento de uma despesa.')
         else:
             token=signing.dumps({'actor':request.user.pk,'key':str(uuid4()),'rows':bulk.preview_rows(rows),
-                                'account':account.pk,'date':selected_date.isoformat()},salt='expenses.bulk')
-    return render(request,'expenses/bulk.html',{'form':form,'rows':rows,'total':sum((obj.title.remaining for obj in rows),Decimal(0)),
+                                'account':account.pk,'date':selected_date.isoformat()},salt=salt)
+    return render(request,'expenses/bulk.html',{'agro':agro,'form':form,'rows':rows,'total':sum((obj.title.remaining for obj in rows),Decimal(0)),
         'preview':token,'future':form.is_bound and form.is_valid() and form.cleaned_data['date']>timezone.localdate()})
 
 
@@ -278,24 +325,23 @@ def agro_chart(request, pk=None):
         else:
             messages.success(request, 'Categoria da Agro salva.')
             return redirect('agro_chart')
-    return render(request, 'expenses/agro_chart.html', {'form':form, 'editing':bool(pk), 'accounts':accounts})
+    rules = ClassificationRule.objects.filter(company_id=2).select_related('category').order_by('priority', 'pk')
+    return render(request, 'expenses/agro_chart.html', {
+        'form':form, 'editing':bool(pk), 'accounts':accounts,
+        'rules': Paginator(rules, 30).get_page(request.GET.get('rules_page'))})
 
 
 @login_required
 @require_GET
 def agro_expenses(request):
-    from .purchase_rows import purchase_rows
-    scope = getattr(request, 'company_scope', None)
-    if not scope or scope.group or scope.company_ids != (2,):
-        raise PermissionDenied
+    services.require_owner(request.user, 2)
     check_read(request.user)
     form = forms.AgroExpenseFilter(selectors.list_filters(request.GET))
-    rows = []
-    if form.is_valid():
-        data = form.cleaned_data
-        rows = sorted(purchase_rows(data, *selectors.period_dates(data), company_id=2),
-                      key=lambda row: (row.due or date.max, row.competence, row.pk))
+    rows = selectors.ledger(form.cleaned_data, company_id=2) if form.is_valid() else []
+    summary = selectors.ledger_summary(rows)
     return render(request, 'expenses/agro_list.html', {
         'form': form, 'page': Paginator(rows, 40).get_page(request.GET.get('page')),
-        'amount': sum(row.amount for row in rows), 'paid': sum(row.paid for row in rows),
-        'pending': sum(row.pending for row in rows)})
+        'can_bulk': request.user.has_perms(['core.operate_expenses', 'core.view_finance',
+                                            'core.operate_finance', 'core.pay_titles']),
+        'amount': summary['total'], 'paid': summary['settled'], 'pending': summary['pending'],
+        'summary': summary})

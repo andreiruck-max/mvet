@@ -30,7 +30,7 @@ def period_dates(data):
 
 def expenses(data, *, company_id=1):
     rows=Expense.objects.filter(company_id=company_id).select_related('category','title','supplier')
-    if data.get('origin') == 'Compra':
+    if data.get('origin') == 'Compra' or data.get('invoice'):
         return rows.none()
     if data.get('origin') in ('Manual','Recorrente'):
         rows=rows.filter(recurrence_of__isnull=data['origin']=='Manual')
@@ -103,18 +103,18 @@ def expense_summary(rows):
 
 
 
-def ledger(data):
+def ledger(data, *, company_id=1):
     from datetime import date
     from .purchase_rows import purchase_rows
-    rows = list(expenses(data))
+    rows = list(expenses(data, company_id=company_id))
     for row in rows:
         row.origin = 'Recorrente' if row.recurrence_of_id else 'Manual'
         row.due = row.title.due_date if row.title_id else None
         row.paid = row.title.settled if row.title_id else 0
-        row.pending = row.title.remaining if row.title_id else 0
+        row.pending = row.title.remaining if row.title_id and row.status == 'ACTIVE' else 0
         row.situation = ('Cancelada' if row.status == 'CANCELLED' else
                          row.title.display_status if row.title_id else 'Sem movimento financeiro')
-    rows.extend(purchase_rows(data, *period_dates(data)))
+    rows.extend(purchase_rows(data, *period_dates(data), company_id=company_id))
     rows.sort(key=lambda r:(r.competence,r.pk), reverse=True)
     if data.get('status') in ('pending','overdue'):
         rows.sort(key=lambda r:r.due or date.max)

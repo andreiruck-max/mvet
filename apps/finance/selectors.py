@@ -32,21 +32,36 @@ def with_statement_details(rows):
     )
 
 
-def pending_cash_titles(end):
-    return Title.objects.filter(company_id=1,status='OPEN', settled__lt=F('amount'), due_date__lte=end).annotate(
-        forecast_account_id=Case(When(due_payment__enabled=True, then=F('due_payment__account_id')),
-                                 default=F('account_id')))
+def pending_cash_titles(end, *, company_id=1):
+    face = F('amount')
+    if company_id == 2:
+        from django.db.models import OuterRef, Subquery
+        from django.db.models.functions import Coalesce
+        from apps.sales.models import AgroReturn
+        # Aggregate separately so two returns cannot multiply a title in the daily totals.
+        returns = AgroReturn.objects.filter(
+            title_id=OuterRef('pk'), operation__reversal=None
+        ).order_by().values('title_id').annotate(value=Sum('amount')).values('value')
+        face = F('amount') - Coalesce(Subquery(returns), ZERO)
+    account = Case(When(due_payment__enabled=True, then=F('due_payment__account_id')),
+                   default=F('account_id'))
+    if company_id == 2:
+        # Do not drop outstanding Agro payments when the designated bank is deactivated.
+        account = Case(When(account__active=True, then=F('account_id')), default=None)
+    return Title.objects.filter(company_id=company_id, status='OPEN', due_date__lte=end).annotate(
+        forecast_amount=face - F('settled')).filter(forecast_amount__gt=0).annotate(
+        forecast_account_id=account)
 
 
-def daily_cash(start,end,account_id=None, *, active_only=False):
+def daily_cash(start,end,account_id=None, *, active_only=False, company_id=1, include_forecast=True):
     """Bounded report. Actual ledger is immutable; balances are derived, never cached."""
     today=timezone.localdate()
-    accounts=Account.objects.filter(company_id=1,opening_date__lte=end)
+    accounts=Account.objects.filter(company_id=company_id,opening_date__lte=end)
     if active_only: accounts=accounts.filter(active=True)
     if account_id: accounts=accounts.filter(pk=account_id)
     accounts=list(accounts)
     ids=[a.pk for a in accounts]
-    posted=Entry.objects.filter(account_id__in=ids,operation__status='POSTED',operation__date__lte=end)
+    posted=Entry.objects.filter(company_id=company_id,account_id__in=ids,operation__status='POSTED',operation__date__lte=end)
     prior={r['account_id']:r['total'] for r in posted.filter(operation__date__lt=start).values('account_id').annotate(total=Sum('amount'))}
     movements=defaultdict(lambda:[ZERO,ZERO])
     for row in posted.filter(operation__date__gte=start).values('account_id','operation__date').annotate(credit=Sum('amount',filter=Q(amount__gt=0)),debit=Sum('amount',filter=Q(amount__lt=0))):
@@ -56,18 +71,25 @@ def daily_cash(start,end,account_id=None, *, active_only=False):
     forecast_debits=defaultdict(lambda:ZERO)
     opening_dates={a.pk:a.opening_date for a in accounts}
     # Overdue forecasts roll forward to today; history is only actual cash.
-    for row in Entry.objects.filter(account_id__in=ids,operation__date__lte=end).filter(Q(operation__status='PLANNED')).values('account_id','operation__date').annotate(total=Sum('amount'),credit=Sum('amount',filter=Q(amount__gt=0)),debit=Sum('amount',filter=Q(amount__lt=0))):
+    planned = Entry.objects.filter(company_id=company_id, account_id__in=ids,
+                                   operation__date__lte=end, operation__status='PLANNED')
+    if not include_forecast:
+        planned = planned.none()
+    for row in planned.values('account_id','operation__date').annotate(total=Sum('amount'),credit=Sum('amount',filter=Q(amount__gt=0)),debit=Sum('amount',filter=Q(amount__lt=0))):
         date=max(row['operation__date'],today)
         if date<=end:
             forecast[(row['account_id'],date)]+=row['total']
             forecast_credits[(row['account_id'],date)]+=row['credit'] or ZERO
             forecast_debits[(row['account_id'],date)]-=row['debit'] or ZERO
-    pending = pending_cash_titles(end)
     unallocated = {'pay': ZERO, 'receive': ZERO}
-    forecast_titles = pending.filter(Q(forecast_account_id__in=ids) | Q(forecast_account_id__isnull=True))
-    for row in forecast_titles.order_by().values('forecast_account_id', 'due_date').annotate(
-            receive=Sum(F('amount')-F('settled'), filter=Q(direction='RECEIVE')),
-            pay=Sum(F('amount')-F('settled'), filter=Q(direction='PAY'))):
+    forecast_titles = []
+    if include_forecast:
+        forecast_titles = pending_cash_titles(end, company_id=company_id).filter(
+            Q(forecast_account_id__in=ids) | Q(forecast_account_id__isnull=True)
+        ).order_by().values('forecast_account_id', 'due_date').annotate(
+            receive=Sum('forecast_amount', filter=Q(direction='RECEIVE')),
+            pay=Sum('forecast_amount', filter=Q(direction='PAY')))
+    for row in forecast_titles:
         bank = row['forecast_account_id']
         received, paid = row['receive'] or ZERO, row['pay'] or ZERO
         if bank is None:
@@ -105,9 +127,9 @@ def daily_cash(start,end,account_id=None, *, active_only=False):
     return result, unallocated
 
 
-def cash_summary(start, end, account_id=None, *, active_only=False):
+def cash_summary(start, end, account_id=None, *, active_only=False, company_id=1):
     """Period endpoint, independent of pagination; company includes unassigned debts."""
-    rows, unallocated = daily_cash(start, end, account_id, active_only=active_only)
+    rows, unallocated = daily_cash(start, end, account_id, active_only=active_only, company_id=company_id)
     return summarize_cash(rows, unallocated, end, account_id)
 
 
@@ -242,3 +264,15 @@ def classified_cash_report(data):
             group[key] += row[key]
             totals[key] += row[key]
     return dict(rows=rows, totals=totals, by_category=sorted(by_category.items()))
+
+
+def group_daily_balances(start, end):
+    """Realized active-account balances only. Do not create a synthetic intercompany receipt."""
+    dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    companies = []
+    for pk in (1, 2):
+        rows, _ = daily_cash(start, end, active_only=True, company_id=pk, include_forecast=False)
+        _, days = cash_matrix(rows, dates, mode='actual')
+        companies.append(days)
+    return [dict(date=a['date'], primary=a['balance'], agro=b['balance'],
+                 total=a['balance'] + b['balance']) for a, b in zip(*companies)]

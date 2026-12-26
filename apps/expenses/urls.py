@@ -2,6 +2,16 @@ from django.urls import path
 from . import views
 
 urlpatterns=[
+    path('agro/baixar-lote/', views.expense_bulk_payment, {'company_id':2}, name='agro_expense_bulk'),
+    path('agro/nova/', views.expense_new, {'company_id':2}, name='agro_expense_new'),
+    path('agro/regras/nova/', views.configuration_edit, {'company_id':2,'kind':'rule'}, name='agro_expense_rule_new'),
+    path('agro/regras/<int:pk>/', views.configuration_edit, {'company_id':2,'kind':'rule'}, name='agro_expense_rule_edit'),
+    path('agro/<int:pk>/', views.expense_detail, {'company_id':2}, name='agro_expense_detail'),
+    path('agro/<int:pk>/editar/', views.expense_edit, {'company_id':2}, name='agro_expense_update'),
+    path('agro/<int:pk>/classificar/', views.expense_action, {'company_id':2,'action':'classify'}, name='agro_expense_classify'),
+    path('agro/<int:pk>/cancelar/', views.expense_action, {'company_id':2,'action':'cancel'}, name='agro_expense_cancel'),
+    path('agro/<int:pk>/recorrencia/', views.recurrence, {'company_id':2}, name='agro_expense_recurrence'),
+    path('agro/<int:pk>/parar/', views.expense_action, {'company_id':2,'action':'stop'}, name='agro_expense_stop'),
     path('agro/compras/<int:pk>/',views.purchase_allocation,{'company_id':2},name='agro_expense_edit'),
     path('agro/compras/',views.agro_expenses,name='agro_expenses'),
     path('agro/plano/',views.agro_chart,name='agro_chart'),

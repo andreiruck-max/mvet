@@ -816,6 +816,14 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertEqual([result.context[k] for k in ('amount','paid','pending')],[50,20,30])
         self.assertNotContains(self.client.get(report,{'status':'paid'}),'Caixas')
         self.assertNotContains(self.client.get(report,{'invoice':order.pk+1}),'Caixas')
+        batch = reverse('agro_expense_bulk')
+        review = self.client.post(batch, dict(company='2', action='review', date=title.date,
+            account=account.pk, purchase_titles=[title.pk, title.pk]))
+        self.assertEqual(review.context['total'], 90)
+        self.assertRedirects(self.client.post(batch, dict(company='2', action='confirm',
+            preview=review.context['preview'])), report)
+        self.assertEqual(FinancialEntry.objects.count(), 2)
+        self.assertContains(self.client.get(report, {'status':'paid'}), 'Caixas')
         self.select('1')
         self.assertEqual(self.client.get(report).status_code,403)
 
