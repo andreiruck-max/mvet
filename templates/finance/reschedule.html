@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Renegociar vencimentos · Agro{% endblock %}
+{% block content %}
+<a href="{% url 'agro_receivable' title.sale_id %}">Voltar ao recebível</a>
+<h1>Renegociar vencimentos · Agro</h1>
+<p>{{ title.description }} · {{ title.counterparty }} · Saldo R$ {{ title.remaining|floatformat:2 }}</p>
+<section class="panel">
+<form method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+{% if preview %}
+<h2>Confira as alterações</h2>
+<p>{{ preview.reason }}</p>
+{% include 'finance/schedule_changes.html' with agreement=preview %}
+<p>Apenas os vencimentos acima mudam. Valores e baixas permanecem iguais. Prévia válida por 30 minutos.</p>
+<input type="hidden" name="token" value="{{ token }}">
+<button name="action" value="confirm">Confirmar acordo</button>
+<a href="{% url 'agro_reschedule' title.sale_id %}">Refazer prévia</a>
+{% else %}
+<p>Use datas crescentes a partir de {{ title.date|date:'d/m/Y' }}. Parcelas sem saldo ficam bloqueadas.</p>
+{{ form.non_field_errors }}{{ form.revision }}{{ form.revision.errors }}
+<div class="table-wrap"><table><thead><tr><th>Parcela</th><th>Saldo</th><th>Atual</th><th>Novo vencimento</th></tr></thead>
+<tbody>{% for row in form.rows %}<tr><td>{{ row.field.label_tag }}</td><td>R$ {{ row.balance|floatformat:2 }}</td>
+<td>{{ row.due|date:'d/m/Y' }}</td><td>{{ row.field }}{{ row.field.errors }}</td></tr>{% endfor %}</tbody></table></div>
+<p>{{ form.reason.label_tag }} {{ form.reason }} {{ form.reason.errors }}</p>
+<button>Conferir acordo</button>
+{% endif %}</form></section>
+{% endblock %}

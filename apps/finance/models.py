@@ -137,7 +137,8 @@ class FinancialTitle(models.Model):
     @property
     def next_due(self):
         if not self.receipt_plan:
-            return self.due_date
+            from .installments import effective_dates
+            return effective_dates(self)[0]
         from .installments import breakdown
         return next((part['due'] for part in breakdown(self) if part['balance']), None)
 
@@ -237,3 +238,26 @@ class DuePayment(models.Model):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='finance_due_payment_primary_transition')]
+
+
+class ReceiptReschedule(models.Model):
+    title = models.ForeignKey(FinancialTitle, on_delete=models.PROTECT, related_name='reschedules')
+    revision = models.PositiveIntegerField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reason = models.CharField(max_length=300)
+    before = models.JSONField()
+    after = models.JSONField()
+    balances = models.JSONField()
+
+    class Meta:
+        default_permissions = ()
+        ordering = ['-revision']
+        constraints = [models.UniqueConstraint(fields=['title','revision'], name='unique_receipt_reschedule')]
+
+    @property
+    def changes(self):
+        from datetime import date
+        for number, (old, new, balance) in enumerate(zip(self.before, self.after, self.balances), 1):
+            if old != new:
+                yield number, date.fromisoformat(old), date.fromisoformat(new), Decimal(balance)

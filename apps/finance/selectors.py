@@ -48,7 +48,12 @@ def pending_cash_titles(end, *, company_id=1):
     if company_id == 2:
         # Do not drop outstanding Agro payments when the designated bank is deactivated.
         account = Case(When(account__active=True, then=F('account_id')), default=None)
-    return Title.objects.filter(company_id=company_id, status='OPEN', due_date__lte=end).annotate(
+    horizon = Q(due_date__lte=end)
+    if company_id == 2:
+        from django.db.models import Exists
+        from .models import ReceiptReschedule
+        horizon |= Exists(ReceiptReschedule.objects.filter(title_id=OuterRef('pk')))
+    return Title.objects.filter(horizon, company_id=company_id, status='OPEN').annotate(
         forecast_amount=face - F('settled')).filter(forecast_amount__gt=0).annotate(
         forecast_account_id=account)
 
@@ -88,8 +93,8 @@ def daily_cash(start,end,account_id=None, *, active_only=False, company_id=1, in
         if company_id == 2:
             from .installments import expand
             from itertools import chain
-            split = pending.exclude(receipt_plan=[]).annotate(returned_total=F('amount')-F('settled')-F('forecast_amount'))
-            pending = pending.filter(receipt_plan=[])
+            split = pending.filter(source='sale').annotate(returned_total=F('amount')-F('settled')-F('forecast_amount'))
+            pending = pending.exclude(source='sale')
         forecast_titles = pending.filter(
             Q(forecast_account_id__in=ids) | Q(forecast_account_id__isnull=True)
         ).order_by().values('forecast_account_id', 'due_date').annotate(

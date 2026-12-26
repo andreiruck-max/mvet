@@ -22,7 +22,15 @@
 <button name="action" value="register">Registrar título</button></form></section>
 {% else %}
 <h1>{{ title.description }}</h1>
-<p>{{ title.counterparty }} {% if parts %}· {{ parts|length }} parcelas{% else %}· Vencimento {{ title.due_date|date:'d/m/Y' }}{% endif %} · {{ title.display_status }}</p>
+{% if request.user.is_superuser and can_receive and title.status == 'OPEN' and title.remaining %}
+<a href="{% url 'agro_reschedule' title.sale_id %}">Renegociar vencimentos</a>
+{% endif %}
+{% if history %}<details class="panel"><summary>Histórico de renegociações ({{ history|length }})</summary>
+{% for agreement in history %}
+<p>{{ agreement.created_at|date:'d/m/Y H:i' }} · {{ agreement.actor }} · {{ agreement.reason }}</p>
+{% include 'finance/schedule_changes.html' %}
+{% endfor %}</details>{% endif %}
+<p>{{ title.counterparty }} {% if parts %}· {{ parts|length }} parcelas{% else %}· Vencimento {{ title.next_due|date:'d/m/Y' }}{% endif %} · {{ title.display_status }}</p>
 {% if parts %}<section class="panel"><h2>Parcelas</h2>
 <div class="table-wrap"><table><thead><tr><th>Nº</th><th>Vencimento</th><th>Valor</th><th>Baixado</th><th>Saldo</th></tr></thead>
 <tbody>{% for part in parts %}<tr><td>{{ part.number }}</td><td>{{ part.due|date:'d/m/Y' }}</td>

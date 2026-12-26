@@ -1,3 +1,5 @@
+MVet 3.0 — ADR 0134. Renegociação de datas da Agro e acompanhamento dos saldos antecipados e prorrogados implementados. O contrato original permanece disponível. Alterar o valor ou a quantidade de parcelas exige decisão própria sobre realocação de baixas e estornos. Pendente homologação com dados representativos.
+
 MVet 3.0 — ADR 0133. Parcelamento de novos recebíveis, agenda de cobrança e exportações da Agro implementados. Mantidos os vencimentos históricos. Renegociação de planos já registrados e homologação com dados reais permanecem fora desta entrega.
 
 MVet 3.0 — Despesas manuais e recorrentes da Agro, regras próprias, revisão, baixa individual e em lote, fluxo diário realizado e previsto da Agro e saldos realizados do Grupo implementados na ADR 0131. Pendem a conciliação bancária pela conexão da Agro, a avaliação dos recebíveis com vencimentos independentes e a homologação em base representativa. As entradas abaixo registram o estado de cada entrega na época.

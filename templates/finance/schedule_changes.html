@@ -1,0 +1,3 @@
+<ul>{% for number, old, new, balance in agreement.changes %}
+<li>Parcela {{ number }} · R$ {{ balance|floatformat:2 }} em aberto · de {{ old|date:'d/m/Y' }} para {{ new|date:'d/m/Y' }}</li>
+{% endfor %}</ul>
