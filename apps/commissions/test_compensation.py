@@ -62,6 +62,11 @@ class CompensationTests(Fixture, TestCase):
                 self.assertEqual(data['Saldo devedor anterior'], D(debt))
                 self.assertEqual(data['Compensações realizadas'], min(D(credit), D(debt)))
                 self.assertEqual(data['Saldo devedor a transportar'], D(residual))
+                from .statements import project
+                people, events, start, end = monthly(self.actor, later, self.payee, 'all', statement_export=True)
+                statement = project(people[0], events, start, end, 'payment')
+                origins = next(s.rows for s in statement[2] if s.title == 'Compensações de pagamentos')
+                self.assertEqual(origins[0][-3:], [D(debt), min(D(credit), D(debt)), D(residual)])
                 with self.assertRaises(ValidationError):
                     self.payment(credit, date=later)
         with patch('django.utils.timezone.localdate', return_value=later):
@@ -163,3 +168,19 @@ class CompensationTests(Fixture, TestCase):
         self.assertEqual(self.report(self.today)['total'], 0)
         self.assertEqual(Payment.objects.count(), 1)
         self.assertFalse(FinancialEntry.objects.exists())
+
+    def test_statement_revisions_and_residual(self):
+        from .statements import project
+        from .statement_pdf import render
+        self.payment('43.88')
+        self.tax('10')
+        self.tax('11')
+        rows, events, start, end = monthly(self.actor,self.today,self.payee,'all',statement_export=True)
+        report = project(rows[0],events,start,end,'audit')
+        sections = {b.title:b for b in report[2]}
+        change, = sections['Ajustes consolidados'].rows
+        self.assertEqual(change[-3:-1], ['5,0000%','11,0000%'])
+        self.assertEqual(change[-1],-rows[0]['debt'])
+        self.assertEqual(sections['Compensações de pagamentos'].rows[0][-1],rows[0]['debt'])
+        self.assertEqual(len(sections['Revisões individuais'].rows),2)
+        self.assertTrue(render([report],'Empresa').startswith(b'%PDF'))

@@ -157,7 +157,8 @@ def monthly(request):
             from django.http import HttpResponseBadRequest
             try:
                 return export_monthly(request, form.cleaned_data['month'], form.cleaned_data.get('payee'),
-                                      report_type=form.cleaned_data['report_type'], status=form.cleaned_data['status'])
+                                      report_type=form.cleaned_data['report_type'], status=form.cleaned_data['status'],
+                                      options={k: form.cleaned_data[k] for k in ('products','parts','history')})
             except ValidationError as exc:
                 return HttpResponseBadRequest('; '.join(exc.messages))
         rows,events,start,end=q.monthly(request.user,form.cleaned_data['month'],form.cleaned_data.get('payee'),form.cleaned_data['status'])
