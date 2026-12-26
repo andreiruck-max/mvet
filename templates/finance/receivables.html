@@ -3,6 +3,7 @@
 {% block content %}
 <header class="page-heading"><div><p class="eyebrow">MVet Agro · Financeiro</p><h1>Contas a receber</h1></div>
 {% if mode == 'open' %}<strong>Saldo em aberto R$ {{ total|floatformat:2 }}</strong>{% endif %}</header>
+<p><a class="button" href="?mode=due&amp;q={{ q|urlencode }}">Agenda de cobrança</a></p>
 <form class="actions" method="get">
 <label>Exibir <select name="mode">
 <option value="open">Em aberto</option>
@@ -22,7 +23,7 @@
 {% else %}
 <td><a href="{% url 'agro_receivable' row.sale_id %}">{{ row.description }}</a></td>
 <td>{{ row.counterparty|default:'—' }}</td><td>{{ row.date|date:'d/m/Y' }}</td><td>R$ {{ row.amount|floatformat:2 }}</td>
-<td>{{ row.due_date|date:'d/m/Y' }}</td><td>R$ {{ row.returned_amount|floatformat:2 }}</td><td>R$ {{ row.settled|floatformat:2 }}</td>
+<td>{{ row.next_due|date:'d/m/Y'|default:'—' }}{% if row.receipt_plan %} · {{ row.receipt_plan|length }} parcelas{% endif %}</td><td>R$ {{ row.returned_amount|floatformat:2 }}</td><td>R$ {{ row.settled|floatformat:2 }}</td>
 <td>{% if row.customer_credit %}Crédito R$ {{ row.customer_credit|floatformat:2 }}{% elif row.status == 'OPEN' %}R$ {{ row.remaining|floatformat:2 }}{% else %}—{% endif %}</td><td>{{ row.display_status }}</td>
 {% endif %}</tr>{% empty %}<tr><td colspan="{% if mode == 'new' %}4{% else %}9{% endif %}">Nenhum resultado para estes filtros.</td></tr>{% endfor %}</tbody></table></div>
 <nav class="actions">{% if page.has_previous %}<a href="?mode={{ mode }}&q={{ q|urlencode }}&page={{ page.previous_page_number }}">Anterior</a>{% endif %}

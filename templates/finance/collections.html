@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Agenda de cobrança · MVet Agro{% endblock %}
+{% block content %}
+<a href="{% url 'agro_receivables' %}">Contas a receber</a>
+<h1>Agenda de cobrança · MVet Agro</h1>
+<form class="panel filter-form" method="get"><input type="hidden" name="mode" value="due">
+<label>NF ou cliente <input name="q" value="{{ q }}" maxlength="120"></label>
+{{ form.as_p }}<button>Filtrar</button><a href="?mode=due">Limpar</a>{% if perms.core.export_finance %}
+<button name="export" value="xlsx">Exportar Excel</button>
+<button name="export" value="pdf">Exportar PDF</button>
+{% endif %}</form>
+{% if not form.errors %}
+<section class="grid">
+<article class="card"><h2>Vencidas</h2>R$ {{ totals.late|floatformat:2 }}</article>
+<article class="card"><h2>Vencem hoje</h2>R$ {{ totals.today|floatformat:2 }}</article>
+<article class="card"><h2>A vencer</h2>R$ {{ totals.future|floatformat:2 }}</article>
+</section>
+<p>{{ page.paginator.count }} vencimento(s) em aberto nos filtros · <strong>R$ {{ total|floatformat:2 }}</strong></p>
+<div class="panel table-wrap"><table>
+<thead><tr><th>Vencimento</th><th>Cliente</th><th>Venda e parcela</th><th>Situação</th><th>Saldo</th></tr></thead>
+<tbody>{% for line in page %}<tr><td>{{ line.due_date|date:'d/m/Y' }}</td>
+<td>{{ line.counterparty|default:'Sem cliente informado' }}</td>
+<td><a href="{% url 'agro_receivable' line.sale_id %}{% if line.term_number %}?parcela={{ line.term_number }}{% endif %}">{{ line.description }}</a></td>
+<td>{% if line.bucket == 'late' %}<strong>{{ line.days_late }} dia(s) em atraso</strong>{% elif line.bucket == 'today' %}Hoje{% else %}A vencer{% endif %}</td>
+<td>R$ {{ line.forecast_amount|floatformat:2 }}</td></tr>
+{% empty %}<tr><td colspan="5">Nenhuma cobrança em aberto nesses filtros.</td></tr>{% endfor %}
+</tbody></table></div>{% include 'finance/pagination.html' %}
+{% endif %}{% endblock %}

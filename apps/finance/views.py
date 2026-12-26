@@ -561,7 +561,10 @@ def agro_cash_flow(request):
                 pending = pending.filter(forecast_account_id=account_id)
             else:
                 context['unallocated'] = unallocated
-            context['page'] = Paginator(pending.order_by('due_date', 'pk'), 30).get_page(request.GET.get('page'))
+            from .installments import expand
+            pending = pending.annotate(returned_total=F('amount')-F('settled')-F('forecast_amount'))
+            lines = sorted(expand(pending, end), key=lambda t:(t.due_date,t.pk))
+            context['page'] = Paginator(lines, 30).get_page(request.GET.get('page'))
     return render(request, 'finance/agro_cash.html', context)
 
 

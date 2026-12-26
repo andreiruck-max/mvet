@@ -161,7 +161,7 @@ def require_payment_context(actor, company_id):
 
 
 @transaction.atomic
-def settle(*, actor, key, title_id, account_id, date, principal, interest, discount, actual, notes='', revision, company_id=1):
+def settle(*, actor, key, title_id, account_id, date, principal, interest, discount, actual, notes='', revision, company_id=1, receipt_number=None):
     require_payment_context(actor, company_id)
     require(actor,'core.operate_finance'); domain_lock()
     title = Title.objects.select_for_update().get(company_id=company_id,pk=title_id)
@@ -191,7 +191,10 @@ def settle(*, actor, key, title_id, account_id, date, principal, interest, disco
             raise ValidationError('O pagamento exige uma NF interempresa com transferência ativa.')
     principal=number(principal,CENT)
     interest,discount,actual=[number(v,CENT,zero=True) for v in [interest,discount,actual]]
-    key, fingerprint, existing = repeat(Operation,key,[actor.pk,title_id,account_id,date,principal,interest,discount,actual,notes,revision])
+    payload = [actor.pk,title_id,account_id,date,principal,interest,discount,actual,notes,revision]
+    if receipt_number is not None:
+        payload.append(receipt_number)
+    key, fingerprint, existing = repeat(Operation,key,payload)
     if existing: return existing
     if title.revision != revision: raise ValidationError('Título já foi atualizado. Reabra antes de liquidar.')
     if title.status!='OPEN' or not title.remaining: raise ValidationError('Título encerrado.')
@@ -199,12 +202,17 @@ def settle(*, actor, key, title_id, account_id, date, principal, interest, disco
     if not title.opening and date < title.date: raise ValidationError('Liquidação anterior à origem.')
     number(principal,CENT)
     for value in [interest,discount,actual]: number(value,CENT,zero=True)
+    if title.receipt_plan or receipt_number is not None:
+        from .installments import breakdown
+        part = next((p for p in breakdown(title) if p['number'] == receipt_number), None)
+        if not part or principal > part['balance']:
+            raise ValidationError('Confira a parcela e o saldo em aberto desse vencimento.')
     if principal > title.remaining: raise ValidationError('Principal excede o saldo pendente.')
     if discount > principal+interest or actual != principal+interest-discount:
         raise ValidationError('Valor efetivo deve ser principal + juros − desconto. Informe diferenças explicitamente.')
     if (interest or discount) and not notes.strip(): raise ValidationError('Explique juros, descontos ou retenções na observação.')
     account=account_for(account_id,date,company_id=company_id)
-    op=Operation(company_id=company_id,key=key,fingerprint=fingerprint,kind='SETTLEMENT',date=date,description=notes or title.description,title=title,principal=principal,interest=interest,discount=discount,actual=actual,actor=actor)
+    op=Operation(receipt_number=receipt_number,company_id=company_id,key=key,fingerprint=fingerprint,kind='SETTLEMENT',date=date,description=notes or title.description,title=title,principal=principal,interest=interest,discount=discount,actual=actual,actor=actor)
     op.full_clean(); op.save()
     if actual: Entry.objects.create(company_id=company_id,operation=op,account=account,amount=actual if title.direction=='RECEIVE' else -actual)
     before=title.settled; title.settled+=principal; title.revision+=1
@@ -359,7 +367,7 @@ def cancel_origin(actor, reason, **filters):
 
 
 @transaction.atomic
-def register_agro_receivable(*, actor, sale_id, revision, due_date):
+def register_agro_receivable(*, actor, sale_id, revision, due_date, extras=()):
     from apps.sales.models import Sale
     from apps.sales.tax_access import require_agro_configuration
     require_agro_configuration(actor, 'core.view_sales', 'core.view_finance',
@@ -371,16 +379,18 @@ def register_agro_receivable(*, actor, sale_id, revision, due_date):
     amount = sale.products_amount - sale.discount + sale.shipping_received
     if amount <= 0 or due_date < sale.date:
         raise ValidationError('Confira o valor positivo e o vencimento a partir da venda.')
+    from .installments import plan_for
+    plan = plan_for(due_date, amount, extras)
     previous = Title.objects.filter(company_id=2, sale=sale).first()
     if previous:
-        if previous.due_date != due_date or previous.amount - previous.returned_amount != amount or previous.status != 'OPEN':
+        if previous.receipt_plan != plan or previous.due_date != due_date or previous.amount - previous.returned_amount != amount or previous.status != 'OPEN':
             raise ValidationError('Já existe um título diferente para esta venda.')
         return previous
-    title = Title(company_id=2, sale=sale, source='sale', category='PRINCIPAL', actor=actor,
+    title = Title(receipt_plan=plan, company_id=2, sale=sale, source='sale', category='PRINCIPAL', actor=actor,
                   direction='RECEIVE', date=sale.date, due_date=due_date, amount=amount,
                   description=f'{sale.reference} · venda {sale.pk}', counterparty=sale.customer_name)
     title.full_clean()
     title.save()
     audit(actor, title, 'register_agro_receivable', {}, {
-        'company_id': 2, 'sale': sale.pk, 'due_date': str(due_date), 'amount': str(amount)})
+        'company_id': 2, 'sale': sale.pk, 'plan':plan, 'due_date': str(due_date), 'amount': str(amount)})
     return title

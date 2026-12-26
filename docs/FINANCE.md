@@ -1,3 +1,11 @@
+## Parcelas e agenda de cobrança da Agro
+
+Em **Contas a receber → Registrar título de venda**, selecione a venda e informe o primeiro vencimento. Para parcelar, use **Adicionar parcela** e informe a data e o valor de cada parcela adicional. Confira o valor calculado para a primeira antes de registrar. Uma venda de R$ 100 com R$ 65 no segundo vencimento deixa R$ 35 no primeiro. O plano fica fixo após o registro.
+
+Em **Agenda de cobrança**, filtre por cliente ou NF, intervalo de vencimento e situação. Abra a linha desejada para carregar a parcela e o saldo. Para recebimento parcial, ajuste principal e valor efetivo antes de confirmar. O estorno reabre o principal daquela parcela. Devoluções reduzem os últimos saldos em aberto primeiro. O fluxo previsto distribui os saldos nas respectivas datas. O realizado continua seguindo as baixas.
+
+Para exportar o resultado filtrado, use **Exportar Excel** ou **Exportar PDF**. Essas ações exigem permissão de exportação financeira. Consulte a ADR 0133.
+
 ## Caixa da Agro e do Grupo
 
 Abra **Financeiro → Fluxo de caixa** na Agro. A abertura mostra o realizado de hoje até 15 dias à frente. O cartão de hoje continua na data atual quando o período muda. Abra uma conta para conferir as entradas, saídas e o saldo diário ou consultar o extrato do período.
@@ -16,7 +24,7 @@ Em Financeiro → Contas a receber, abra Registrar título de venda. Filtre por 
 
 Para baixar, abra o título, selecione a conta da Agro e confira principal, juros, abatimento e entrada efetiva. Na baixa parcial, ajuste o principal e a entrada. Informe o motivo quando houver diferenças. O histórico permite estornar por operação. O extrato abre o título tanto pela baixa quanto pelo estorno.
 
-Cada venda admite um vencimento. O saldo em aberto desconta as baixas futuras reservadas. Consulte Todos os títulos para localizar recebimentos futuros, liquidados e cancelados. As baixas futuras só afetam o extrato na data indicada.
+Cada venda admite um título com até 60 vencimentos. O saldo em aberto desconta as baixas futuras reservadas. Consulte Todos os títulos para localizar recebimentos futuros, liquidados e cancelados. As baixas futuras só afetam o extrato na data indicada.
 
 Agro — Uma compra mista preserva o total devido ao fornecedor em suas parcelas. A parte de consumo é consultada em Despesas por competência. O pagamento é registrado uma vez em Contas a pagar.
 

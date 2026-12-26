@@ -84,11 +84,21 @@ def daily_cash(start,end,account_id=None, *, active_only=False, company_id=1, in
     unallocated = {'pay': ZERO, 'receive': ZERO}
     forecast_titles = []
     if include_forecast:
-        forecast_titles = pending_cash_titles(end, company_id=company_id).filter(
+        pending = pending_cash_titles(end, company_id=company_id)
+        if company_id == 2:
+            from .installments import expand
+            from itertools import chain
+            split = pending.exclude(receipt_plan=[]).annotate(returned_total=F('amount')-F('settled')-F('forecast_amount'))
+            pending = pending.filter(receipt_plan=[])
+        forecast_titles = pending.filter(
             Q(forecast_account_id__in=ids) | Q(forecast_account_id__isnull=True)
         ).order_by().values('forecast_account_id', 'due_date').annotate(
             receive=Sum('forecast_amount', filter=Q(direction='RECEIVE')),
             pay=Sum('forecast_amount', filter=Q(direction='PAY')))
+        if company_id == 2:
+            forecast_titles = chain(forecast_titles, (
+                dict(forecast_account_id=None, due_date=line.due_date, receive=line.forecast_amount, pay=ZERO)
+                for line in expand(split, end)))
     for row in forecast_titles:
         bank = row['forecast_account_id']
         received, paid = row['receive'] or ZERO, row['pay'] or ZERO
