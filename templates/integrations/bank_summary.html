@@ -1,0 +1,5 @@
+{% if banks %}{% if not online %}<small class="negative">Serviço de atualização sem sinal recente. Confira o bling-worker no Docker.</small>{% endif %}<div class="bank-summary">
+{% for bank in banks %}<a class="{{ bank.badge.css }}" href="{% url 'bling_bank_statement' bank.account.pk %}">
+<strong>{{ bank.badge.symbol }} {{ bank.account }}</strong> · {{ bank.badge.message }}
+<small>Última consulta concluída · {{ bank.badge.checked|date:'d/m/Y H:i'|default:'nenhuma' }}</small></a>{% endfor %}
+</div>{% else %}<small>Sem contas vinculadas ao Bling.</small>{% endif %}

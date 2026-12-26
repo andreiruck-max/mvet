@@ -1,4 +1,4 @@
-# 0135 — Recebimento em lote na agenda da Agro
+# 0136 — Recebimento em lote na agenda da Agro
 
 O operador com acesso financeiro, operação e recebimento no contexto individual da Agro seleciona até 40 vencimentos por página. A seleção é explícita e não se estende a outras páginas. Um lote usa uma conta ativa da Agro e uma data. Cada linha liquida somente o principal que continua aberto naquele vencimento. Valores parciais, juros, descontos e retenções continuam no formulário individual.
 

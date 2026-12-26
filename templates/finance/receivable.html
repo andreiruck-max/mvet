@@ -15,7 +15,7 @@
 <p>Para parcelar, informe os próximos vencimentos em ordem crescente. O restante fica na primeira parcela.</p>
 <div id="term-list">{% for term in terms %}<div class="form-grid">{{ term.as_p }}</div>{% endfor %}</div>
 <template id="new-term"><div class="form-grid">{{ terms.empty_form.as_p }}</div></template>
-<button type="button" id="add-term">Adicionar parcela</button>
+<button type="button" id="add-term" disabled>Adicionar parcela</button>
 <button type="button" id="remove-term">Remover última</button>
 <p role="status" id="first-value"></p></div>
 <script src="{% static 'receipt-plan.js' %}" defer></script>

@@ -5,6 +5,7 @@
 <nav class="actions"><a href="{% url 'agro_accounts' %}">Contas bancárias</a>
 <a href="{% url 'company_payables' %}">Contas a pagar</a>
 <a href="{% url 'agro_receivables' %}">Contas a receber</a></nav>
+{% include 'integrations/bank_overview.html' with company_id=2 %}
 <form method="get" class="panel filter-form">{{ form.as_p }}
 <button>Consultar</button><a href="{% url 'agro_cash_flow' %}">Limpar filtros</a></form>
 {% if not form.errors %}
