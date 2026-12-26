@@ -1,3 +1,9 @@
+## Renegociar vencimentos da Agro
+
+Em **Contas a receber**, abra a venda e use **Renegociar vencimentos** com o usuário master. Preencha as datas em ordem crescente, informe o motivo e clique em **Conferir acordo**. Confira as parcelas alteradas e o saldo de cada uma antes de **Confirmar acordo**. Se ocorrer uma baixa ou devolução durante a conferência, gere outra prévia. Consulte as mudanças em **Histórico de renegociações**.
+
+Na **Agenda de cobrança**, selecione **Prorrogado** e **Vencidas** para localizar acordos com atraso no novo prazo. **Antecipado** mostra cobranças trazidas para antes da data contratada. O Excel e o PDF usam os mesmos filtros e mostram a diferença em dias. Veja a ADR 0134.
+
 ## Parcelas e agenda de cobrança da Agro
 
 Em **Contas a receber → Registrar título de venda**, selecione a venda e informe o primeiro vencimento. Para parcelar, use **Adicionar parcela** e informe a data e o valor de cada parcela adicional. Confira o valor calculado para a primeira antes de registrar. Uma venda de R$ 100 com R$ 65 no segundo vencimento deixa R$ 35 no primeiro. O plano fica fixo após o registro.

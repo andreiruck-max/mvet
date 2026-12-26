@@ -226,6 +226,12 @@ class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
                 expect(page.locator('#first-value')).to_contain_text('35,00')
             page.get_by_role('button', name='Registrar título').click()
             if split:
+                page.get_by_role('link', name='Renegociar vencimentos').click()
+                page.locator('#id_due_2').fill((timezone.localdate()+timedelta(days=20)).isoformat())
+                page.locator('#id_reason').fill('Novo prazo')
+                page.get_by_role('button', name='Conferir acordo').click()
+                page.get_by_role('button', name='Confirmar acordo').click()
+                expect(page.get_by_text('Vencimentos renegociados.', exact=True)).to_be_visible()
                 expect(page.locator('#id_receipt_number')).to_have_value('1')
                 page.goto(self.live_server_url + reverse('agro_receivables') + '?mode=due')
                 page.get_by_role('link', name='parcela 2/2').click()

@@ -786,3 +786,136 @@ class ManualAgroTests(Fixture, TestCase):
         self.select('2')
         self.assertEqual(self.client.get(url,query).status_code,403)
         self.assertNotContains(self.client.get(url,{'mode':'due'}),'Exportar Excel')
+
+    def schedule(self, single=False):
+        data = self.prepare_terms()
+        if single:
+            data.update({'terms-TOTAL_FORMS':0, 'due_date':self.later})
+        self.assertRedirects(self.client.post(self.url, data), self.url)
+        self.change = reverse('agro_reschedule', args=[self.sale.pk])
+        self.proposal = dict(sales_company=2, revision=0, reason='Acordo de prazo',
+                             due_1=self.sale.date if single else self.later,
+                             due_2=self.later+(self.later-self.sale.date))
+        return FinancialTitle.objects.get()
+
+    def confirmation(self):
+        preview = self.client.post(self.change, self.proposal)
+        self.assertContains(preview, 'Confirmar acordo')
+        return dict(sales_company=2, action='confirm', token=preview.context['token'])
+
+    def test_reschedule_preview_history_replay_and_filter(self):
+        from django.db import DatabaseError, transaction
+        from apps.finance.models import FinancialEntry
+        title = self.schedule()
+        request = self.confirmation()
+        self.assertFalse(title.reschedules.exists())
+        self.client.post(self.change, dict(request,token=request['token']+'x'))
+        self.assertEqual(self.client.post(self.change, dict(request,sales_company=1)).status_code,409)
+        self.assertFalse(title.reschedules.exists())
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.change, request), self.url)
+        title.refresh_from_db()
+        self.assertEqual(title.revision,1)
+        self.assertEqual(title.due_date,self.sale.date)
+        self.assertEqual(title.next_due,self.later)
+        record = title.reschedules.get()
+        self.assertEqual(record.actor,self.actor)
+        self.assertContains(self.client.get(self.url),'Acordo de prazo')
+        self.assertFalse(FinancialEntry.objects.exists())
+        for action in [lambda: title.reschedules.update(reason='x'), record.delete]:
+            with self.assertRaises(DatabaseError), transaction.atomic():
+                action()
+        query = dict(mode='due',shift='changed',end=self.later)
+        page = self.client.get(reverse('agro_receivables'),query)
+        self.assertEqual(page.context['total'],35)
+        self.assertContains(page, 'Original ')
+        self.proposal.update(revision=1, due_1=self.sale.date)
+        self.client.post(self.change,self.confirmation())
+        self.assertEqual(title.reschedules.count(),2)
+        self.assertEqual(self.client.get(reverse('agro_receivables'),query).context['total'],0)
+
+    def test_reschedule_single_moves_cash_into_period(self):
+        from apps.finance.models import FinancialAccount
+        title = self.schedule(single=True)
+        today = self.sale.date
+        FinancialAccount.objects.create(company_id=2,name='Agro',kind='BANK',opening_date=today)
+        def closing(day):
+            return self.client.get(reverse('agro_cash_flow'),dict(mode='projected',start=today,end=day)).context['closing']
+        self.assertEqual(closing(today),0)
+        self.client.post(self.change,self.confirmation())
+        self.assertEqual(closing(today),100)
+        self.assertEqual(closing(self.later),100)
+        self.assertEqual(self.client.get(reverse('agro_receivables'),dict(mode='due',end=today)).context['total'],100)
+        title.refresh_from_db()
+        self.assertEqual(title.next_due,today)
+        self.assertEqual(title.due_date,self.later)
+
+    def test_reschedule_stale_receipt_permission_and_order(self):
+        from apps.finance.models import FinancialAccount
+        title = self.schedule()
+        today = self.sale.date
+        bank = FinancialAccount.objects.create(company_id=2,name='Agro',kind='BANK',opening_date=today)
+        for fields in [dict(due_2=today),dict(reason=' '),dict(due_1=today,due_2=self.later)]:
+            self.assertNotContains(self.client.post(self.change,dict(self.proposal,**fields)),'Confirmar acordo')
+        request = self.confirmation()
+        self.client.post(self.url,dict(action='receive',sales_company=2,key=uuid4(),revision=0,date=today,
+                         principal=35,actual=35,interest=0,discount=0,account=bank.pk,receipt_number=1))
+        self.client.post(self.change,request)
+        self.assertFalse(title.reschedules.exists())
+        self.proposal.update(revision=1)
+        self.client.post(self.change,self.confirmation())
+        self.assertEqual(title.reschedules.get().after[0],str(today))
+        UserCompanyAccess.objects.create(company_id=2,user=self.operator,rules={
+            'core.view_finance':True,'core.operate_finance':True,'core.receive_titles':True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.get(self.change).status_code,403)
+        self.assertEqual(self.client.post(self.change,request).status_code,403)
+
+    def test_reschedule_return_invalidates_preview(self):
+        title = self.schedule()
+        request = self.confirmation()
+        self.finish_return()
+        self.client.post(self.change,request)
+        self.assertFalse(title.reschedules.exists())
+
+    def test_rescheduled_partial_shows_only_principal_outstanding_in_exports(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        from apps.finance.models import FinancialAccount
+        title = self.schedule()
+        today = self.sale.date
+        bank = FinancialAccount.objects.create(company_id=2,name='Agro',kind='BANK',opening_date=today)
+        self.client.post(self.url,dict(action='receive',sales_company=2,key=uuid4(),revision=0,date=self.later,
+                         principal=10,actual=10,interest=0,discount=0,account=bank.pk,receipt_number=1))
+        self.proposal.update(revision=1)
+        self.client.post(self.change,self.confirmation())
+        self.assertEqual(title.reschedules.get().balances,['25.00','65.00'])
+        url = reverse('agro_receivables')
+        query = dict(mode='due',shift='extended',end=self.later)
+        page = self.client.get(url,query)
+        self.assertEqual(page.context['total'],25)
+        self.assertContains(page,'+7 dias')
+        self.assertEqual(self.client.get(url,dict(query,shift='earlier')).context['total'],0)
+        with ZipFile(BytesIO(self.client.get(url,dict(query,export='xlsx')).content)) as book:
+            sheet = book.read('xl/worksheets/sheet1.xml')
+            self.assertIn(b'Original', sheet)
+            self.assertIn(b'parcela 1/2', sheet)
+            self.assertNotIn(b'parcela 2/2',sheet)
+        self.assertTrue(self.client.get(url,dict(query,export='pdf')).content.startswith(b'%PDF'))
+
+    def test_reschedule_expiry_and_migration_preserves_history(self):
+        from importlib import import_module
+        from unittest.mock import patch
+        from django.db import connection, transaction, DatabaseError
+        title = self.schedule()
+        with patch('django.core.signing.time.time', return_value=1700000000):
+            old = self.confirmation()
+        self.client.post(self.change,old)
+        self.assertFalse(title.reschedules.exists())
+        self.client.post(self.change,self.confirmation())
+        migration = import_module('apps.finance.migrations.0021_receipt_reschedule').Migration
+        with self.assertRaisesRegex(DatabaseError,'Cannot remove receipt reschedule history'), transaction.atomic():
+            with connection.cursor() as cursor:
+                cursor.execute(migration.operations[-1].reverse_sql)
+        self.assertEqual(title.reschedules.count(),1)

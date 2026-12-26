@@ -18,7 +18,8 @@
 <p>{{ page.paginator.count }} vencimento(s) em aberto nos filtros · <strong>R$ {{ total|floatformat:2 }}</strong></p>
 <div class="panel table-wrap"><table>
 <thead><tr><th>Vencimento</th><th>Cliente</th><th>Venda e parcela</th><th>Situação</th><th>Saldo</th></tr></thead>
-<tbody>{% for line in page %}<tr><td>{{ line.due_date|date:'d/m/Y' }}</td>
+<tbody>{% for line in page %}<tr><td>{{ line.due_date|date:'d/m/Y' }}
+{% if line.original_due != line.due_date %}<br><small>Original {{ line.original_due|date:'d/m/Y' }} ({% if line.shift_days > 0 %}+{% endif %}{{ line.shift_days }} dias)</small>{% endif %}</td>
 <td>{{ line.counterparty|default:'Sem cliente informado' }}</td>
 <td><a href="{% url 'agro_receivable' line.sale_id %}{% if line.term_number %}?parcela={{ line.term_number }}{% endif %}">{{ line.description }}</a></td>
 <td>{% if line.bucket == 'late' %}<strong>{{ line.days_late }} dia(s) em atraso</strong>{% elif line.bucket == 'today' %}Hoje{% else %}A vencer{% endif %}</td>

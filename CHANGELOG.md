@@ -1,3 +1,5 @@
+MVet 3.0 — Renegociação de vencimentos da Agro com prévia, histórico, reflexo no caixa previsto e comparação com o contrato na agenda, Excel e PDF. Migração finance 0021. ADR 0134.
+
 MVet 3.0 — Parcelas de venda da Agro com baixas independentes, previsão diária, agenda de cobrança e relatórios em Excel e PDF. Migração finance 0020. ADR 0133.
 
 MVet 3.0 — A Agro registra despesas manuais e recorrentes por competência, aplica regras do próprio plano e permite baixas individuais e em lote com estorno. O caixa diário abre no realizado e desconta devoluções na previsão de recebíveis. O Grupo consulta os saldos realizados das duas empresas. Migrações expenses 0010 e finance 0019. ADR 0131.

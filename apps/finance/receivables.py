@@ -1,4 +1,5 @@
 """Explicit single-title collection for confirmed Agro sales."""
+from django.core import signing
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -17,12 +18,14 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from apps.accounts.company_access import has_company_permission
 from apps.sales.models import Sale
 from apps.sales.tax_access import require_agro_configuration
-from . import services, installments
+from . import services, installments, rescheduling
 from .forms import DateInput, ReverseForm, SettlementForm
-from .models import FinancialAccount, FinancialTitle, FinancialOperation
+from .models import FinancialAccount, FinancialTitle, FinancialOperation, ReceiptReschedule
 
 
 class CollectionFilter(forms.Form):
+    shift = forms.ChoiceField(label='Prazo em relação ao contrato', required=False, choices=[
+        ('', 'Todos'), ('changed', 'Alterado'), ('extended', 'Prorrogado'), ('earlier', 'Antecipado')])
     start = forms.DateField(label='Vencimento de', required=False, widget=DateInput())
     end = forms.DateField(label='Até', required=False, widget=DateInput())
     bucket = forms.ChoiceField(label='Situação', required=False, choices=[
@@ -44,10 +47,14 @@ def collections(request, rows, q):
         data = form.cleaned_data
         rows = rows.filter(status='OPEN', settled__lt=F('amount')-F('returned_total')).annotate(
             forecast_amount=F('amount')-F('settled')-F('returned_total'))
-        if data['end']:
-            rows = rows.filter(due_date__lte=data['end'])
         for line in installments.expand(rows, data.get('end')):
             if data['start'] and line.due_date < data['start']:
+                continue
+            if data['shift'] == 'changed' and line.due_date == line.original_due:
+                continue
+            line.shift_days = (line.due_date - line.original_due).days
+            if (data['shift'] == 'extended' and line.shift_days <= 0
+                    or data['shift'] == 'earlier' and line.shift_days >= 0):
                 continue
             line.days_late = (today - line.due_date).days
             line.bucket = 'late' if line.days_late > 0 else 'today' if not line.days_late else 'future'
@@ -207,6 +214,7 @@ def detail(request, pk):
                 messages.success(request, 'Recebimento registrado.')
                 return redirect('agro_receivable', pk=pk)
     return render(request, 'finance/receivable.html', {
+        'history':title.reschedules.select_related('actor'),
         'refund_key': uuid4(), 'refunds': title.refunds.select_related('reversal'),
         'can_refund': allowed(request.user, 'operate_finance', 'pay_titles'),
         'title': title, 'parts':parts, 'form': form, 'can_receive': can_receive,
@@ -248,10 +256,11 @@ def export_collections(request, lines, totals, fmt):
         return HttpResponse(f'Limite de {limit} parcelas. Reduza o período para exportar.', status=400)
     company = Company.objects.get(pk=2)
     dataset = Dataset('Agenda de cobrança da Agro',
-        ['Vencimento', 'Cliente', 'Venda e parcela', 'Atraso (dias)', 'Saldo (R$)'],
-        [[line.due_date, line.counterparty or '—', line.description, max(line.days_late, 0),
+        ['Vencimento', 'Original', 'Variação (dias)', 'Cliente', 'Venda e parcela', 'Atraso (dias)', 'Saldo (R$)'],
+        [[line.due_date, line.original_due, line.shift_days, line.counterparty or '—',
+          line.description, max(line.days_late, 0),
           line.forecast_amount] for line in lines],
-        notes=f'Saldos pendentes em {timezone.localdate():%d/%m/%Y}. Filtros da agenda aplicados.',
+        notes=f'Saldos pendentes em {timezone.localdate():%d/%m/%Y}. Variação positiva indica prorrogação e negativa indica antecipação. Atraso calculado pelo vencimento atual.',
         totals={'Vencidas':totals['late'], 'Vencem hoje':totals['today'],
                 'A vencer':totals['future'], 'Total em aberto':sum(totals.values())})
     content = (xlsx if fmt == 'xlsx' else pdf)(dataset, company.trade_name or company.name)
@@ -263,3 +272,46 @@ def export_collections(request, lines, totals, fmt):
     response['Cache-Control'] = 'private, no-store'
     response['X-Content-Type-Options'] = 'nosniff'
     return response
+
+
+class ScheduleForm(forms.Form):
+    revision = forms.IntegerField(widget=forms.HiddenInput)
+    reason = forms.CharField(label='Motivo do acordo', max_length=300)
+
+    def __init__(self, title, data=None):
+        super().__init__(data, initial={'revision':title.revision})
+        self.rows = rescheduling.terms(title)
+        for row in self.rows:
+            key = f"due_{row['number']}"
+            self.fields[key] = forms.DateField(widget=DateInput(), initial=row['due'],
+                                               disabled=not row['balance'], label=f"Parcela {row['number']}")
+            row['field'] = self[key]
+
+
+@login_required
+@require_http_methods(['GET','POST'])
+def reschedule(request, pk):
+    rescheduling.authorize(request.user)
+    conflict = stale(request)
+    if conflict:
+        return conflict
+    title = get_object_or_404(titles(), sale_id=pk, status='OPEN')
+    confirming = request.POST.get('action') == 'confirm'
+    form = ScheduleForm(title, None if confirming or request.method == 'GET' else request.POST)
+    context = {'title':title, 'form':form}
+    try:
+        if confirming:
+            rescheduling.confirm(request.user, pk, request.POST.get('token',''))
+            messages.success(request, 'Vencimentos renegociados.')
+            return redirect('agro_receivable', pk=pk)
+        if form.is_valid():
+            data = form.cleaned_data
+            dates = [data[row['field'].name] for row in form.rows]
+            plan = rescheduling.proposal(request.user, title, data['revision'], dates, data['reason'])
+            context.update(token=signing.dumps(plan, salt=rescheduling.SALT), preview=ReceiptReschedule(**plan))
+    except ValidationError as exc:
+        if confirming:
+            messages.error(request, ' '.join(exc.messages))
+            return redirect('agro_receivable', pk=pk)
+        form.add_error(None, exc)
+    return render(request, 'finance/reschedule.html', context)
