@@ -137,3 +137,5 @@ Compras e vendas têm consulta individual, filtro por número e atualização po
 Apuração líquida, filtros, detalhamento dos ajustes e exportações equivalentes à revisão do 2.0. Conferência histórica restrita à empresa principal. O grupo e a Agro não podem executar a ação nesta fase.
 
 Comissões sobre lucro em 15/12/2026 — Mesmo padrão automático nas vendas habilitadas, com canais da empresa principal e conferência dos valores fixos.
+
+26/12/2026 — Conferência horária de saldos e atualização em lote do PR #151. A fila respeita o CNPJ da conta e da conexão. O comando em tela é restrito à empresa ativa, com proteção contra troca de sessão. O bloqueio de rede do laboratório permanece.

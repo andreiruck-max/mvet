@@ -5,7 +5,7 @@
     const result = widget.querySelector('[data-bank-result]');
     const message = widget.querySelector('[data-bank-message]');
     const form = widget.querySelector('[data-bank-refresh]');
-    let timer, polls = 0;
+    let timer, previous;
     async function status() {
       const url = new URL(widget.dataset.statusUrl, location.origin);
       url.search = location.search;
@@ -13,14 +13,18 @@
       const response = await fetch(url, {credentials: 'same-origin', headers: {'Accept': 'application/json'}});
       if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error('Não foi possível verificar a atualização. O histórico salvo foi preservado.');
       const data = await response.json();
-      result.innerHTML = data.html;
-      if (data.busy && ++polls < 120) timer = setTimeout(() => status().catch(showError), 5000);
-      else if (data.busy) message.textContent = 'A consulta continua em segundo plano. Reabra a conta para acompanhar.';
-      else message.textContent = '';
+      if (previous !== data.html) result.innerHTML = previous = data.html;
+      message.textContent = '';
+      clearTimeout(timer);
+      timer = setTimeout(() => status().catch(showError), data.busy ? 5000 : 60000);
     }
-    function showError(error) { message.textContent = error.message || 'Falha na consulta. Histórico salvo preservado.'; }
+    function showError(error) {
+      message.textContent = error.message || 'Falha na consulta. Histórico salvo preservado.';
+      clearTimeout(timer);
+      timer = setTimeout(() => status().catch(showError), 30000);
+    }
     async function refresh(automatic) {
-      clearTimeout(timer); polls = 0;
+      clearTimeout(timer);
       if (!form) return;
       const body = new FormData(form);
       const filters = new URLSearchParams(location.search);

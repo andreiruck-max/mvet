@@ -221,3 +221,13 @@ body.action-modal-open { overflow: hidden; }
 [data-company] .sidebar nav a[aria-current="page"] {
     background: var(--brand); color: white; border-color: currentColor;
 }
+
+.bank-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,226px),1fr)); gap:6px; margin:6px 0 12px; }
+.bank-summary a { border:1px solid currentColor; border-radius:6px; padding:6px 9px; font-size:.84rem; overflow-wrap:anywhere; }
+.bank-summary small { display:block; color:var(--muted); font-weight:400; }
+.bank-busy {color:#2867bd}
+.bank-incomplete {color:#946509}
+.bank-stale {color:#586b81}
+.bank-failure {color:#993784}
+.bank-mismatch {color:#b32932}
+.bank-match {color:#16723b}

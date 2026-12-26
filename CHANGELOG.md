@@ -1,3 +1,5 @@
+26/12/2026 — Financeiro confere saldos Bling a cada hora, recupera lacunas e permite atualizar todas as contas vinculadas. Os indicadores mostram a última consulta e a diferença sem alterar o livro financeiro.
+
 MVet 3.0 — Renegociação de vencimentos da Agro com prévia, histórico, reflexo no caixa previsto e comparação com o contrato na agenda, Excel e PDF. Migração finance 0021. ADR 0134.
 
 MVet 3.0 — Parcelas de venda da Agro com baixas independentes, previsão diária, agenda de cobrança e relatórios em Excel e PDF. Migração finance 0020. ADR 0133.
