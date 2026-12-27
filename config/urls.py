@@ -1,3 +1,4 @@
+from apps.core.transition import panel as transition_panel
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import path, include
@@ -55,6 +56,7 @@ urlpatterns = [
     path("senha/", AuditedPasswordChangeView.as_view(), name="password_change"),
     path("", views.home, name="home"),
     path("configuracoes/", views.configuration, name="configuration"),
+    path("configuracoes/migracao/", transition_panel, name="transition"),
     path("indicadores/", reports.dashboard, name="dashboard"),
     path("relatorios/vendas/", reports.sales_sheet, name="sales_sheet"),
     path("relatorios/compras-a-pagar/", reports.purchase_payables, name="purchase_payables"),

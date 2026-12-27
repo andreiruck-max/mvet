@@ -659,3 +659,5 @@ MVet 3.0 — Consulta e conferência do extrato Bling da Agro por conta e CNPJ, 
 Exportação diária em PDF e Excel do realizado ou projetado por conta ou conjunto de contas ativas, com auditoria.
 
 Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e eventos pendentes.
+
+3.0 — Painel administrativo de migração, pedidos transacionais e registro de incidentes. Serviço desativado por padrão.

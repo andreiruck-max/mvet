@@ -78,3 +78,33 @@ class AuditLog(models.Model):
 class DashboardPreference(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     card_order = models.JSONField(default=list)
+
+
+class Transition(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    source_database = models.CharField(max_length=63)
+    checkpoint = models.CharField(max_length=17, blank=True)
+    revision = models.PositiveBigIntegerField(default=0)
+    last_success = models.DateTimeField(null=True)
+    heartbeat = models.DateTimeField(null=True)
+    lag_seconds = models.PositiveBigIntegerField(null=True)
+    pending = models.PositiveBigIntegerField(null=True)
+    inserted = models.PositiveBigIntegerField(default=0)
+    updated = models.PositiveBigIntegerField(default=0)
+    deleted = models.PositiveBigIntegerField(default=0)
+    rejected = models.PositiveBigIntegerField(default=0)
+    integrity = models.BooleanField(null=True)
+    failed = models.BooleanField(default=False)
+    command = models.CharField(max_length=10, blank=True)
+    closed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name='only_mercadovet_transition')]
+
+
+class TransitionIncident(models.Model):
+    created_at = models.DateTimeField(auto_now_add=True)
+    position = models.CharField(max_length=17)
+    reason = models.CharField(max_length=16, choices=[
+        ('conflict', 'Conflito de registros'), ('schema', 'Estrutura incompatível'),
+        ('connection', 'Falha de comunicação'), ('integrity', 'Inconsistência de dados')])

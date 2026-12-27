@@ -579,3 +579,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 - [ ] Conferir saldos exportados contra o histórico migrado no ponto de corte.
 
 - [x] Ensaio sintético de retomada do CDC após reinício do PostgreSQL (ADR 0138).
+
+- [x] Painel administrativo de transição e controle de pedidos (ADR 0140).
+- [ ] Conectar consumidor do ERP ao painel, homologar métricas, bloqueios e corte.
