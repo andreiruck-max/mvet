@@ -1,6 +1,10 @@
 # Paridade funcional do MVet 3.0
 
-Main auditada em 26/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
+Main auditada em 27/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
+
+## Revisão de 27/12/2026
+
+Sem avanço da main desde a revisão anterior. Repostos os testes de vendedor explícito em lançamento manual e por nota Bling do #209. O verificador lê a matriz do commit de destino e exige uma única referência completa. O ensaio histórico inclui a main auditada, além das versões anteriores. Paridade da Agro e sincronização contínua ainda em validação.
 
 ## Revisão incremental desde `2fe7b1a5653f5965907e0e8e7e10cf99541c034b`
 
