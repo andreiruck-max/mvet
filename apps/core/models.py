@@ -99,6 +99,7 @@ class Transition(models.Model):
     closed_at = models.DateTimeField(null=True)
 
     class Meta:
+        default_permissions = ()
         constraints = [models.CheckConstraint(condition=models.Q(id=1), name='only_mercadovet_transition')]
 
 
@@ -108,3 +109,6 @@ class TransitionIncident(models.Model):
     reason = models.CharField(max_length=16, choices=[
         ('conflict', 'Conflito de registros'), ('schema', 'Estrutura incompatível'),
         ('connection', 'Falha de comunicação'), ('integrity', 'Inconsistência de dados')])
+
+    class Meta:
+        default_permissions = ()
