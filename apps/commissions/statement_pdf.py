@@ -13,7 +13,7 @@ from reportlab.platypus import (BaseDocTemplate, Frame, LongTable, PageBreak, Pa
 from .statements import Section
 
 from contextvars import ContextVar
-_brand = ContextVar('statement_brand', default='#182450')
+_brand = ContextVar('statement_brand', default='#1B1C4A')
 INK = '#243650'
 MUTED = '#526783'
 RED = '#B42831'
@@ -102,7 +102,7 @@ def printable(s):
         yield Section(title,['Ref.']+[s.headers[i] for i in indices],rows,[.6]+[s.widths[i] for i in indices])
 
 
-def render(reports, company, *, brand='#182450'):
+def render(reports, company, *, brand='#1B1C4A'):
     token = _brand.set(brand)
     try:
         return _render(reports, company)

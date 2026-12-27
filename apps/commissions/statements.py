@@ -223,7 +223,7 @@ def project(person, events, start, end, mode, *, parts=True, products=False, his
     return title, identity, sections
 
 
-def workbook(reports, company, *, brand='#182450'):
+def workbook(reports, company, *, brand='#1B1C4A'):
     sheets = []
     for i, (title, identity, sections) in enumerate(reports, 1):
         prefix = f'{i} ' if len(reports)>1 else ''

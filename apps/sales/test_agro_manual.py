@@ -291,6 +291,17 @@ class ManualAgroTests(Fixture, TestCase):
         self.sale.refresh_from_db()
         self.assertEqual(self.sale.commission, D('6.80'))
         self.assertEqual(balance(), D('-0.10'))
+        from apps.commissions.agro_statements import project
+        from apps.commissions.agro_closing import calculate
+        partner = self.plan.rule.partner
+        month = self.sale.date.replace(day=1)
+        snapshot = calculate(partner,month)
+        args = (partner,month,snapshot,None,'payment',{})
+        blocks = project(*args,show_tax=True)[2]
+        self.assertEqual(blocks[0].rows[-1][1],D('0.10'))
+        self.assertEqual(blocks[1].rows[0][1:],['Imposto','7,0000%','9,0000%',D('-0.20')])
+        self.assertEqual(project(*args)[2][1].rows[0][2:4],[None,None])
+        self.assertNotIn('Revisões da Agro',[section.title for section in blocks])
         url = reverse('agro_manual_cost', args=[self.sale.pk])
         data = {'key': str(uuid4()), 'revision': self.sale.revision, 'reason': 'CMV', 'sales_company': '2',
                 f'cost_{self.sale.items.get().pk}': '12'}

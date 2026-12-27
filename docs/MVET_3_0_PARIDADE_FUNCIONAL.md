@@ -1,6 +1,35 @@
 # Paridade funcional do MVet 3.0
 
-Main auditada: `2fe7b1a5653f5965907e0e8e7e10cf99541c034b`
+Main auditada em 26/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
+
+## Revisão incremental desde `2fe7b1a5653f5965907e0e8e7e10cf99541c034b`
+
+A revisão dos 14 commits da main abrange os cinco conjuntos abaixo. Os registros de pendências nas seções antigas representam a situação na data de cada auditoria.
+
+| Origem 2.0 e commit de integração | Situação no 3.0 |
+| --- | --- |
+| #194 · `3b674938a4b853d39338c92f74b831bedb20ca04` | Identificação do fornecedor, parcela e estornos já presentes no detalhe do extrato e no caixa. Cobertura em finance.test_statement_detail. |
+| #207 · `45021bc695048153f2ac788bde959bf2ba8abf61` | Apuração líquida, compensações e histórico preservados. O #227 reutiliza o fechamento e o restringe ao titular. |
+| #151 · `91947caa0f46e29164601502043fb9419d927a69` | #224 · `af0a898e09bc2dd31eb448eaefdffc5e08e504d3` e #226 · `3952c199a26e1a3e0befb6f2ef851fd9813bb701`. Consulta horária por conexão e painel de leitura do Grupo. |
+| #225 · `0b1af88a8425eeb3ced356dddeded60c3e32a8b4` | #227. Pagamento, completo e auditoria, PDF e Excel, opções de parcelas, produtos e revisões. ADR 0137. |
+| #209 · `1f5bdaacc3941f3f66323458bb2a3999cedca4dd` | Automação sobre lucro e opção de valor manual já presentes nos formulários e serviços. O #227 preserva o cálculo por empresa. |
+
+## Operação e isolamento
+
+A atualização de todas as contas é restrita à empresa selecionada. A rotina verifica a fila a cada minuto e aplica o intervalo de uma hora por vínculo. Revalida o usuário, a empresa e a conexão, evita pedidos concorrentes e retoma a primeira lacuna. Em limitação da API, a espera vale para a conexão atingida. A publicação só substitui o espelho após concluir as páginas de lançamentos e exclusões. A falha conserva a última publicação. O Grupo identifica titular, conta, situação e última consulta sem oferecer baixa ou atualização cruzada. Igualdade de saldo não certifica os movimentos individuais.
+
+O #223 · `29d0902426f161750324823b9d05590fdf0f674e` incorpora os recebimentos em lote da Agro. A Mercadovet usa o livro de comissões e a Agro usa o fechamento mensal do parceiro. Na Agro, a variação contratual após revisão fiscal pode diferir do efeito liberado por recebimento parcial. A previsão contratual não equivale a um título financeiro. A consulta gerencial exige autorização nos dois CNPJs e não compensa saldos entre empresas. A identificação vem do cadastro da empresa. Conferir razão social e CNPJ antes de enviar documentos. CNPJ ausente é sinalizado.
+
+## Verificações em laboratório
+
+- PostgreSQL com dados sintéticos e conexões externas bloqueadas. Os 26 testes bancários passaram, inclusive fila dupla, revogação de acesso, falhas de comunicação, recuperação de histórico e carteira de 600 movimentos.
+- Comparação direta das tabelas dos três modelos da Mercadovet com a projeção da main na mesma base sintética com pagamento de R$ 43,88 e duas revisões fiscais. Valores e linhas coincidiram. O conjunto de 50 testes de comparação, vendas da Agro e relatórios passou.
+- Conferência visual dos PDFs com o modelo de referência. Cabeçalho por titular, fechamento inicial e ajustes agrupados. Azul #1B1C4A, verde #14532D e grafite #334155 na interface consolidada. Na Agro, após recebimento de metade da venda, a redução contratual de R$ 0,20 gerou débito de R$ 0,10. O teste verificou também a ocultação de alíquotas sem permissão.
+- A regressão usa PostgreSQL e as suítes de navegador em execução separada. Resultados remotos de migração histórica, laboratório e testes ficam vinculados aos PRs. Nenhum teste exige credenciais reais.
+
+## Próxima etapa
+
+Validar em homologação a correspondência de lotes com créditos agrupados do extrato sem presumir vínculo pelo valor. Reavaliar o reparcelamento com mudança de quantidade e valor após definir a alocação de estornos. A proposta antiga #96 para impostos de compras tem cobertura funcional na ADR 0095 e nos testes de importação por NCM. Não reaplicar a migração antiga sobre o esquema multiempresa. Produção, credenciais reais e migração operacional ficam fora desta entrega.
 
 ## Financeiro da Agro até a ADR 0134
 

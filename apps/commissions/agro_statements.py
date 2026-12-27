@@ -10,11 +10,11 @@ from django.utils import timezone
 from apps.core.models import Company
 from apps.core.services import audit
 from apps.finance.models import FinancialOperation
-from apps.sales.models import SaleCorrection, SaleItem
+from apps.sales.models import SaleCorrection, SaleItem, SaleTaxRevision
 from .exports import issuer
 from .models import AgroPayment
 from .statement_pdf import render
-from .statements import Section, MODES, workbook
+from .statements import Section, MODES, workbook, rate
 
 
 def forecast(partner, end, detailed):
@@ -49,7 +49,7 @@ def forecast(partner, end, detailed):
                       parts,[3,1,2,1,1])
 
 
-def project(partner, month, summary, saved, mode, options):
+def project(partner, month, summary, saved, mode, options, *, show_tax=False):
     end = date.fromisoformat(summary['end'])
     position = D(summary['balance'])
     finance = Section('Composição do pagamento',['Descrição','Valor'],[
@@ -58,16 +58,27 @@ def project(partner, month, summary, saved, mode, options):
         ['Valor líquido a pagar',max(position,D(0))], ['Saldo devedor a transportar',max(-position,D(0))]], [3,1])
     scope = dict(company_id=2, sale__company_id=2, sale__agro_plan__rule__partner=partner)
     changes = SaleCorrection.objects.filter(**scope, created_at__date__range=(month,end)).select_related('sale').order_by('pk')
+    # Fold each sale separately before grouping equal rate paths by month.
+    rates = {}
+    if show_tax:
+        revisions = SaleTaxRevision.objects.filter(**scope, change__company_id=2,
+            change__created_at__date__range=(month,end)).order_by('change_id','pk')
+        for revision in revisions:
+            before, after = [rate(D(snapshot['rate'])) if snapshot.get('rate') is not None else None
+                             for snapshot in (revision.before_snapshot,revision.after_snapshot)]
+            key = revision.sale_id
+            rates[key] = (rates.get(key,(before,None))[0],after)
     totals = defaultdict(D)
     history = []
     for change in changes:
         delta = D(change.after['commission']) - D(change.before['commission'])
         if delta:
             trigger = {'TAX':'Imposto','COST':'Custo'}.get(change.after.get('commission_trigger'),'Revisão')
-            totals[change.sale.date.strftime('%m/%Y'),trigger] += delta
+            path = rates.get(change.sale_id, (None,None)) if trigger == 'Imposto' else (None,None)
+            totals[change.sale.date.strftime('%m/%Y'),trigger,*path] += delta
             history.append([timezone.localdate(change.created_at),change.sale.reference,trigger,delta])
-    adjustments = Section('Ajustes consolidados',['Origem','Motivo','Variação contratual'],
-        [[origin,reason,value] for (origin,reason),value in totals.items() if value],[1,1,1],
+    adjustments = Section('Ajustes consolidados',['Origem','Motivo','Inicial','Final','Variação contratual'],
+        [[*key,value] for key,value in totals.items() if value],[15,23,19,19,24],
         'Variação da comissão contratada. Só a parte liberada integra o saldo. Não somar novamente.')
     lines = summary['lines']
     rows = [[r['reference'],*[D(r[k]) for k in ('principal','previous','released','difference')]] for r in lines]
@@ -111,7 +122,9 @@ def download(request, partner, month, summary, saved):
     if fmt not in ('xlsx','pdf') or mode not in MODES:
         return HttpResponseBadRequest('Confira formato e demonstrativo.')
     company = Company.objects.get(pk=2)
-    report = project(partner,month,summary,saved,mode,request.GET)
+    from apps.accounts.company_access import has_company_permission
+    show_tax = all(has_company_permission(request.user,2,code) for code in ('core.view_costs','core.view_margins'))
+    report = project(partner,month,summary,saved,mode,request.GET,show_tax=show_tax)
     if sum(len(s.rows) for s in report[2]) > (2000 if fmt=='pdf' else 10000):
         return HttpResponseBadRequest('Limite de linhas excedido. Reduza os detalhes.')
     content = (workbook if fmt=='xlsx' else render)([report],issuer(company),brand='#14532D')
