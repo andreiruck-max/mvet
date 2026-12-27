@@ -574,3 +574,6 @@ Identidade visual empresarial aplicada ao laboratório, incluindo consulta de du
 ## Atualização financeira do 3.0 — ADR 0132
 
 Implementada a conferência de extrato da Agro por conexão, com atualização em segundo plano e proteção contra troca de contexto. Esta entrega resolve a pendência de comparação bancária por CNPJ. A homologação com a conexão real continua pendente. A identificação automática de lançamentos individuais fica fora deste fluxo.
+
+- [x] Agro — exportar totais diários de caixa em PDF e Excel (ADR 0139).
+- [ ] Conferir saldos exportados contra o histórico migrado no ponto de corte.

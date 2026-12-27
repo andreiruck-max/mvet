@@ -51,13 +51,14 @@ def p(value, style=BODY):
     return Paragraph(content, style)
 
 
-def table(data, widths, *, repeat=1):
+def table(data, widths, *, repeat=1, brand=None):
+    color = colors.HexColor(brand) if brand else BRAND
     obj = LongTable(data, colWidths=widths, repeatRows=repeat, splitInRow=1, hAlign='LEFT')
     obj.setStyle(TableStyle([
-        ('BACKGROUND', (0, 0), (-1, 0), BRAND),
+        ('BACKGROUND', (0, 0), (-1, 0), color),
         ('VALIGN', (0, 0), (-1, -1), 'TOP'),
         ('ROWBACKGROUNDS', (0, repeat), (-1, -1), [colors.white, SOFT]),
-        ('LINEBELOW', (0, 0), (-1, 0), .8, BRAND),
+        ('LINEBELOW', (0, 0), (-1, 0), .8, color),
         ('LINEBELOW', (0, repeat), (-1, -1), .35, BORDER),
         ('LEFTPADDING', (0, 0), (-1, -1), 6),
         ('RIGHTPADDING', (0, 0), (-1, -1), 6),
@@ -66,12 +67,13 @@ def table(data, widths, *, repeat=1):
     ]))
     if repeat > 1:
         obj.setStyle(TableStyle([('BACKGROUND', (0, 1), (-1, repeat-1), SOFT),
-                                ('LINEBELOW', (0, repeat-1), (-1, repeat-1), 1, BRAND)]))
+                                ('LINEBELOW', (0, repeat-1), (-1, repeat-1), 1, color)]))
     return obj
 
 
 class Report:
-    def __init__(self, title, company, *, wide=True):
+    def __init__(self, title, company, *, wide=True, brand=None):
+        self.brand = colors.HexColor(brand) if brand else BRAND
         self.out = BytesIO()
         self.page = landscape(A4) if wide else A4
         self.width = self.page[0] - 76  # Account for the frame's 6pt padding on each side.
@@ -81,7 +83,7 @@ class Report:
 
     def decorate(self, canvas, doc):
         canvas.saveState()
-        canvas.setFillColor(BRAND)
+        canvas.setFillColor(self.brand)
         canvas.setFont('MVet-Bold', 9)
         # A long company name must not collide with the page identification.
         name = self.company
@@ -152,7 +154,7 @@ def weights(headers, rows):
     return result
 
 
-def dataset_table(dataset, width, indexes):
+def dataset_table(dataset, width, indexes, *, brand=None):
     headers = [dataset.headers[i] for i in indexes]
     proportions = weights(headers, dataset.rows)
     widths = [width * weight / sum(proportions) for weight in proportions]
@@ -172,7 +174,7 @@ def dataset_table(dataset, width, indexes):
         data.append(cells)
     if not dataset.rows:
         data.append([p('Sem registros no período.')]+[p('') for _ in indexes[1:]])
-    result = table(data, widths)
+    result = table(data, widths, brand=brand)
     for row in subtotal_rows:
         result.setStyle(TableStyle([('BACKGROUND', (0, row), (-1, row), SOFT), ('LINEABOVE', (0, row), (-1, row), .8, BORDER)]))
     return result

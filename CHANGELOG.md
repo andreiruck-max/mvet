@@ -654,3 +654,6 @@ MVet 3.0 — ST/DIFAL externos de compra têm credor e vencimento próprios. O r
 14/12/2026 — O detalhe diário e o extrato bancário exibem o favorecido do título. Na ausência desse nome, compras antigas usam o fornecedor da parcela. A descrição do título aparece quando difere da observação da baixa ou do motivo do estorno. O detalhe diário também identifica o favorecido nos títulos previstos.
 
 MVet 3.0 — Consulta e conferência do extrato Bling da Agro por conta e CNPJ, com catálogo isolado e revalidação de permissões no processamento em segundo plano. Sem alteração de esquema. ADR 0132.
+
+## 3.0 — Caixa da Agro
+Exportação diária em PDF e Excel do realizado ou projetado por conta ou conjunto de contas ativas, com auditoria.

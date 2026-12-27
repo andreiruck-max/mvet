@@ -174,3 +174,7 @@ Apuração líquida, filtros, detalhamento dos ajustes e exportações equivalen
 Comissões sobre lucro em 15/12/2026 — Mesmo padrão automático nas vendas habilitadas, com canais da empresa principal e conferência dos valores fixos.
 
 26/12/2026 — Conferência horária de saldos e atualização em lote do PR #151. A fila respeita o CNPJ da conta e da conexão. O comando em tela é restrito à empresa ativa, com proteção contra troca de sessão. O bloqueio de rede do laboratório permanece.
+
+### Fluxo de caixa da Agro — ADR 0139
+
+Exportação diária por conta ou conjunto de contas em PDF e Excel. Ensaio local com venda de R$ 100 e recebimento de R$ 20, filtro inválido e troca de empresa. Não atesta equivalência de todos os relatórios.

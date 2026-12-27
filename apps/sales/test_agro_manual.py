@@ -44,6 +44,26 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertRedirects(response, self.detail)
         self.post = {'sales_company': '2', 'revision': 1, 'action': 'confirm'}
 
+    def test_agro_cash_export(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        self.commission_sale()
+        self.receive_agro(20)
+        url = reverse('agro_cash_flow')
+        for mode, value in [('actual', 20), ('projected', 100)]:
+            params = dict(mode=mode, export='xlsx')
+            response = self.client.get(url, params)
+            self.assertEqual(response.status_code, 200)
+            with ZipFile(BytesIO(response.content)) as book:
+                sheet = book.read('xl/worksheets/sheet1.xml')
+                self.assertIn(b'12345678000299', sheet)
+                self.assertIn(f'<v>{value}'.encode(), sheet)
+                self.assertIn(b'FF14532D', book.read('xl/styles.xml'))
+            self.assertTrue(self.client.get(url, dict(params, export='pdf')).content.startswith(b'%PDF'))
+        self.assertEqual(self.client.get(url, dict(params, account=-1)).status_code, 400)
+        self.select('1')
+        self.assertEqual(self.client.get(url, params).status_code, 403)
+
     def test_lifecycle(self):
         form = self.client.get(self.url).context['form']
         self.assertEqual(form['channel'].value(), self.data['channel'])
