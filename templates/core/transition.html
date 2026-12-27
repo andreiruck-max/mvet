@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Migração e sincronização{% endblock %}
+{% block content %}
+<h1>Migração e sincronização</h1>
+<section class="panel">
+<h2>MVet 2.0 → MVet 3.0 · Mercadovet</h2>
+<p><strong>{{ status }}</strong> · Origem {{ state.source_database|default:"não configurada" }} · Destino {{ destination }}</p>
+<a href="{% url 'transition' %}">Atualizar painel</a>
+{% if state %}
+<p>Último sucesso {{ state.last_success|date:"d/m/Y H:i:s"|default:"—" }} · Atraso em segundos {{ state.lag_seconds|default_if_none:"—" }} · Posição {{ state.checkpoint|default:"—" }}</p>
+<table><thead><tr><th>Inclusões</th><th>Alterações</th><th>Exclusões</th><th>Pendentes</th><th>Rejeitados acumulados</th></tr></thead>
+<tbody><tr><td>{{ state.inserted }}</td><td>{{ state.updated }}</td><td>{{ state.deleted }}</td><td>{{ state.pending|default_if_none:"—" }}</td><td>{{ state.rejected }}</td></tr></tbody></table>
+<p>Integridade · {{ state.integrity|yesno:"Conferida,Divergente,Não verificada" }}</p>
+{% if state.command %}<p>Solicitação aguardando processamento · {{ state.command }}</p>
+{% elif not state.closed_at %}
+<form method="post">{% csrf_token %}
+<input type="hidden" name="revision" value="{{ state.revision }}">
+{% if state.failed %}
+<label><input type="checkbox" required name="confirm" value="retry"> Confirmo o reprocessamento desde a última posição salva</label>
+<button name="action" value="retry">Solicitar reprocessamento</button>
+{% else %}
+<label><input type="checkbox" required name="confirm" value="refresh"> Confirmo a atualização</label>
+<button name="action" value="refresh">Solicitar sincronização</button>
+{% endif %}</form>
+{% if not state.failed %}
+<details><summary>Encerramento definitivo</summary>
+<form method="post">{% csrf_token %}
+<input type="hidden" name="revision" value="{{ state.revision }}">
+<label>Digite ENCERRAR MERCADOVET <input name="phrase" required autocomplete="off"></label>
+<label><input type="checkbox" name="confirm" required value="finish"> Confirmo o encerramento definitivo após a conferência final</label>
+<button name="action" value="finish">Solicitar encerramento</button></form></details>
+{% endif %}
+{% endif %}
+{% else %}<p>A captura ainda não foi configurada. Nenhuma conexão com a origem foi iniciada.</p>{% endif %}
+</section>
+<section class="panel"><h2>Erros e conflitos recentes</h2>
+{% for event in incidents %}<p>{{ event.created_at|date:"d/m/Y H:i:s" }} · {{ event.get_reason_display }} · {{ event.position }}</p>{% empty %}Nenhum incidente registrado.{% endfor %}</section>
+{% endblock %}

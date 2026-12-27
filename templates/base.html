@@ -59,6 +59,7 @@
     {% if company_context_enabled and user.is_superuser %}<a href="{% url "group_review" %}">Conferência interempresas</a>{% endif %}
     {% if can_manage_settings or user.is_staff or user.is_superuser %}<details class="nav-submenu" data-menu="settings"><summary>Configurações</summary>
     {% if can_manage_settings %}<a href="{% url 'configuration' %}">Central de configurações</a>{% endif %}
+    {% if company_context_enabled and user.is_superuser %}<a href="{% url "transition" %}">Migração e sincronização</a>{% endif %}
     {% if user.is_superuser %}<a href="{% url 'bling_connection' %}">Conexão Bling</a><a href="{% url 'user_access_list' %}">Funcionários e acessos</a><a href="{% url 'company_registry' %}">Empresas · preparação 3.0</a>{% endif %}
     {% if user.is_staff %}<a href="{% url 'admin:index' %}">Administração</a>{% endif %}</details>{% endif %}
     {% endif %}
