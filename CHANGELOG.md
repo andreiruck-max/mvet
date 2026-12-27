@@ -665,3 +665,5 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 3.0 — Ensaio isolado de captura de regras tributárias pelo controle de transição, com proteção de registros e colisão entre empresas.
 
 3.0 — Laboratório tributário confirma a posição de captura após commit e recupera confirmações perdidas.
+
+3.0 — Conferência por registro das regras tributárias na captura de laboratório.

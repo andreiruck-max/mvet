@@ -188,3 +188,5 @@ Exportação diária por conta ou conjunto de contas em PDF e Excel. Ensaio loca
 Contrato da tabela sales_taxrule da main auditada validado com origem sintética e destino Django. Cinco testes locais aprovados, incluindo os quatro do painel. A gravação em tabela do ERP foi validada somente em laboratório.
 
 #233 — Regras tributárias em laboratório. Extensão da ADR 0141 verifica reversão e perda de confirmação após commit. O serviço contínuo permanece desativado.
+
+#234 — Confirmação após commit no laboratório tributário. A conferência adicional da ADR 0141 testa divergência com totais iguais e repetição segura do lote. Sem autorização de corte.

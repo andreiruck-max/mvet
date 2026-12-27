@@ -106,6 +106,7 @@ def process_tax_request(source, slot):
             raise RuntimeError('Source mismatch')
         observed = []
         result = consume(source, slot, checkpoint, observed=observed)
+        verify_tax_rules(source, slot, result["checkpoint"])
         if observed:
             position = observed[0]
 
@@ -118,3 +119,26 @@ def process_tax_request(source, slot):
         return result
 
     return process_request(batch)
+
+
+def verify_tax_rules(source, slot, checkpoint):
+    """Compare the imported subset only. Never certify global ERP integrity."""
+    guard()
+    if (not source.autocommit or source.info.host != '127.0.0.1'
+            or not source.info.dbname.startswith('test_mvet_cdc_') or not slot.startswith('lab_')):
+        raise RuntimeError('Disposable source required')
+    fields = ','.join(COLUMNS)
+    expected = source.execute(f'SELECT {fields} FROM sales_taxrule ORDER BY id').fetchall()
+    # A concurrent source commit or a partial batch makes the comparison premature.
+    pending = source.execute("""SELECT EXISTS (
+        SELECT FROM pg_logical_slot_peek_binary_changes(
+            %s,NULL,NULL,'proto_version','1','publication_names','lab_pub')
+        WHERE lsn > %s::pg_lsn AND get_byte(data,0)=67)""", (slot, checkpoint)).fetchone()[0]
+    if pending:
+        return None
+    with connection.cursor() as cur:
+        cur.execute(f"""SELECT {fields} FROM sales_taxrule
+                        WHERE company_id=1 AND id IN (SELECT id FROM lab_tax_owner) ORDER BY id""")
+        if cur.fetchall() != expected:
+            raise TransitionFailure('integrity', checkpoint)
+    return len(expected)
