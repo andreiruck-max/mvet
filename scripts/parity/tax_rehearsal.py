@@ -165,3 +165,95 @@ class DurableTaxFeed(TransactionTestCase):
                 with connection.cursor() as cur:
                     cur.execute("""DROP TRIGGER IF EXISTS lab_tax_lock ON sales_taxrule;
                         DROP FUNCTION IF EXISTS lab_tax_guard(); DROP TABLE IF EXISTS lab_tax_owner""")
+
+
+class ChannelStream(TestCase):
+    def test_linked_payee(self):
+        from apps.commissions.models import Payee
+        from apps.sales.models import SalesChannel
+        from .channel_feed import prepare_channels
+        from .tax_feed import process_tax_request
+
+        self.assertEqual(os.environ.get('MVET_SYNTHETIC_CDC'), '1')
+        self.assertEqual(os.environ.get('PGHOST'), '127.0.0.1')
+        slot = 'lab_' + uuid4().hex
+        with psycopg.connect(dbname='postgres', autocommit=True) as admin, database(admin) as src:
+            src.execute("""CREATE TABLE sales_taxrule(id bigint PRIMARY KEY,name varchar(120),rate numeric(7,4),
+                starts_on date,ends_on date,base varchar(20),active boolean);
+                CREATE TABLE commissions_payee(id bigint PRIMARY KEY,name varchar(180),kind varchar(20),
+                    default_rate numeric(7,4),active boolean,user_id bigint);
+                CREATE TABLE sales_saleschannel(id bigint PRIMARY KEY,name varchar(120),active boolean,
+                    commission_payee_id bigint REFERENCES commissions_payee);
+                ALTER TABLE sales_taxrule REPLICA IDENTITY FULL;
+                ALTER TABLE commissions_payee REPLICA IDENTITY FULL;
+                ALTER TABLE sales_saleschannel REPLICA IDENTITY FULL;
+                CREATE PUBLICATION lab_pub FOR TABLE sales_taxrule, commissions_payee, sales_saleschannel""")
+            try:
+                from .channel_feed import TABLES, apply_channel
+                src.execute("""INSERT INTO commissions_payee VALUES(96020,'Histórico','REP',2,true,NULL);
+                    INSERT INTO sales_saleschannel VALUES(96021,'Histórico CDC',true,96020)""")
+                with psycopg.connect(dbname=src.info.dbname, replication='database', autocommit=True) as repl:
+                    _, pos, snapshot, _ = repl.execute(
+                        f"CREATE_REPLICATION_SLOT {slot} LOGICAL pgoutput (SNAPSHOT 'export')").fetchone()
+                    with psycopg.connect(dbname=src.info.dbname) as copy:
+                        copy.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+                        copy.execute(sql.SQL('SET TRANSACTION SNAPSHOT {}').format(sql.Literal(snapshot)))
+                        prepare()
+                        prepare_channels()
+                        src.execute('UPDATE commissions_payee SET default_rate=3 WHERE id=96020')
+                        for table, columns in TABLES.items():
+                            for row in copy.execute(f"SELECT {','.join(columns)} FROM {table} ORDER BY id"):
+                                apply_channel(table, None, row, pos)
+                        self.assertEqual(SalesChannel.objects.get(pk=96021).commission_payee.default_rate, 2)
+                Company.objects.get_or_create(pk=2, defaults={'name': 'Agro'})
+                agro = SalesChannel.objects.create(name='Teste CDC', company_id=2)
+                local = Payee.objects.create(name='Local', company_id=1, pk=96010)
+                state = Transition.objects.create(source_database=src.info.dbname, checkpoint=pos)
+
+                def run():
+                    Transition.objects.update(command='retry' if state.failed else 'refresh')
+                    result = process_tax_request(src, slot, channels=True)
+                    state.refresh_from_db()
+                    return result
+
+                src.execute("""INSERT INTO commissions_payee VALUES(96001,'Parceiro','PARTNER_PROFIT',8,true,NULL);
+                    INSERT INTO sales_saleschannel VALUES(96002,'Teste CDC',true,96001);
+                    INSERT INTO sales_taxrule VALUES(96003,'Regra',7,'2026-01-01',NULL,'PRODUCTS',true)""")
+                self.assertTrue(run())
+                self.assertTrue(run())
+                self.assertEqual(state.inserted, 3)
+                self.assertEqual(SalesChannel.objects.get(pk=96021).commission_payee.default_rate, 3)
+                self.assertEqual(state.updated, 1)
+                channel = SalesChannel.objects.get(pk=96002, company_id=1)
+                self.assertEqual(channel.commission_payee.default_rate, 8)
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    Payee.objects.filter(pk=96001).update(active=False)
+                src.execute("""UPDATE commissions_payee SET default_rate=9 WHERE id=96001;
+                    UPDATE sales_saleschannel SET active=false WHERE id=96002""")
+                self.assertTrue(run())
+                channel.refresh_from_db()
+                self.assertFalse(channel.active)
+                self.assertEqual(channel.commission_payee.default_rate, 9)
+                src.execute("DELETE FROM sales_saleschannel WHERE id=96002; DELETE FROM commissions_payee WHERE id=96001")
+                self.assertTrue(run())
+                self.assertEqual(state.deleted, 2)
+                self.assertFalse(Payee.objects.filter(pk=96001).exists())
+                self.assertFalse(SalesChannel.objects.filter(pk=96002).exists())
+                with transaction.atomic():
+                    from apps.core.transition import TransitionFailure
+                    with self.assertRaises(TransitionFailure):
+                        apply_channel('commissions_payee', None, [96012,'Usuário','REP',5,True,1], state.checkpoint)
+                    self.assertFalse(Payee.objects.filter(pk=96012).exists())
+                previous = state.checkpoint
+                src.execute("""UPDATE sales_taxrule SET rate=11;
+                    INSERT INTO commissions_payee VALUES(96010,'Outro','REP',5,true,NULL)""")
+                self.assertFalse(run())
+                self.assertEqual(state.checkpoint, previous)
+                self.assertEqual(TaxRule.objects.get(pk=96003).rate, 7)
+                local.refresh_from_db()
+                agro.refresh_from_db()
+                self.assertEqual(local.name, 'Local')
+                self.assertTrue(agro.active)
+                self.assertIsNone(agro.commission_payee_id)
+            finally:
+                src.execute('SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=%s', (slot,))

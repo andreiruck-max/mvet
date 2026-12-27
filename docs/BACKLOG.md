@@ -589,3 +589,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 - [x] Confirmar o lote tributário após commit no destino e testar perda de confirmação em laboratório.
 
 - [x] Conferir regras tributárias por registro e reprocessar divergências em laboratório.
+
+- [x] Laboratório de CDC de canais e comissionados sem usuário vinculado (ADR 0142).
+- [ ] Validar correspondência de identidades antes de aceitar comissionados com acesso ao sistema.
