@@ -2,6 +2,8 @@
 
 Main auditada em 27/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
 
+O ensaio da ADR 0138 verifica o transporte com tabelas sintéticas. Não certifica a migração do ERP.
+
 ## Revisão de 27/12/2026
 
 Sem avanço da main desde a revisão anterior. Repostos os testes de vendedor explícito em lançamento manual e por nota Bling do #209. O verificador lê a matriz do commit de destino e exige uma única referência completa. O ensaio histórico inclui a main auditada, além das versões anteriores. Paridade da Agro e sincronização contínua ainda em validação.
