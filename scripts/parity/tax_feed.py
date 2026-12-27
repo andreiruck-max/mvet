@@ -65,7 +65,7 @@ def apply(old, new, position):
         return 'updated' if new else 'deleted'
 
 
-def consume(source, slot, checkpoint):
+def consume(source, slot, checkpoint, *, observed=None):
     guard()
     if not source.info.dbname.startswith('test_mvet_cdc_') or source.info.host != '127.0.0.1':
         raise RuntimeError('Disposable source required')
@@ -77,6 +77,8 @@ def consume(source, slot, checkpoint):
         with connection.cursor() as cur:
             cur.execute('LOCK TABLE sales_taxrule IN SHARE ROW EXCLUSIVE MODE')
             for position, events in transactions(rows, CONTRACT):
+                if observed is not None:
+                    observed[:] = [position]
                 cur.execute('SELECT %s::pg_lsn <= %s::pg_lsn', (position, checkpoint))
                 if cur.fetchone()[0]:
                     continue
@@ -89,3 +91,30 @@ def consume(source, slot, checkpoint):
     except ValueError as exc:
         raise TransitionFailure('schema', position) from exc
     return dict(counts, checkpoint=checkpoint, integrity=None, lag_seconds=None, pending=None)
+
+
+def process_tax_request(source, slot):
+    """Acknowledge only positions actually seen on this disposable slot after commit."""
+    from django.db import transaction
+    from apps.core.models import Transition
+    from apps.core.transition import process_request
+
+    def batch(checkpoint):
+        guard()
+        if (not source.autocommit or not slot.startswith('lab_')
+                or not Transition.objects.filter(pk=1, source_database=source.info.dbname).exists()):
+            raise RuntimeError('Source mismatch')
+        observed = []
+        result = consume(source, slot, checkpoint, observed=observed)
+        if observed:
+            position = observed[0]
+
+            def acknowledge():
+                source.execute("""SELECT pg_replication_slot_advance(slot_name, %s::pg_lsn)
+                    FROM pg_replication_slots WHERE database=current_database()
+                    AND slot_name=%s AND plugin='pgoutput' AND confirmed_flush_lsn < %s::pg_lsn""",
+                    (position, slot, position))
+            transaction.on_commit(acknowledge)
+        return result
+
+    return process_request(batch)
