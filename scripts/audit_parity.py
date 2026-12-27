@@ -17,6 +17,12 @@ def files(ref):
     return {path: meta.split()[2] for meta, path in (entry.split('\t', 1) for entry in entries)}
 
 
+def audited_main(doc):
+    # Earlier matrices used a colon. Reject ambiguous or abbreviated references.
+    refs = re.findall(r'^Main auditada(?: em \d{2}/\d{2}/\d{4} —|:) `([0-9a-f]{40})`$', doc, re.M)
+    return refs[0] if len(refs) == 1 else None
+
+
 def audit(main, develop):
     main, develop = (git('rev-parse', '--verify', ref + '^{commit}') for ref in (main, develop))
     common = git('merge-base', main, develop)
@@ -44,6 +50,6 @@ if __name__ == '__main__':
     result = audit(args.main, args.develop)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if args.check:
-        doc = (ROOT / 'docs/MVET_3_0_PARIDADE_FUNCIONAL.md').read_text(encoding='utf-8')
-        if not re.search(r'^Main auditada: `' + result['main'] + r'`$', doc, re.M):
-            parser.exit(1, 'A main avançou. Revisar a matriz de paridade.\n')
+        doc = git('show', result['develop'] + ':docs/MVET_3_0_PARIDADE_FUNCIONAL.md')
+        if audited_main(doc) != result['main']:
+            parser.exit(1, 'Referência da main ausente, ambígua ou desatualizada. Revisar a matriz de paridade.\n')

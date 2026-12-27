@@ -32,6 +32,34 @@ class SaleEntryCommissionTests(Fixture,TestCase):
         self.assertEqual(CommissionPlan.objects.count(),1)
         self.assertFalse(self.operator.has_perm('core.manage_commissions'))
 
+    def test_explicit_seller_without_channel_or_fixed_commission(self):
+        self.channel.commission_payee = None
+        self.channel.save()
+        sale = self.confirmed(commission_payee=self.payee, commission=D(0), customer_name='Cliente manual',
+                              products_amount=D('1000'), discount=D('100'), shipping_received=D('50'))
+        plan = sale.commission_plan
+        self.assertEqual((plan.payee, plan.customer, plan.rate_source), (self.payee, 'Cliente manual', 'PAYEE'))
+        self.assertEqual((plan.base, plan.total, sale.commission), (D('900'), D('45'), D('45')))
+        part = plan.installments.get()
+        self.assertEqual((part.amount, part.forecast, part.due_date), (D('950'), D('45'), sale.date))
+        sales.confirm(actor=self.operator, sale_id=sale.pk, revision=sale.revision)
+        self.assertEqual(CommissionPlan.objects.filter(sale=sale).count(), 1)
+        self.assertFalse(Entry.objects.exists())
+
+    def test_explicit_seller_on_bling_overrides_channel_and_uses_invoice_customer(self):
+        from apps.integrations.models import BlingConnection
+        from apps.integrations.tests import payload, ISSUER
+        from apps.integrations.services import stage, approve
+        other = Payee.objects.create(name='Vendedor da nota', default_rate=D('6'))
+        connection = BlingConnection.objects.create(pk=1, issuer=ISSUER)
+        invoice = stage(actor=self.actor, connection=connection, payload=payload(contato={'nome':'Cliente da nota'}))
+        sale = approve(actor=self.actor, invoice_id=invoice.pk, revision=invoice.revision,
+                       data=self.data(commission=D(0), commission_payee=other), extra_costs=[], reviewed=True)
+        plan = sale.commission_plan
+        self.assertEqual((plan.payee, plan.customer, plan.total), (other, 'Cliente da nota', D('5.40')))
+        self.assertEqual(plan.installments.get().amount, D('95'))
+        self.assertFalse(Entry.objects.exists())
+
     def test_manual_zero_and_explicit_payee_override(self):
         other=Payee.objects.create(name='Outro vendedor',default_rate=D(20))
         sale=self.confirmed(commission=D(0),commission_payee=other,commission_manual_total=D('7.33'))

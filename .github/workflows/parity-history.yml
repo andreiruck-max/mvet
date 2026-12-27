@@ -12,6 +12,7 @@ jobs:
         source_ref:
           - bb44562132a6edc14c7413b903ee62cee76a27f7
           - 2fe7b1a5653f5965907e0e8e7e10cf99541c034b
+          - 1f5bdaacc3941f3f66323458bb2a3999cedca4dd
     runs-on: ubuntu-24.04
     services:
       postgres:

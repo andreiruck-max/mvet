@@ -1,3 +1,5 @@
+27/12/2026 — MVet 3.0. Testes de vendedor explícito, validação da matriz por commit e ensaio histórico com a main do #209.
+
 MVet 3.0 — Demonstrativos mensais em três modalidades por titular, PDF e Excel, e consulta gerencial do Grupo sem compensação cruzada. ADR 0137.
 
 MVet 3.0 — Indicadores Bling do Grupo por titular e teste de filas independentes, sem ação bancária consolidada.
