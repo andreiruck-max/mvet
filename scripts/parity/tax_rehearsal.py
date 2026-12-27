@@ -4,7 +4,7 @@ from uuid import uuid4
 import psycopg
 from psycopg import sql
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 
 from apps.core.models import Company, Transition, TransitionIncident
 from apps.core.transition import process_request
@@ -75,3 +75,59 @@ class TaxStream(TestCase):
                 self.assertEqual(src.execute('SELECT rate FROM sales_taxrule WHERE id=91001').fetchone()[0], 10)
             finally:
                 src.execute('SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=%s', (slot,))
+
+
+class DurableTaxFeed(TransactionTestCase):
+    def test_acknowledgement_requires_commit(self):
+        from django.db import connection
+        from .tax_feed import process_tax_request
+
+        self.assertEqual(os.environ.get('MVET_SYNTHETIC_CDC'), '1')
+        self.assertEqual(os.environ.get('PGHOST'), '127.0.0.1')
+        slot = 'lab_' + uuid4().hex
+        with psycopg.connect(dbname='postgres', autocommit=True) as admin, database(admin) as src:
+            src.execute("""CREATE TABLE sales_taxrule(id bigint PRIMARY KEY,name varchar(120),rate numeric(7,4),
+                starts_on date,ends_on date,base varchar(20),active boolean);
+                ALTER TABLE sales_taxrule REPLICA IDENTITY FULL;
+                CREATE PUBLICATION lab_pub FOR TABLE sales_taxrule""")
+            try:
+                pos = src.execute("SELECT lsn::text FROM pg_create_logical_replication_slot(%s,'pgoutput')",
+                                  (slot,)).fetchone()[0]
+                Company.objects.get_or_create(pk=1)
+                with transaction.atomic():
+                    prepare()
+                state = Transition.objects.create(source_database=src.info.dbname, checkpoint=pos, command='refresh')
+                src.execute("INSERT INTO sales_taxrule VALUES(92001,'Nova',3,'2026-02-01',NULL,'REVENUE',true)")
+
+                def confirmed():
+                    return src.execute("""SELECT confirmed_flush_lsn::text FROM pg_replication_slots
+                        WHERE slot_name=%s""", (slot,)).fetchone()[0]
+
+                with transaction.atomic():
+                    self.assertTrue(process_tax_request(src, slot))
+                    self.assertEqual(confirmed(), pos)
+                    transaction.set_rollback(True)
+                self.assertEqual(confirmed(), pos)
+                self.assertFalse(TaxRule.objects.filter(pk=92001).exists())
+                self.assertTrue(process_tax_request(src, slot))
+                state.refresh_from_db()
+                self.assertNotEqual(state.checkpoint, pos)
+                self.assertEqual(confirmed(), state.checkpoint)
+                self.assertEqual(state.inserted, 1)
+                self.assertTrue(TaxRule.objects.filter(pk=92001, company_id=1).exists())
+                # Simulate loss of acknowledgement after a committed update.
+                src.execute("UPDATE sales_taxrule SET rate=4 WHERE id=92001")
+                Transition.objects.update(command='refresh')
+                self.assertTrue(process_request(lambda checkpoint: consume(src, slot, checkpoint)))
+                self.assertEqual(confirmed(), state.checkpoint)
+                Transition.objects.update(command='refresh')
+                self.assertTrue(process_tax_request(src, slot))
+                state.refresh_from_db()
+                self.assertEqual(confirmed(), state.checkpoint)
+                self.assertEqual(state.updated, 1)
+                self.assertEqual(TaxRule.objects.get(pk=92001).rate, 4)
+            finally:
+                src.execute('SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=%s', (slot,))
+                with connection.cursor() as cur:
+                    cur.execute("""DROP TRIGGER IF EXISTS lab_tax_lock ON sales_taxrule;
+                        DROP FUNCTION IF EXISTS lab_tax_guard(); DROP TABLE IF EXISTS lab_tax_owner""")
