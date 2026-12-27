@@ -190,3 +190,6 @@ Contrato da tabela sales_taxrule da main auditada validado com origem sintética
 #233 — Regras tributárias em laboratório. Extensão da ADR 0141 verifica reversão e perda de confirmação após commit. O serviço contínuo permanece desativado.
 
 #234 — Confirmação após commit no laboratório tributário. A conferência adicional da ADR 0141 testa divergência com totais iguais e repetição segura do lote. Sem autorização de corte.
+
+### ADR 0142 — Canais e comissionados
+Após #235, o laboratório cobre os vínculos entre canais e comissionados da Mercadovet e a reversão conjunta com regras tributárias. Comissionados com usuário associado permanecem bloqueados até validação de identidade.
