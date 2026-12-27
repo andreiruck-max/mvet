@@ -582,3 +582,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Painel administrativo de transição e controle de pedidos (ADR 0140).
 - [ ] Conectar consumidor do ERP ao painel, homologar métricas, bloqueios e corte.
+
+- [x] CDC de regras tributárias em laboratório contra o schema Django migrado (ADR 0141).
+- [ ] Integrar os demais contratos e testar referências entre regras e vendas.

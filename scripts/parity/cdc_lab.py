@@ -44,7 +44,7 @@ def row(buf, columns):
     return values
 
 
-def transactions(messages):
+def transactions(messages, tables=TABLES):
     relations = {}
     batch = None
     for lsn, data in messages:
@@ -62,14 +62,14 @@ def transactions(messages):
         elif tag == b'R':
             oid = integer(buf, 4)
             schema, table = string(buf), string(buf)
-            if schema != 'public' or read(buf, 1) != b'f' or table not in TABLES:
+            if schema != 'public' or read(buf, 1) != b'f' or table not in tables:
                 raise ValueError('Unknown relation or missing full replica identity')
             names = []
             for _ in range(integer(buf, 2)):
                 read(buf, 1)
                 names.append(string(buf))
                 read(buf, 8)
-            if tuple(names) != TABLES[table]:
+            if tuple(names) != tables[table]:
                 raise ValueError('Schema changed')
             relations[oid] = table
         elif tag in (b'I', b'U', b'D') and batch is not None:
@@ -78,11 +78,11 @@ def transactions(messages):
             if tag != b'I':
                 if read(buf, 1) != b'O':
                     raise ValueError('Missing old row')
-                old = row(buf, TABLES[table])
+                old = row(buf, tables[table])
             if tag != b'D':
                 if read(buf, 1) != b'N':
                     raise ValueError('Missing new row')
-                new = row(buf, TABLES[table])
+                new = row(buf, tables[table])
             batch.append((table, old, new))
         else:
             raise ValueError('Unexpected pgoutput message')

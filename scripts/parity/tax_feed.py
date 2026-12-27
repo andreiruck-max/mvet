@@ -1,0 +1,91 @@
+"""PostgreSQL laboratory adapter. No production provisioning or source writes."""
+import os
+
+from django.db import connection, IntegrityError
+
+from apps.core.transition import TransitionFailure
+from .cdc_lab import transactions
+
+COLUMNS = ('id', 'name', 'rate', 'starts_on', 'ends_on', 'base', 'active')
+CONTRACT = {'sales_taxrule': COLUMNS}
+
+
+def guard():
+    if (os.environ.get('MVET_SYNTHETIC_CDC') != '1' or connection.settings_dict['HOST'] != '127.0.0.1'
+            or not connection.settings_dict['NAME'].startswith('test_') or not connection.in_atomic_block):
+        raise RuntimeError('Isolated destination transaction required')
+
+
+def prepare():
+    guard()
+    with connection.cursor() as cur:
+        cur.execute("""
+            CREATE TABLE lab_tax_owner(id bigint PRIMARY KEY REFERENCES sales_taxrule(id) ON DELETE CASCADE);
+            CREATE FUNCTION lab_tax_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+                IF EXISTS(SELECT FROM lab_tax_owner WHERE id=OLD.id)
+                    AND current_setting('mvet.lab_apply', true) IS DISTINCT FROM 'on' THEN
+                    RAISE EXCEPTION 'Registro sincronizado' USING ERRCODE='23514';
+                END IF;
+                IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+                RETURN NEW;
+            END $$;
+            CREATE TRIGGER lab_tax_lock BEFORE UPDATE OR DELETE ON sales_taxrule
+                FOR EACH ROW EXECUTE FUNCTION lab_tax_guard();
+        """)
+
+
+def apply(old, new, position):
+    guard()
+    with connection.cursor() as cur:
+        if old is None:
+            cur.execute("""INSERT INTO sales_taxrule(id,name,rate,starts_on,ends_on,base,active,company_id)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,1) ON CONFLICT DO NOTHING""", new)
+            if not cur.rowcount:
+                raise TransitionFailure('conflict', position, 1)
+            cur.execute('INSERT INTO lab_tax_owner VALUES (%s)', (new[0],))
+            # Preserve legacy identifiers while keeping local automatic keys above the import.
+            cur.execute("""SELECT setval(pg_get_serial_sequence('sales_taxrule','id'),
+                greatest((SELECT max(id) FROM sales_taxrule),nextval(pg_get_serial_sequence('sales_taxrule','id'))))""")
+            return 'inserted'
+        if new and new[0] != old[0]:
+            raise TransitionFailure('conflict', position, 1)
+        where = """ WHERE company_id=1 AND id IN (SELECT id FROM lab_tax_owner)
+                    AND (id,name,rate,starts_on,ends_on,base,active)
+                    IS NOT DISTINCT FROM (%s::bigint,%s::varchar,%s::numeric,%s::date,%s::date,%s::varchar,%s::boolean)"""
+        cur.execute("SET LOCAL mvet.lab_apply='on'")
+        if new:
+            cur.execute("""UPDATE sales_taxrule SET name=%s,rate=%s,starts_on=%s,
+                           ends_on=%s,base=%s,active=%s""" + where, new[1:] + old)
+        else:
+            cur.execute('DELETE FROM sales_taxrule' + where, old)
+        if cur.rowcount != 1:
+            raise TransitionFailure('conflict', position, 1)
+        cur.execute("SET LOCAL mvet.lab_apply='off'")
+        return 'updated' if new else 'deleted'
+
+
+def consume(source, slot, checkpoint):
+    guard()
+    if not source.info.dbname.startswith('test_mvet_cdc_') or source.info.host != '127.0.0.1':
+        raise RuntimeError('Disposable source required')
+    counts = dict(inserted=0, updated=0, deleted=0)
+    rows = source.execute("""SELECT lsn::text,data FROM pg_logical_slot_peek_binary_changes(
+        %s,NULL,500,'proto_version','1','publication_names','lab_pub')""", (slot,))
+    position = checkpoint
+    try:
+        with connection.cursor() as cur:
+            cur.execute('LOCK TABLE sales_taxrule IN SHARE ROW EXCLUSIVE MODE')
+            for position, events in transactions(rows, CONTRACT):
+                cur.execute('SELECT %s::pg_lsn <= %s::pg_lsn', (position, checkpoint))
+                if cur.fetchone()[0]:
+                    continue
+                for _, old, new in events:
+                    counts[apply(old, new, position)] += 1
+                checkpoint = position
+            cur.execute('SET CONSTRAINTS ALL IMMEDIATE')
+    except IntegrityError as exc:
+        raise TransitionFailure('integrity', position, 1) from exc
+    except ValueError as exc:
+        raise TransitionFailure('schema', position) from exc
+    return dict(counts, checkpoint=checkpoint, integrity=None, lag_seconds=None, pending=None)
