@@ -126,6 +126,40 @@ class DurableTaxFeed(TransactionTestCase):
                 self.assertEqual(confirmed(), state.checkpoint)
                 self.assertEqual(state.updated, 1)
                 self.assertEqual(TaxRule.objects.get(pk=92001).rate, 4)
+                from .tax_feed import verify_tax_rules
+                previous = state.checkpoint
+                src.execute("INSERT INTO sales_taxrule VALUES(92002,'Outra',7,'2026-02-01',NULL,'REVENUE',true)")
+                with transaction.atomic():
+                    self.assertIsNone(verify_tax_rules(src, slot, previous))
+                Transition.objects.update(command='refresh')
+                self.assertTrue(process_tax_request(src, slot))
+                state.refresh_from_db()
+                previous = state.checkpoint
+                TaxRule.objects.create(pk=93000, name='Local', rate=2, starts_on='2026-02-01', base='REVENUE', company_id=1)
+                with transaction.atomic():
+                    self.assertEqual(verify_tax_rules(src, slot, previous), 2)
+                    # Simulate storage drift with unchanged row count and aggregate rate.
+                    with connection.cursor() as cur:
+                        cur.execute("SET LOCAL mvet.lab_apply='on'")
+                        cur.execute("UPDATE sales_taxrule SET rate=11-rate WHERE id IN (92001,92002)")
+                src.execute("INSERT INTO sales_taxrule VALUES(92003,'Pendente',2,'2026-02-01',NULL,'PRODUCTS',true)")
+                Transition.objects.update(command='refresh')
+                self.assertFalse(process_tax_request(src, slot))
+                state.refresh_from_db()
+                self.assertTrue(state.failed)
+                self.assertEqual(TransitionIncident.objects.get().reason, 'integrity')
+                self.assertFalse(TaxRule.objects.filter(pk=92003).exists())
+                self.assertEqual(confirmed(), previous)
+                self.assertEqual(state.checkpoint, previous)
+                with transaction.atomic(), connection.cursor() as cur:
+                    cur.execute("SET LOCAL mvet.lab_apply='on'")
+                    cur.execute("UPDATE sales_taxrule SET rate=11-rate WHERE id IN (92001,92002)")
+                Transition.objects.update(command='retry')
+                self.assertTrue(process_tax_request(src, slot))
+                state.refresh_from_db()
+                self.assertEqual(state.inserted, 3)
+                self.assertEqual(confirmed(), state.checkpoint)
+                self.assertIsNone(state.integrity)
             finally:
                 src.execute('SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=%s', (slot,))
                 with connection.cursor() as cur:

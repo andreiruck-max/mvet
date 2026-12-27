@@ -587,3 +587,5 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 - [ ] Integrar os demais contratos e testar referências entre regras e vendas.
 
 - [x] Confirmar o lote tributário após commit no destino e testar perda de confirmação em laboratório.
+
+- [x] Conferir regras tributárias por registro e reprocessar divergências em laboratório.
