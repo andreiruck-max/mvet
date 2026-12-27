@@ -1,0 +1,33 @@
+name: MVet 3 CDC laboratory
+on:
+  pull_request:
+    branches: [develop/mvet-3.0]
+permissions:
+  contents: read
+jobs:
+  logical:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '56320'
+      PGUSER: postgres
+      MVET_SYNTHETIC_CDC: '1'
+      BLING_NETWORK_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - name: Start disposable PostgreSQL 16
+        run: |
+          docker run -d --name synthetic-cdc --network bridge -p 127.0.0.1:56320:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16 -c wal_level=logical
+          for i in {1..60}; do
+            if docker exec synthetic-cdc pg_isready -h 127.0.0.1 -U postgres; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: python scripts/parity/cdc_lab.py
+      - if: always()
+        run: docker rm -f synthetic-cdc
