@@ -4,6 +4,12 @@
 <a href="{% url 'agro_commission_partner' partner.pk %}">Voltar ao extrato de comissões</a>
 <h1>{{ partner }} · {{ month|date:'m/Y' }}</h1>
 <form method="get" class="actions"><label>Competência <input type="month" name="month" required value="{{ month|date:'Y-m' }}"></label><button>Consultar</button></form>
+<form class="panel" method="get"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+<label>Demonstrativo <select name="report_type"><option value="payment">Demonstrativo para pagamento</option><option value="full">Demonstrativo completo</option><option value="audit">Memória de cálculo e auditoria</option></select></label>
+<label><input type="checkbox" name="parts" checked> Detalhar parcelas</label>
+<label><input type="checkbox" name="products"> Incluir produtos</label>
+<label><input type="checkbox" name="history"> Incluir revisões individuais</label>
+<button name="export" value="pdf">Exportar PDF</button> <button name="export" value="xlsx">Exportar Excel</button></form>
 <section class="panel">
 {% if saved %}<p>Fechado por {{ saved.actor }} em {{ saved.created_at|date:'d/m/Y H:i' }}.</p>
 {% else %}<p>Prévia até {{ summary.end }}. Ajustes entram no mês do registro. Baixas futuras entram na data efetiva.</p>{% endif %}

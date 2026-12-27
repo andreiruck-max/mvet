@@ -1,0 +1,10 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>Comissões do grupo</h1>
+<form method="get"><label>Competência <input type="month" name="month" value="{{ month|date:'Y-m' }}" required></label> <button>Consultar</button></form>
+<p>Saldos independentes por empresa. Não há compensação entre CNPJs.</p>
+{% for company, rows in groups %}<section class="panel"><h2>{% if company.pk == 1 %}Mercadovet{% else %}MVet Agro{% endif %} · {{ company.name }} · CNPJ {{ company.cnpj|default:'não cadastrado' }}</h2>
+<div class="table-wrap"><table><thead><tr><th>Comissionado</th><th>Pago no mês</th><th>A pagar</th><th>Débito a transportar</th></tr></thead>
+<tbody>{% for name, paid, due, debt in rows %}<tr><td>{{ name }}</td><td>{{ paid|floatformat:2 }}</td><td>{{ due|floatformat:2 }}</td><td>{{ debt|floatformat:2 }}</td></tr>
+{% empty %}<tr><td colspan="4">Nenhum comissionado nesta empresa.</td></tr>{% endfor %}</tbody></table></div></section>{% endfor %}
+{% endblock %}

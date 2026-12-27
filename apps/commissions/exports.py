@@ -7,7 +7,7 @@ from apps.core.models import Company
 from apps.core.services import audit
 from apps.reporting.datasets import Dataset
 from apps.reporting.files import xlsx
-from . import partner_statement
+from . import partner_statement, statements
 
 NOTES = ('Valor da venda inclui frete recebido. Eventos antigos sem esse total usam o valor atual da venda. A comissão é liberada conforme o recebimento das parcelas. Base: P = produtos − descontos; L = lucro da venda antes da comissão. '
          'O total aplicado pode incluir ajuste manual; no lucro, o total é dividido igualmente nas parcelas; recebimentos parciais liberam proporcionalmente, com arredondamento. '
@@ -151,39 +151,60 @@ def render_pdf(rows, events, payments, start, end, company, report_type=''):
     return report.build(story)
 
 
-def export_monthly(request, month, payee=None, *, report_type='', status='pending'):
+def issuer(company):
+    return f"{company.name} · CNPJ {company.cnpj or 'não cadastrado'}"
+
+
+def export_monthly(request, month, payee=None, *, report_type='', status='pending', options=None):
     file_format = request.GET.get('export')
     if file_format not in ('pdf', 'xlsx'):
         raise ValidationError('Formato de exportação inválido.')
     from django.db import transaction
     from apps.inventory.services import domain_lock
     from .selectors import monthly
-    with transaction.atomic():
-        domain_lock()
-        rows, events, start, end = monthly(request.user, month, payee, status)
-        if report_type:
-            rows = [row for row in rows if 'partner_sales' in row]
-            if not rows:
-                raise ValidationError('Selecione um parceiro comercial com comissão sobre lucro para este tipo de relatório.')
-            events, payments = [], []
-        else:
-            payments = [payment for row in rows for payment in row['payments']]
-    limit = 2000 if file_format == 'pdf' else 10000
-    partner_lines = sum(len(entries) for row in rows if 'partner_sales' in row
-                        for _, _, entries in partner_statement.report_sections(row, report_type))
-    partner_lines += sum(len(row.get('adjustments', [])) for row in rows)
-    if not report_type:
-        partner_lines += sum(len(lines) for row in rows for _, _, lines in row['blocks'])
-    if len(events)+len(payments)+len(rows)+partner_lines > limit:
-        raise ValidationError(f'Limite de {limit} registros. Filtre um comissionado; nenhum registro foi omitido.')
     company = Company.objects.get(pk=1)
-    content = (xlsx(datasets(rows, events, payments, start, end, report_type), company.name) if file_format == 'xlsx'
-               else render_pdf(rows, events, payments, start, end, company.name, report_type))
+    if report_type in statements.MODES:
+        from collections import defaultdict
+        from .statement_pdf import render
+        status = 'all'
+        with transaction.atomic():
+            domain_lock()
+            rows, events, start, end = monthly(request.user, month, payee, status, statement_export=True)
+            if not rows:
+                raise ValidationError('Nenhum comissionado disponível.')
+            grouped = defaultdict(list)
+            for event in events:
+                grouped[event.installment.plan.payee_id].append(event)
+            reports = [statements.project(r, grouped[r['payee'].pk], start, end, report_type,
+                                         **(options or {})) for r in rows]
+        content = (statements.workbook if file_format == 'xlsx' else render)(reports, issuer(company))
+    else:
+        # Bookmarked legacy endpoints retain the original columns and filters.
+        with transaction.atomic():
+            domain_lock()
+            rows, events, start, end = monthly(request.user, month, payee, status)
+            if report_type:
+                rows = [row for row in rows if 'partner_sales' in row]
+                if not rows:
+                    raise ValidationError('Selecione um parceiro comercial com comissão sobre lucro para este tipo de relatório.')
+                events, payments = [], []
+            else:
+                payments = [payment for row in rows for payment in row['payments']]
+        limit = 2000 if file_format == 'pdf' else 10000
+        partner_lines = sum(len(entries) for row in rows if 'partner_sales' in row
+                            for _, _, entries in partner_statement.report_sections(row, report_type))
+        partner_lines += sum(len(row.get('adjustments', [])) for row in rows)
+        if not report_type:
+            partner_lines += sum(len(lines) for row in rows for _, _, lines in row['blocks'])
+        if len(events)+len(payments)+len(rows)+partner_lines > limit:
+            raise ValidationError(f'Limite de {limit} registros. Filtre um comissionado; nenhum registro foi omitido.')
+        content = (xlsx(datasets(rows, events, payments, start, end, report_type), company.name) if file_format == 'xlsx'
+                   else render_pdf(rows, events, payments, start, end, company.name, report_type))
     audit(request.user, company, 'export_report', after={'report':'commissions_monthly','format':file_format,
-        'section': report_type or 'complete', 'status': status, 'month':start.isoformat(),'payees':[r['payee'].pk for r in rows],'events':len(events)})
+        'section': report_type or 'complete', 'options': options or {}, 'status': status, 'month':start.isoformat(),'payees':[r['payee'].pk for r in rows],'events':len(events)})
     response = HttpResponse(content,content_type='application/pdf' if file_format == 'pdf' else
                             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    suffix = '-' + slugify(dict(partner_statement.REPORT_TYPES)[report_type]) if report_type else ''
+    suffix = '-' + slugify((dict(partner_statement.REPORT_TYPES) | statements.MODES)[report_type]) if report_type else ''
     response['Content-Disposition'] = f'attachment; filename="mvet-comissoes-{start:%Y-%m}{suffix}.{file_format}"'
     response['Cache-Control'] = 'private, no-store'
     response['X-Content-Type-Options'] = 'nosniff'

@@ -26,16 +26,16 @@ TOTAL_COLUMNS = (
 )
 
 
-def statements(people, events, start, end, *, show_costs):
+def statements(people, events, start, end, *, show_costs, statement_export=False, offset_plans=()):
     """people is the authorized monthly payee queryset, including the selected payee filter."""
-    partners = people.filter(kind='PARTNER_PROFIT')
-    movement_plans = set()
+    partners = people if statement_export else people.filter(kind='PARTNER_PROFIT')
+    movement_plans = set(offset_plans)
     balances = {}
     reversed_receipts = {event.reversal_of_id for event in events if event.reversal_of_id}
     last_receipt = {}
     for event in events:
         installment = event.installment
-        if installment.plan.payee.kind != 'PARTNER_PROFIT':
+        if not statement_export and installment.plan.payee.kind != 'PARTNER_PROFIT':
             continue
         balance = balances.setdefault(installment.pk, dict(received=ZERO, month_received=ZERO, month_released=ZERO, released=ZERO, paid=ZERO, pending=ZERO))
         if event.received > 0 and event.pk not in reversed_receipts:
@@ -68,13 +68,13 @@ def statements(people, events, start, end, *, show_costs):
             full_count += int(received >= item.amount)
             partial_count += int(0 < received < item.amount)
             state = 'Recebida' if received >= item.amount else 'Parcial' if received else 'Em aberto'
-            parts.append(dict(number=item.number, due=item.due_date, amount=item.amount,
+            parts.append(dict(id=item.pk, number=item.number, due=item.due_date, amount=item.amount,
                 received_on=last_receipt.get(item.pk),
                 state=state, remaining=ZERO if plan.cancelled else item.amount - received,
                 forecast=ZERO if plan.cancelled else item.forecast,
                 **balance))
 
-        row = dict(in_period=sale.date >= start, plan_id=plan.pk, reference=sale.reference, date=sale.date, customer=plan.customer or sale.customer_name,
+        row = dict(in_period=sale.date >= start, plan_id=plan.pk, invoice=sale.invoice_number or sale.reference, reference=sale.reference, date=sale.date, customer=plan.customer or sale.customer_name,
             products='\n'.join(f'{number_format(item.quantity.normalize())} × {item.name_snapshot}'
                                for item in sale.items.all()), value=plan.sale_value,
             basis=plan.basis, base=plan.base, rate=plan.rate, manual=plan.override_total is not None,
@@ -88,7 +88,7 @@ def statements(people, events, start, end, *, show_costs):
             pending=sum((part['pending'] for part in parts), ZERO))
         # Counts and closing balances use the entire contract. Detail lists only open
         # installments and those actually received in this reporting month.
-        if not plan.cancelled:
+        if not plan.cancelled and not statement_export:
             row['parts'] = [part for part in parts if part['remaining'] > 0 or
                             (part['received_on'] is not None and part['received_on'] >= start)]
         row['month_installments'] = ', '.join(

@@ -1,3 +1,5 @@
+MVet 3.0 — Demonstrativos mensais em três modalidades por titular, PDF e Excel, e consulta gerencial do Grupo sem compensação cruzada. ADR 0137.
+
 MVet 3.0 — Indicadores Bling do Grupo por titular e teste de filas independentes, sem ação bancária consolidada.
 
 MVet 3.0 — Recebimento em lote na agenda da Agro com soma da seleção, prévia, preservação dos filtros, auditoria e estorno por parcela. Sem migração. ADR 0136.

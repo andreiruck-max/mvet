@@ -73,7 +73,7 @@ class CompanyContextMiddleware:
         elif name == 'group_review':
             if scope.group or not request.user.is_superuser or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied
-        elif name in {'group_stock', 'group_dre', 'group_bank_status', 'group_cash'}:
+        elif name in {'group_stock', 'group_dre', 'group_commissions', 'group_bank_status', 'group_cash'}:
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
         elif name in {'agro_commission_closing', 'agro_return', 'agro_commissions', 'agro_commission_channel', 'agro_commission_partner', 'agro_receivables', 'agro_receivable', 'agro_batch_receipts', 'agro_reschedule', 'agro_receive_reverse', 'agro_manual', 'agro_manual_new', 'agro_manual_edit', 'agro_manual_detail',
@@ -126,6 +126,15 @@ def context_view(request):
     })
 
 
+def can_read_group_commissions(user, scope):
+    if not scope or not scope.group or scope.company_ids != (1, 2):
+        return False
+    from django.contrib.auth import get_user_model
+    from .company_access import has_company_permission
+    actor = get_user_model().objects.get(pk=user.pk)
+    return all(has_company_permission(actor, pk, 'core.manage_commissions') for pk in scope.company_ids)
+
+
 def can_read_group_cash(user, scope):
     if not scope or not scope.group or scope.company_ids != (1, 2):
         return False
@@ -146,7 +155,8 @@ def secondary_menu(request, selection):
     if scope.group:
         from apps.inventory.group_stock import stock_columns
         from apps.reporting.company_dre import allowed as can_read_dre
-        return {'show_group_cash': can_read_group_cash(request.user, scope),
+        return {'show_group_commissions': can_read_group_commissions(request.user, scope),
+                'show_group_cash': can_read_group_cash(request.user, scope),
                 'show_group_stock': bool(stock_columns(request.user, scope)),
                 'show_group_dre': can_read_dre(request.user, scope)}
     rules = UserCompanyAccess.objects.filter(user=request.user, company_id=2, active=True).values_list(

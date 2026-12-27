@@ -19,7 +19,7 @@ from .models import AgroClosing, AgroPayment, AgroPlan
 ZERO = Decimal('0.00')
 
 
-def as_of(partner, end):
+def as_of(partner, end, *, contracts=None):
     # Cash must have been both recorded and effective before closing.
     receipts = FinancialOperation.objects.filter(
         company_id=2, title__company_id=2, title__sale__agro_plan__rule__partner=partner,
@@ -43,6 +43,8 @@ def as_of(partner, end):
             for field in ('commission', 'products_amount', 'discount', 'shipping_received'):
                 setattr(sale, field, Decimal(changes[sale.pk][field]))
         received = totals.get(sale.pk, ZERO)
+        if contracts is not None:
+            contracts.append((sale, plan.rule, received))
         rows[sale.pk] = (sale.reference, received, release(sale, received, plan.rule.basis))
     paid = AgroPayment.objects.filter(partner=partner, created_at__date__lte=end).aggregate(
         total=Sum('amount'))['total'] or ZERO

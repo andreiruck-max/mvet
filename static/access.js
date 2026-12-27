@@ -31,4 +31,5 @@
     form.querySelectorAll('.permission-group').forEach(group => { group.hidden = ![...group.querySelectorAll('.permission-option')].some(option => !option.hidden); });
   });
   form.addEventListener('change',summary);summary();
+  document.getElementById('apply-access-profile').disabled = false;
 })();
