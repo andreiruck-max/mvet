@@ -5,7 +5,7 @@ from django.db import connection, IntegrityError
 
 from apps.core.transition import TransitionFailure
 from .cdc_lab import transactions
-from .channel_feed import TABLES, apply_channel
+from .channel_feed import TABLES, apply_channel, translate
 
 COLUMNS = ('id', 'name', 'rate', 'starts_on', 'ends_on', 'base', 'active')
 CONTRACT = {'sales_taxrule': COLUMNS}
@@ -86,7 +86,7 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False):
                 if cur.fetchone()[0]:
                     continue
                 for table, old, new in events:
-                    action = (apply_channel(table, old, new, position) if table in TABLES
+                    action = (apply_channel(table, old, new, position, source_db=source.info.dbname) if table in TABLES
                               else apply(old, new, position))
                     counts[action] += 1
                 checkpoint = position
@@ -151,6 +151,7 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False):
         if cur.fetchall() != expected:
             raise TransitionFailure('integrity', checkpoint)
         for table, rows in linked.items():
+            rows = [translate(table, row, checkpoint, source.info.dbname) for row in rows]
             names = ','.join(TABLES[table])
             cur.execute(f"""SELECT {names} FROM {table} WHERE company_id=1
                             AND id IN (SELECT id FROM lab_imported WHERE relation=%s) ORDER BY id""", (table,))

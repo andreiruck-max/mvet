@@ -203,7 +203,7 @@ class ChannelStream(TestCase):
                         src.execute('UPDATE commissions_payee SET default_rate=3 WHERE id=96020')
                         for table, columns in TABLES.items():
                             for row in copy.execute(f"SELECT {','.join(columns)} FROM {table} ORDER BY id"):
-                                apply_channel(table, None, row, pos)
+                                apply_channel(table, None, row, pos, source_db=src.info.dbname)
                         self.assertEqual(SalesChannel.objects.get(pk=96021).commission_payee.default_rate, 2)
                 Company.objects.get_or_create(pk=2, defaults={'name': 'Agro'})
                 agro = SalesChannel.objects.create(name='Teste CDC', company_id=2)
@@ -244,6 +244,52 @@ class ChannelStream(TestCase):
                     with self.assertRaises(TransitionFailure):
                         apply_channel('commissions_payee', None, [96012,'Usuário','REP',5,True,1], state.checkpoint)
                     self.assertFalse(Payee.objects.filter(pk=96012).exists())
+                from django.contrib.auth import get_user_model
+                from django.core.exceptions import PermissionDenied
+                from apps.accounts.models import UserCompanyAccess
+                from apps.core.models import AuditLog
+                from .channel_feed import approve_identity
+
+                users = get_user_model().objects
+                admin_user = users.create_superuser('lab-authorizer', password=None)
+                other = users.create_user('lab-agro')
+                target = users.create_user('lab-primary')
+                rules = {'core.view_own_commissions': True}
+                UserCompanyAccess.objects.create(user=other, company_id=2, rules=rules)
+                grant = UserCompanyAccess.objects.create(user=target, company_id=1, rules=rules)
+                account = users.filter(pk=target.pk).values().get()
+                source_id = other.pk
+                src.execute('UPDATE commissions_payee SET user_id=%s WHERE id=96020', (source_id,))
+                self.assertFalse(run())
+                self.assertIsNone(Payee.objects.get(pk=96020).user_id)
+                with self.assertRaises(PermissionDenied):
+                    approve_identity(target, src.info.dbname, source_id, 96020, target.pk)
+                with self.assertRaises(TransitionFailure):
+                    approve_identity(admin_user, src.info.dbname, source_id, 96020, other.pk)
+                approve_identity(admin_user, src.info.dbname, source_id, 96020, target.pk)
+                self.assertTrue(AuditLog.objects.filter(actor=admin_user, operation='cdc_identity').exists())
+                self.assertTrue(run())
+                self.assertEqual(Payee.objects.get(pk=96020).user_id, target.pk)
+                self.assertFalse(Payee.objects.filter(user=other).exists())
+                self.assertEqual(account, users.filter(pk=target.pk).values().get())
+                grant.refresh_from_db()
+                self.assertEqual(grant.rules, rules)
+                with self.assertRaises(TransitionFailure):
+                    approve_identity(admin_user, src.info.dbname, source_id, 96011, target.pk)
+                src.execute('UPDATE commissions_payee SET default_rate=6 WHERE id=96020')
+                self.assertTrue(run())
+                grant.active = False
+                grant.save()
+                self.assertFalse(run())
+                src.execute('UPDATE commissions_payee SET user_id=NULL WHERE id=96020')
+                self.assertTrue(run())
+                self.assertIsNone(Payee.objects.get(pk=96020).user_id)
+                grant.active = True
+                grant.save()
+                from .channel_feed import translate
+                with self.assertRaises(TransitionFailure):
+                    translate('commissions_payee', (96020,'Histórico','REP',6,True,source_id),
+                              state.checkpoint, src.info.dbname)
                 previous = state.checkpoint
                 src.execute("""UPDATE sales_taxrule SET rate=11;
                     INSERT INTO commissions_payee VALUES(96010,'Outro','REP',5,true,NULL)""")
