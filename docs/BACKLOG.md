@@ -593,3 +593,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 - [x] Laboratório de CDC de canais e comissionados sem usuário vinculado (ADR 0142).
 - [x] Validar associação explícita de usuários dos comissionados no laboratório (ADR 0143).
 - [ ] Homologar correspondências de usuários da base histórica antes de habilitar captura real.
+
+- [x] Laboratório CDC de marcas, categorias, SKUs, políticas e kits (ADR 0144).
+- [ ] Conferir saldos por local, titularidade e livro de movimentos no mesmo ponto do catálogo.

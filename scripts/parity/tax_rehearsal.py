@@ -303,3 +303,110 @@ class ChannelStream(TestCase):
                 self.assertIsNone(agro.commission_payee_id)
             finally:
                 src.execute('SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=%s', (slot,))
+
+
+class CatalogStream(TestCase):
+    def test_shared_catalog(self):
+        from apps.products.models import Product, ProductComposition, CompanyProductPolicy
+        from .channel_feed import prepare_channels
+        from .catalog_feed import prepare_catalog
+        from .tax_feed import process_tax_request
+
+        self.assertEqual(os.environ.get('MVET_SYNTHETIC_CDC'), '1')
+        self.assertEqual(os.environ.get('PGHOST'), '127.0.0.1')
+        slot = 'lab_' + uuid4().hex
+        with psycopg.connect(dbname='postgres', autocommit=True) as admin, database(admin) as src:
+            src.execute("""CREATE TABLE sales_taxrule(id bigint PRIMARY KEY,name varchar(120),rate numeric(7,4),
+                starts_on date,ends_on date,base varchar(20),active boolean);
+                CREATE TABLE products_brand(id bigint PRIMARY KEY,name varchar(120),active boolean);
+                CREATE TABLE products_productcategory(id bigint PRIMARY KEY,name varchar(120),active boolean);
+                CREATE TABLE products_product(id bigint PRIMARY KEY,sku varchar(60) UNIQUE,name varchar(240),
+                    unit varchar(12),kind varchar(10),minimum numeric(18,4),active boolean,quantity numeric(18,4),
+                    value numeric(24,6),average_cost numeric(24,6),brand_id bigint REFERENCES products_brand,
+                    category_id bigint REFERENCES products_productcategory,markup numeric(8,2),fixed_sale_price numeric(14,2));
+                CREATE TABLE products_productcomposition(id bigint PRIMARY KEY,quantity numeric(18,4),
+                    component_id bigint REFERENCES products_product,kit_id bigint REFERENCES products_product);
+                ALTER TABLE sales_taxrule REPLICA IDENTITY FULL;
+                ALTER TABLE products_brand REPLICA IDENTITY FULL;
+                ALTER TABLE products_productcategory REPLICA IDENTITY FULL;
+                ALTER TABLE products_product REPLICA IDENTITY FULL;
+                ALTER TABLE products_productcomposition REPLICA IDENTITY FULL;
+                CREATE PUBLICATION lab_pub FOR TABLE sales_taxrule,products_brand,products_productcategory,
+                    products_product,products_productcomposition""")
+            try:
+                from .catalog_feed import CATALOG, apply_catalog
+                src.execute("""INSERT INTO products_product VALUES
+                    (98000,'BASE','Inicial','UN','SIMPLE',1,true,0,0,0,NULL,NULL,NULL,NULL)""")
+                with psycopg.connect(dbname=src.info.dbname, replication='database', autocommit=True) as repl:
+                    _, pos, snapshot, _ = repl.execute(
+                        f"CREATE_REPLICATION_SLOT {slot} LOGICAL pgoutput (SNAPSHOT 'export')").fetchone()
+                    with psycopg.connect(dbname=src.info.dbname) as copy:
+                        copy.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+                        copy.execute(sql.SQL('SET TRANSACTION SNAPSHOT {}').format(sql.Literal(snapshot)))
+                        prepare()
+                        prepare_channels()
+                        prepare_catalog()
+                        src.execute("UPDATE products_product SET name='Revisado' WHERE id=98000")
+                        for table, columns in CATALOG.items():
+                            for row in copy.execute(f"SELECT {','.join(columns)} FROM {table} ORDER BY id"):
+                                apply_catalog(table, None, row, pos)
+                        self.assertEqual(Product.objects.get(pk=98000).name, 'Inicial')
+                Company.objects.get_or_create(pk=2, defaults={'name': 'Agro'})
+                state = Transition.objects.create(source_database=src.info.dbname, checkpoint=pos)
+
+                def run():
+                    Transition.objects.update(command='refresh')
+                    result = process_tax_request(src, slot, catalog=True)
+                    state.refresh_from_db()
+                    return result
+
+                src.execute("""INSERT INTO products_brand VALUES(98001,'Marca CDC',true);
+                    INSERT INTO products_productcategory VALUES(98002,'Categoria CDC',true);
+                    INSERT INTO products_product VALUES
+                    (98003,'00090','Item','UN','SIMPLE',2,true,3,30.000003,10.000001,98001,98002,20,NULL),
+                    (98004,'KIT90','Kit','UN','KIT',0,true,0,0,0,NULL,NULL,NULL,45);
+                    INSERT INTO products_productcomposition VALUES(98005,2,98003,98004)""")
+                with transaction.atomic():
+                    local = Product.objects.create(pk=98999, sku='00090', name='Exclusivo do destino')
+                    self.assertFalse(run())
+                    local.refresh_from_db()
+                    self.assertEqual(local.name, 'Exclusivo do destino')
+                    self.assertEqual(state.checkpoint, pos)
+                    self.assertFalse(Product.objects.filter(pk=98003).exists())
+                    transaction.set_rollback(True)
+                state.refresh_from_db()
+                self.assertTrue(run())
+                self.assertTrue(run())
+                self.assertEqual(state.inserted, 5)
+                self.assertEqual(state.updated, 1)
+                self.assertEqual(Product.objects.get(pk=98000).name, 'Revisado')
+                product = Product.objects.get(sku='00090')
+                self.assertEqual(str(product.average_cost), '10.000001')
+                self.assertEqual(product.brand.name, 'Marca CDC')
+                self.assertEqual(product.category.name, 'Categoria CDC')
+                self.assertEqual(ProductComposition.objects.get(kit_id=98004).component, product)
+                primary = CompanyProductPolicy.objects.get(product=product, company_id=1)
+                agro = CompanyProductPolicy.objects.create(product=product, company_id=2, minimum=8, fixed_sale_price=40)
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    Product.objects.filter(pk=product.pk).update(active=False)
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    CompanyProductPolicy.objects.filter(pk=primary.pk).update(minimum=99)
+                src.execute("""UPDATE products_product SET minimum=5,markup=NULL,fixed_sale_price=32 WHERE id=98003;
+                    DELETE FROM products_productcomposition; DELETE FROM products_product WHERE id=98004""")
+                self.assertTrue(run())
+                primary.refresh_from_db()
+                agro.refresh_from_db()
+                self.assertEqual((primary.minimum, primary.markup, primary.fixed_sale_price), (5, None, 32))
+                self.assertEqual((agro.minimum, agro.fixed_sale_price), (8, 40))
+                self.assertFalse(Product.objects.filter(pk=98004).exists())
+                self.assertEqual(state.deleted, 2)
+                previous = state.checkpoint
+                src.execute("UPDATE products_brand SET name='Mudança'; DELETE FROM products_product WHERE id=98003")
+                self.assertFalse(run())
+                self.assertEqual(state.checkpoint, previous)
+                product.refresh_from_db()
+                agro.refresh_from_db()
+                self.assertEqual(product.brand.name, 'Marca CDC')
+                self.assertEqual(agro.fixed_sale_price, 40)
+            finally:
+                src.execute('SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=%s', (slot,))

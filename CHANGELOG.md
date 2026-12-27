@@ -671,3 +671,5 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 3.0 — Captura conjunta de canais, comissionados e regras tributárias em laboratório isolado.
 
 3.0 — Laboratório de comissões permite associação auditada de usuários com permissão na Mercadovet. A desvinculação invalida a autorização anterior.
+
+3.0 — Laboratório de captura do catálogo compartilhado e das políticas de produto da Mercadovet, com proteção de SKUs locais e políticas da Agro.
