@@ -5,6 +5,7 @@ from django.db import connection, IntegrityError
 
 from apps.core.transition import TransitionFailure
 from .cdc_lab import transactions
+from .catalog_feed import CATALOG, POLICY, PRODUCT, apply_catalog
 from .channel_feed import TABLES, apply_channel, translate
 
 COLUMNS = ('id', 'name', 'rate', 'starts_on', 'ends_on', 'base', 'active')
@@ -66,7 +67,7 @@ def apply(old, new, position):
         return 'updated' if new else 'deleted'
 
 
-def consume(source, slot, checkpoint, *, observed=None, channels=False):
+def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=False):
     guard()
     if not source.info.dbname.startswith('test_mvet_cdc_') or source.info.host != '127.0.0.1':
         raise RuntimeError('Disposable source required')
@@ -79,13 +80,20 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False):
             cur.execute('LOCK TABLE sales_taxrule IN SHARE ROW EXCLUSIVE MODE')
             if channels:
                 cur.execute('LOCK TABLE commissions_payee, sales_saleschannel IN SHARE ROW EXCLUSIVE MODE')
-            for position, events in transactions(rows, CONTRACT | TABLES if channels else CONTRACT):
+            contracts = CONTRACT | TABLES if channels else CONTRACT
+            if catalog:
+                cur.execute(f"LOCK TABLE {','.join(CATALOG)}, {POLICY} IN SHARE ROW EXCLUSIVE MODE")
+                contracts = contracts | CATALOG
+            for position, events in transactions(rows, contracts):
                 if observed is not None:
                     observed[:] = [position]
                 cur.execute('SELECT %s::pg_lsn <= %s::pg_lsn', (position, checkpoint))
                 if cur.fetchone()[0]:
                     continue
                 for table, old, new in events:
+                    if table in CATALOG:
+                        counts[apply_catalog(table, old, new, position)] += 1
+                        continue
                     action = (apply_channel(table, old, new, position, source_db=source.info.dbname) if table in TABLES
                               else apply(old, new, position))
                     counts[action] += 1
@@ -98,7 +106,7 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False):
     return dict(counts, checkpoint=checkpoint, integrity=None, lag_seconds=None, pending=None)
 
 
-def process_tax_request(source, slot, *, channels=False):
+def process_tax_request(source, slot, *, channels=False, catalog=False):
     """Acknowledge only positions actually seen on this disposable slot after commit."""
     from django.db import transaction
     from apps.core.models import Transition
@@ -110,8 +118,8 @@ def process_tax_request(source, slot, *, channels=False):
                 or not Transition.objects.filter(pk=1, source_database=source.info.dbname).exists()):
             raise RuntimeError('Source mismatch')
         observed = []
-        result = consume(source, slot, checkpoint, observed=observed, channels=channels)
-        verify_tax_rules(source, slot, result["checkpoint"], channels=channels)
+        result = consume(source, slot, checkpoint, observed=observed, channels=channels, catalog=catalog)
+        verify_tax_rules(source, slot, result["checkpoint"], channels=channels, catalog=catalog)
         if observed:
             position = observed[0]
 
@@ -126,7 +134,7 @@ def process_tax_request(source, slot, *, channels=False):
     return process_request(batch)
 
 
-def verify_tax_rules(source, slot, checkpoint, *, channels=False):
+def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False):
     """Compare the imported subset only. Never certify global ERP integrity."""
     guard()
     if (not source.autocommit or source.info.host != '127.0.0.1'
@@ -135,8 +143,9 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False):
     fields = ','.join(COLUMNS)
     expected = source.execute(f'SELECT {fields} FROM sales_taxrule ORDER BY id').fetchall()
     linked = {}
-    if channels:
-        for table, columns in TABLES.items():
+    extra = (TABLES if channels else {}) | (CATALOG if catalog else {})
+    if extra:
+        for table, columns in extra.items():
             linked[table] = source.execute(f"SELECT {','.join(columns)} FROM {table} ORDER BY id").fetchall()
     # A concurrent source commit or a partial batch makes the comparison premature.
     pending = source.execute("""SELECT EXISTS (
@@ -152,9 +161,17 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False):
             raise TransitionFailure('integrity', checkpoint)
         for table, rows in linked.items():
             rows = [translate(table, row, checkpoint, source.info.dbname) for row in rows]
-            names = ','.join(TABLES[table])
-            cur.execute(f"""SELECT {names} FROM {table} WHERE company_id=1
-                            AND id IN (SELECT id FROM lab_imported WHERE relation=%s) ORDER BY id""", (table,))
+            names = ','.join(extra[table])
+            scope = '' if table in CATALOG else 'company_id=1 AND'
+            cur.execute(f"""SELECT {names} FROM {table} WHERE {scope}
+                            id IN (SELECT id FROM lab_imported WHERE relation=%s) ORDER BY id""", (table,))
             if cur.fetchall() != rows:
+                raise TransitionFailure('integrity', checkpoint)
+        if catalog:
+            cur.execute(f"""SELECT product_id,minimum,markup,fixed_sale_price FROM {POLICY}
+                            WHERE company_id=1 AND id IN
+                            (SELECT id FROM lab_imported WHERE relation=%s) ORDER BY product_id""", (POLICY,))
+            fields = ('id', 'minimum', 'markup', 'fixed_sale_price')
+            if cur.fetchall() != [tuple(row[CATALOG[PRODUCT].index(f)] for f in fields) for row in linked[PRODUCT]]:
                 raise TransitionFailure('integrity', checkpoint)
     return len(expected)

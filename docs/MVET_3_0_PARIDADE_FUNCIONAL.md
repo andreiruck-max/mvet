@@ -196,3 +196,6 @@ Após #235, o laboratório cobre os vínculos entre canais e comissionados da Me
 
 ### ADR 0143 — Identidades de comissionados
 Após #236, a associação explícita em laboratório permite traduzir identificadores com verificação de permissão por empresa. Testados colisão com usuário da Agro, revogação, desvinculação e bloqueio de reutilização. Homologação operacional pendente.
+
+### ADR 0144 — Catálogo compartilhado
+Após #237, o laboratório inclui marcas, categorias, produtos e composição de kits. A transformação preserva a política independente da Agro. Conferência do estoque por local e empresa continua pendente.
