@@ -150,7 +150,7 @@ def xlsx(dataset, company, *, brand=None):
     return out.getvalue()
 
 
-def pdf(dataset, company):
+def pdf(dataset, company, *, brand=None):
     if dataset.cash:
         from .cash_pdf import render
         return render(dataset, company)
@@ -159,7 +159,7 @@ def pdf(dataset, company):
         return render(dataset, company)
     from reportlab.platypus import Spacer
     from .pdf_layout import Report, p, HEADING, SECTION, SMALL, HEADER, NUMBER, table, dataset_table
-    report = Report(dataset.title, company, wide=len(dataset.headers) > 4)
+    report = Report(dataset.title, company, wide=len(dataset.headers) > 4, brand=brand)
     story = [p(dataset.title, HEADING), p(dataset.notes, SMALL), Spacer(1, 6)]
     indexes = list(range(len(dataset.headers)))
     blocks = [indexes] if len(indexes) <= 9 else [[0, 1]+indexes[i:i+6] for i in range(2, len(indexes), 6)]
@@ -168,12 +168,12 @@ def pdf(dataset, company):
             story += [p(dataset.title, SECTION)]
         if len(blocks) > 1:
             story += [p(f'Detalhamento {number+1} de {len(blocks)} · mesmas referências', SECTION)]
-        story.append(dataset_table(dataset, report.width, index))
+        story.append(dataset_table(dataset, report.width, index, brand=brand))
     if dataset.totals:
         story += [p('Totais do relatório', SECTION)]
         data = [[p('Indicador', HEADER), p('Valor', HEADER)]]
         data += [[p(METRICS.get(key, key)), p(value, NUMBER)] for key, value in dataset.totals.items()]
-        story.append(table(data, [report.width*.65, report.width*.35]))
+        story.append(table(data, [report.width*.65, report.width*.35], brand=brand))
     if dataset.title == 'Fluxo por classificação':
         for section in getattr(dataset, 'sections', []):
             story += [p(section.title, SECTION), dataset_table(section, report.width, list(range(len(section.headers))))]

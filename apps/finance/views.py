@@ -537,6 +537,9 @@ def agro_cash_flow(request):
     form.fields['account'].queryset = Account.objects.filter(company_id=2, active=True)
     form.fields['account'].empty_label = 'Todas as contas ativas'
     context = {'form': form}
+    fmt = request.GET.get("export")
+    if fmt is not None and (fmt not in ("pdf", "xlsx") or not form.is_valid()):
+        return HttpResponse("Confira o formato e os filtros do fluxo de caixa.", status=400)
     if form.is_valid():
         data = form.cleaned_data
         start, end = data['start'], data['end']
@@ -548,6 +551,8 @@ def agro_cash_flow(request):
                                                 include_forecast=projected)
         dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
         matrix, days = selectors.cash_matrix(rows, dates, data['mode'])
+        if fmt:
+            return _export_agro_cash(request, data, days, fmt)
         today = timezone.localdate()
         if start <= today <= end:
             current = sum((r['final'] for r in rows if r['date'] == today), Decimal(0))
@@ -609,3 +614,33 @@ def group_bank_status(request):
     banks = [(account, balance_badge(account)) for account in accounts]
     return JsonResponse(dict(html=render_to_string('finance/group_banks.html', {'banks':banks}),
                              busy=any(b.get('busy') for _, b in banks), badges={}))
+
+
+def _export_agro_cash(request, data, days, fmt):
+    from apps.core.models import Company
+    from apps.core.services import audit
+    from apps.reporting.datasets import Dataset
+    from apps.reporting.files import pdf, xlsx
+    from apps.sales.tax_access import require_agro_configuration
+
+    require_agro_configuration(request.user, 'core.view_finance', 'core.export_finance')
+    company = Company.objects.get(pk=2)
+    account = data['account']
+    mode = 'projetado' if data['mode'] == 'projected' else 'realizado'
+    report = Dataset(
+        f'Fluxo de caixa {mode} · MVet Agro',
+        ['Data', 'Entradas (R$)', 'Saídas (R$)', 'Saldo final (R$)'],
+        [[day[k] for k in ('date', 'credits', 'debits', 'balance')] for day in days],
+        notes=f"{company.name} · CNPJ {company.cnpj or 'não informado'} · "
+              f"{account or 'Todas as contas ativas'} · {days[0]['date']:%d/%m/%Y} a {days[-1]['date']:%d/%m/%Y}",
+        totals={'Entradas': sum(d['credits'] for d in days),
+                'Saídas': sum(d['debits'] for d in days), 'Saldo final': days[-1]['balance']})
+    content = (xlsx if fmt == 'xlsx' else pdf)(report, company.trade_name or company.name, brand='#14532D')
+    audit(request.user, company, 'export_report', after={
+        'report': 'agro_cash', 'format': fmt, 'mode': data['mode'], 'account': account.pk if account else None,
+        'start': str(days[0]['date']), 'end': str(days[-1]['date'])})
+    response = HttpResponse(content, content_type='application/pdf' if fmt == 'pdf' else
+                            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = f'attachment; filename="agro-fluxo-{mode}-{days[-1]["date"]}.{fmt}"'
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response
