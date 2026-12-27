@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Conferir recebimentos · MVet Agro{% endblock %}
+{% block content %}
+<a href="{{ agenda }}">Voltar à agenda sem registrar</a>
+<h1>Conferir recebimentos · MVet Agro</h1>
+<section class="panel">
+<p>{{ account.name }} · {{ day|date:'d/m/Y' }} · {{ rows|length }} vencimento(s)</p>
+{% if future %}<p class="notice">Baixa futura. O saldo será reservado agora e entrará no realizado em {{ day|date:'d/m/Y' }}.</p>{% endif %}
+<div class="table-wrap"><table>
+<thead><tr><th>Venda</th><th>Cliente</th><th>Parcela</th><th>Vencimento</th><th>Recebimento</th></tr></thead>
+<tbody>{% for row in rows %}<tr><td>{{ row.description }}</td><td>{{ row.customer|default:'—' }}</td>
+<td>{{ row.term|default:'Única' }}</td><td>{{ row.due|date:'d/m/Y' }}</td><td>R$ {{ row.amount|floatformat:2 }}</td></tr>{% endfor %}</tbody>
+</table></div>
+<h2>Total R$ {{ total|floatformat:2 }}</h2>
+<p>Cada parcela gera uma entrada individual no extrato. A confirmação registra as baixas no MVet e não envia ordens ao banco.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+<input type="hidden" name="token" value="{{ token }}"><button name="action" value="confirm">Confirmar recebimentos</button></form>
+</section>
+{% endblock %}

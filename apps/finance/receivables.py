@@ -1,4 +1,6 @@
 """Explicit single-title collection for confirmed Agro sales."""
+from datetime import date
+from django.urls import reverse
 from django.core import signing
 from django import forms
 from django.contrib import messages
@@ -18,7 +20,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from apps.accounts.company_access import has_company_permission
 from apps.sales.models import Sale
 from apps.sales.tax_access import require_agro_configuration
-from . import services, installments, rescheduling
+from . import services, installments, rescheduling, receipt_batch
 from .forms import DateInput, ReverseForm, SettlementForm
 from .models import FinancialAccount, FinancialTitle, FinancialOperation, ReceiptReschedule
 
@@ -66,9 +68,16 @@ def collections(request, rows, q):
     fmt = request.GET.get('export')
     if fmt in ('xlsx', 'pdf') and form.is_valid():
         return export_collections(request, lines, totals, fmt)
+    page = Paginator(lines,40).get_page(request.GET.get('page'))
+    batch_form = None
+    if lines and allowed(request.user, 'operate_finance', 'receive_titles'):
+        batch_form = BatchForm()
+        for line in page:
+            line.cents = int(line.forecast_amount * 100)
+            line.selection = receipt_batch.selection(request.user, line)
     return render(request, 'finance/collections.html', {
         'form':form, 'q':q, 'totals':totals, 'total':sum(totals.values()),
-        'page':Paginator(lines,40).get_page(request.GET.get('page'))})
+        'page':page, 'batch_form':batch_form})
 
 
 class ExtraTerm(forms.Form):
@@ -315,3 +324,44 @@ def reschedule(request, pk):
             return redirect('agro_receivable', pk=pk)
         form.add_error(None, exc)
     return render(request, 'finance/reschedule.html', context)
+
+
+class BatchForm(forms.Form):
+    account = forms.ModelChoiceField(label='Conta de recebimento',
+        queryset=FinancialAccount.objects.filter(company_id=2, active=True))
+    date = forms.DateField(label='Data da baixa', initial=timezone.localdate, widget=DateInput())
+
+
+@login_required
+@require_POST
+def batch(request):
+    receipt_batch.authorize(request.user)
+    conflict = stale(request)
+    if conflict:
+        return conflict
+    query = request.GET.copy()
+    for key in list(query):
+        if key not in ('page','q',*CollectionFilter.base_fields):
+            del query[key]
+    query['mode'] = 'due'
+    agenda = reverse('agro_receivables') + '?' + query.urlencode()
+    try:
+        if request.POST.get('action') == 'confirm':
+            count = receipt_batch.confirm(request.user, request.POST.get('token', ''))
+            messages.success(request, f'Baixas registradas no lote: {count}.')
+            return redirect(agenda)
+        form = BatchForm(request.POST)
+        if not form.is_valid():
+            raise ValidationError('Confira a conta e a data da baixa.')
+        account = form.cleaned_data['account']
+        day = form.cleaned_data['date']
+        token, rows = receipt_batch.preview(request.user, request.POST.getlist('item'), account, day)
+    except ValidationError as exc:
+        messages.error(request, ' '.join(exc.messages))
+        return redirect(agenda)
+    for row in rows:
+        row['due'] = date.fromisoformat(row['due'])
+        row['amount'] = Decimal(row['amount'])
+    return render(request, 'finance/receipt_batch.html', {
+        'agenda':agenda, 'token':token, 'rows':rows, 'account':account, 'day':day, 'future':day > timezone.localdate(),
+        'total':sum(row['amount'] for row in rows)})

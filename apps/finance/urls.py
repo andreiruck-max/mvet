@@ -5,6 +5,7 @@ urlpatterns=[
     path('grupo/caixa/', views.group_cash, name='group_cash'),
     path('agro/caixa/', views.agro_cash_flow, name='agro_cash_flow'),
     path('agro/receber/', receivables.index, name='agro_receivables'),
+    path('agro/receber/lote/', receivables.batch, name='agro_batch_receipts'),
     path('agro/receber/<int:pk>/renegociar/', receivables.reschedule, name='agro_reschedule'),
     path('agro/receber/<int:pk>/', receivables.detail, name='agro_receivable'),
     path('agro/receber/<int:pk>/estornar/<int:operation_id>/', receivables.undo, name='agro_receive_reverse'),

@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'base.html' %}{% load static l10n %}
 {% block title %}Agenda de cobrança · MVet Agro{% endblock %}
 {% block content %}
 <a href="{% url 'agro_receivables' %}">Contas a receber</a>
@@ -16,14 +16,22 @@
 <article class="card"><h2>A vencer</h2>R$ {{ totals.future|floatformat:2 }}</article>
 </section>
 <p>{{ page.paginator.count }} vencimento(s) em aberto nos filtros · <strong>R$ {{ total|floatformat:2 }}</strong></p>
+{% if batch_form %}<form id="receipt-batch" method="post" action="{% url 'agro_batch_receipts' %}{% querystring export=None %}">{% csrf_token %}
+<input type="hidden" name="sales_company" value="2">{% endif %}
 <div class="panel table-wrap"><table>
 <thead><tr><th>Vencimento</th><th>Cliente</th><th>Venda e parcela</th><th>Situação</th><th>Saldo</th></tr></thead>
-<tbody>{% for line in page %}<tr><td>{{ line.due_date|date:'d/m/Y' }}
+<tbody>{% for line in page %}<tr><td>{% if batch_form %}<input type="checkbox" name="item" data-cents="{{ line.cents|unlocalize }}" value="{{ line.selection }}" aria-label="Selecionar {{ line.description }}">{% endif %} {{ line.due_date|date:'d/m/Y' }}
 {% if line.original_due != line.due_date %}<br><small>Original {{ line.original_due|date:'d/m/Y' }} ({% if line.shift_days > 0 %}+{% endif %}{{ line.shift_days }} dias)</small>{% endif %}</td>
 <td>{{ line.counterparty|default:'Sem cliente informado' }}</td>
 <td><a href="{% url 'agro_receivable' line.sale_id %}{% if line.term_number %}?parcela={{ line.term_number }}{% endif %}">{{ line.description }}</a></td>
 <td>{% if line.bucket == 'late' %}<strong>{{ line.days_late }} dia(s) em atraso</strong>{% elif line.bucket == 'today' %}Hoje{% else %}A vencer{% endif %}</td>
 <td>R$ {{ line.forecast_amount|floatformat:2 }}</td></tr>
 {% empty %}<tr><td colspan="5">Nenhuma cobrança em aberto nesses filtros.</td></tr>{% endfor %}
-</tbody></table></div>{% include 'finance/pagination.html' %}
+</tbody></table></div>{% if batch_form %}
+<section class="panel"><h2>Receber em lote</h2>
+<p>Marque os vencimentos desta página para baixar o saldo integral na mesma conta e data. Para descontos, juros ou recebimento parcial, abra a parcela.</p>
+<p><strong><output aria-live="polite"></output></strong></p>
+{{ batch_form.as_p }}<button type="submit">Conferir lote</button></section></form>
+<script src="{% static 'receipt-batch.js' %}" defer></script>{% endif %}
+{% include 'finance/pagination.html' %}
 {% endif %}{% endblock %}

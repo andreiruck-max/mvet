@@ -1,3 +1,5 @@
+MVet 3.0 — ADR 0136. Baixa em lote dos saldos selecionados na agenda da Agro, conferência e estorno individual. Homologar a conciliação quando o extrato externo agrupar vários recebimentos em um crédito.
+
 26/12/2026 — Financeiro confere saldos Bling a cada hora, recupera lacunas e permite atualizar todas as contas vinculadas. Os indicadores mostram a última consulta e a diferença sem alterar o livro financeiro.
 
 MVet 3.0 — ADR 0134. Renegociação de datas da Agro e acompanhamento dos saldos antecipados e prorrogados implementados. O contrato original permanece disponível. Alterar o valor ou a quantidade de parcelas exige decisão própria sobre realocação de baixas e estornos. Pendente homologação com dados representativos.
