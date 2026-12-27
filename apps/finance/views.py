@@ -591,3 +591,21 @@ def group_cash(request):
                    else selectors.group_daily_balances(today, today)[0])
         context.update(days=days, current=current, closing=days[-1])
     return render(request, 'finance/group_cash.html', context)
+
+
+@login_required
+@require_GET
+@never_cache
+def group_bank_status(request):
+    from django.http import JsonResponse
+    from django.template.loader import render_to_string
+    from apps.accounts.company_context import can_read_group_cash
+    from apps.integrations.bank_services import balance_badge
+    from .models import FinancialAccount
+    if not can_read_group_cash(request.user, getattr(request, 'company_scope', None)):
+        raise PermissionDenied
+    accounts = FinancialAccount.objects.filter(company_id__in=(1,2), active=True).select_related(
+        'company').order_by('company_id','name')
+    banks = [(account, balance_badge(account)) for account in accounts]
+    return JsonResponse(dict(html=render_to_string('finance/group_banks.html', {'banks':banks}),
+                             busy=any(b.get('busy') for _, b in banks), badges={}))

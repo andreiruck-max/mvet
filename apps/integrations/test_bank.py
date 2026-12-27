@@ -396,3 +396,21 @@ class BankTests(TestCase):
         self.assertEqual(link.runs.count(),1)
         self.assertFalse(self.link.runs.exists())
         self.assertEqual(self.client.get(reverse('bling_bank_overview')+'?company=1').status_code,409)
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_group_read_only_badges_and_two_automatic_queues(self):
+        conn,bank = self.agro_bank()
+        external = BlingBankAccount.objects.create(connection=conn,external_id='12',description='Agro')
+        link = BlingBankLink.objects.create(account=bank,external=external,start_date=self.start,actor=self.actor)
+        from .bank_services import refresh_accounts
+        self.assertEqual(refresh_accounts(),2)
+        self.assertEqual(refresh_accounts(),0)
+        url = reverse('group_bank_status')
+        self.assertNotEqual(self.client.get(url).status_code,200)
+        self.client.post(reverse('company_context'),{'company':'group'})
+        html = self.client.get(url).json()['html']
+        for name in ('Mercadovet','MVet Agro',bank.name,self.account.name,'12345678000299'):
+            self.assertIn(name,html)
+        self.assertNotIn('synthetic',html)
+        self.assertNotEqual(self.client.post(url).status_code,200)
+        self.assertEqual((link.runs.count(),self.link.runs.count()),(1,1))
