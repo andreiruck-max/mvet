@@ -193,3 +193,6 @@ Contrato da tabela sales_taxrule da main auditada validado com origem sintética
 
 ### ADR 0142 — Canais e comissionados
 Após #235, o laboratório cobre os vínculos entre canais e comissionados da Mercadovet e a reversão conjunta com regras tributárias. Comissionados com usuário associado permanecem bloqueados até validação de identidade.
+
+### ADR 0143 — Identidades de comissionados
+Após #236, a associação explícita em laboratório permite traduzir identificadores com verificação de permissão por empresa. Testados colisão com usuário da Agro, revogação, desvinculação e bloqueio de reutilização. Homologação operacional pendente.
