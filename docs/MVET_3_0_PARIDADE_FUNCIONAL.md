@@ -183,3 +183,6 @@ Exportação diária por conta ou conjunto de contas em PDF e Excel. Ensaio loca
 #228 — referência da matriz, dois testes do #209 e ensaio histórico. #229 — captura lógica isolada. #230 — fluxo diário da Agro. O ensaio adicional de reinício local processou 1.002 eventos sintéticos sem duplicação.
 
 #231 — reinício confirmado em contêiner descartável. ADR 0140 — painel do destino com quatro testes locais. Sem habilitação do consumidor de produção.
+
+### ADR 0141 — Regras tributárias
+Contrato da tabela sales_taxrule da main auditada validado com origem sintética e destino Django. Cinco testes locais aprovados, incluindo os quatro do painel. A gravação em tabela do ERP foi validada somente em laboratório.

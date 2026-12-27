@@ -661,3 +661,5 @@ Exportação diária em PDF e Excel do realizado ou projetado por conta ou conju
 Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e eventos pendentes.
 
 3.0 — Painel administrativo de migração, pedidos transacionais e registro de incidentes. Serviço desativado por padrão.
+
+3.0 — Ensaio isolado de captura de regras tributárias pelo controle de transição, com proteção de registros e colisão entre empresas.
