@@ -577,3 +577,5 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Agro — exportar totais diários de caixa em PDF e Excel (ADR 0139).
 - [ ] Conferir saldos exportados contra o histórico migrado no ponto de corte.
+
+- [x] Ensaio sintético de retomada do CDC após reinício do PostgreSQL (ADR 0138).

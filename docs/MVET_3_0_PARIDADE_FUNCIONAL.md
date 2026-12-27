@@ -178,3 +178,6 @@ Comissões sobre lucro em 15/12/2026 — Mesmo padrão automático nas vendas ha
 ### Fluxo de caixa da Agro — ADR 0139
 
 Exportação diária por conta ou conjunto de contas em PDF e Excel. Ensaio local com venda de R$ 100 e recebimento de R$ 20, filtro inválido e troca de empresa. Não atesta equivalência de todos os relatórios.
+
+### PRs de desenvolvimento
+#228 — referência da matriz, dois testes do #209 e ensaio histórico. #229 — captura lógica isolada. #230 — fluxo diário da Agro. O ensaio adicional de reinício local processou 1.002 eventos sintéticos sem duplicação.

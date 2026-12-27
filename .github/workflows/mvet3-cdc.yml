@@ -29,5 +29,15 @@ jobs:
           done
           exit 1
       - run: python scripts/parity/cdc_lab.py
+      - name: Recover committed and pending transactions after container restart
+        run: |
+          export CDC_RUN=$(cat /proc/sys/kernel/random/uuid)
+          python scripts/parity/cdc_restart.py prepare
+          docker restart synthetic-cdc
+          for i in {1..60}; do
+            if docker exec synthetic-cdc pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          python scripts/parity/cdc_restart.py resume
       - if: always()
         run: docker rm -f synthetic-cdc

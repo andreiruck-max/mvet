@@ -13,3 +13,7 @@ O catálogo de laboratório aceita somente cliente e título sintéticos com ide
 3. Vincular o checkpoint ao sistema PostgreSQL e banco de origem, bloquear edições conflitantes e validar a semântica de cada domínio. Tratar exclusões, TOAST, mudanças de schema e chaves compartilhadas. Ensaiar reinício de contêineres e recuperação de perda do slot com novo snapshot.
 4. Implementar painel e serviço supervisionado, controlar retenção de WAL, atraso, conflitos e falhas. Separar credenciais de cópia, replicação e aplicação. Documentar limites de retenção e recuperação antes de solicitar autorização de infraestrutura.
 5. Após autorização, congelar a origem no corte, drenar a fila, conferir indicadores e backups restauráveis e impedir agendamentos duplicados. Depois da primeira gravação exclusiva no destino, retornar ao 2.0 implica reconciliar as diferenças explicitamente. Não há fluxo reverso.
+
+## Recuperação após reinício
+
+O laboratório reinicia o contêiner PostgreSQL entre duas execuções do consumidor. A primeira confirma 1.000 inclusões no destino sem avançar o slot e deixa uma alteração e uma exclusão pendentes. A segunda confirma nova inicialização, compara as linhas e exige 1.002 eventos. As bases são descartadas com o ambiente. O ensaio usa uma tabela sintética e não avalia indisponibilidade prolongada ou retenção máxima de WAL.
