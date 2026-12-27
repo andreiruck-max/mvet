@@ -36,7 +36,9 @@ jobs:
           POSTGRES_USER: postgres
           POSTGRES_DB: postgres
           DJANGO_SECRET_KEY: ci-only-isolated-tax-stream-test-without-external-services
-        run: python manage.py test scripts.parity.tax_rehearsal apps.core.test_transition
+        run: |
+          python manage.py collectstatic --noinput
+          python manage.py test scripts.parity.tax_rehearsal apps.core.test_transition
       - name: Recover committed and pending transactions after container restart
         run: |
           export CDC_RUN=$(cat /proc/sys/kernel/random/uuid)
