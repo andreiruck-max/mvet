@@ -615,4 +615,5 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Laboratório financeiro de recebível, baixa parcial, estorno e transferência (ADR 0149).
 - [x] Capturar compras de estoque, parcelas, títulos vinculados e edições auditadas no laboratório (ADR 0150).
-- [ ] Cobrir plano de contas, itens de consumo, revisões de competência, obrigações fiscais e agendamentos sem disparar pagamentos.
+- [x] Cobrir plano de contas, consumo, competências, despesas diretas e obrigações fiscais em laboratório (ADR 0151).
+- [ ] Conferir cadastros estruturais preexistentes e importar agendamentos sem disparar pagamentos.

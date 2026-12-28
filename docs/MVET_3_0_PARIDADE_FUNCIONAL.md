@@ -221,3 +221,6 @@ Contas, títulos, operações e lançamentos em laboratório. Validação de con
 
 ### ADR 0150 — Compras e contas a pagar após #245
 Referência do 2.0 em 1f5bdaa, incluindo #97 e #150. O ensaio PurchaseStream aceita parcelas das compras de estoque importadas e preserva as condições originais após edição financeira auditada. Confere estoque, baixa parcial, estorno, cancelamento e rejeição atômica de divergência. Escopo sintético e parcial. Itens sem estoque e obrigações fiscais externas seguem pendentes.
+
+### ADR 0151 — Consumo e obrigações fiscais após #246
+Origem #97 e #150 na referência 1f5bdaa. O cenário sintético ConsumptionStream confere classificação de consumo, competência, correção auditada de despesa direta, títulos separados e DRE individual sem reflexo na Agro. A homologação de toda a DRE e a correspondência dos cadastros preexistentes seguem pendentes.

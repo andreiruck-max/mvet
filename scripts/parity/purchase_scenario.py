@@ -117,3 +117,115 @@ def exercise(case, src, state, run):
     case.assertEqual(str(title.amount), '11.50')
     case.assertFalse(Purchase.objects.filter(pk=51).exists())
     case.assertFalse(FinancialTitle.objects.filter(pk=54).exists())
+
+
+def seed_consumption(src):
+    src.execute("""INSERT INTO expenses_chartofaccount VALUES
+        (70101,'CDC.1','Embalagem','OPERATING',true,true,70102,NULL),
+        (70102,'CDC','Despesas','GROUP',false,true,NULL,NULL);
+        INSERT INTO purchases_purchase VALUES
+        (61,gen_random_uuid(),'use',2,'NF-61','A','2026-01-04',0,0,0,10,10,'','RECEIVED',
+         '2026-01-05',now(),now(),now(),NULL,'','manual','',NULL,888,888,97001,NULL,888,NULL,40,'NORMAL',0,80,true);
+        INSERT INTO purchases_purchaseitem VALUES
+        (62,1,10,10,0,0,'','Embalagem',NULL,NULL,61,70101,'{"nature":"OPERATING","path":[{"id":70101,"code":"CDC.1","name":"Embalagem","nature":"OPERATING"}]}',
+         false,13,0,1,'{}',0,0,0,'',0,2,'2026-01-04');
+        INSERT INTO purchases_purchaseinstallment VALUES(63,1,'2026-01-20',10,'PENDING','',61);
+        INSERT INTO finance_financialtitle VALUES
+        (64,gen_random_uuid(),'purchase-61','PAY','Compra 61','Fornecedor CDC','2026-01-04','2026-01-20',
+         10,0,'OPERATING',false,'','OPEN',now(),0,'purchase','',80,888,63,NULL),
+        (65,gen_random_uuid(),'tax-61','PAY','ST','Fiscal','2026-01-04','2026-01-20',
+         2,0,'PRINCIPAL',false,'','OPEN',now(),0,'purchase_tax','',80,888,NULL,NULL);
+        INSERT INTO purchases_purchasetaxobligation VALUES(66,'ST',61,65)""")
+
+
+def consumption(case, src, state, run):
+    from datetime import date
+    from apps.expenses.models import ChartOfAccount
+    from apps.expenses.purchase_rows import purchase_rows
+    from apps.reporting.selectors import dre
+    from apps.purchases.expense_classification import classification
+    order = Purchase.objects.get(pk=61, company_id=1)
+    item = order.items.get()
+    case.assertEqual(item.category.parent_id, 70102)
+    case.assertEqual(item.nonstock_total, 13)
+    case.assertIsNone(item.movement_id)
+    case.assertIsNone(order.receipt_id)
+    case.assertEqual(order.tax_obligations.get().title.amount, 2)
+    january = dict(start=date(2026,1,1), end=date(2026,1,31))
+    february = dict(start=date(2026,2,1), end=date(2026,2,28))
+    case.assertEqual(dre(january)['expenses']['OPERATING'], 13)
+    agro = ChartOfAccount.objects.create(company_id=2, code='CDC.1', name='Agro', nature='OPERATING')
+    src.execute("""INSERT INTO purchases_purchaseexpenseclassification VALUES
+        (67,'{"nature":"OPERATING","path":[{"id":70101,"code":"CDC.1","name":"Embalagem","nature":"OPERATING"}]}','2026-02-01',1,70101,62);
+        INSERT INTO finance_financialtitle VALUES
+        (68,gen_random_uuid(),'difal-61','PAY','DIFAL','Fiscal','2026-01-04','2026-01-20',
+         1,0,'PRINCIPAL',false,'','OPEN',now(),0,'purchase_tax','',80,888,NULL,NULL);
+        INSERT INTO purchases_purchasetaxobligation VALUES(69,'DIFAL',61,68)""")
+    case.assertTrue(run())
+    case.assertTrue(run())
+    item.refresh_from_db()
+    case.assertEqual(classification(item)['competence'].month, 2)
+    case.assertEqual(item.expense_date.month, 1)
+    case.assertEqual(order.installments.get().financial_title.amount, 10)
+    case.assertEqual(order.tax_obligations.get(kind='DIFAL').title.amount, 1)
+    case.assertEqual(order.tax_obligations.count(), 2)
+    row, = purchase_rows({}, **february)
+    case.assertEqual((row.amount, row.pending, len(row.parts)), (13, 13, 3))
+    case.assertEqual(dre(january)['expenses']['OPERATING'], 0)
+    case.assertEqual(dre(february)['expenses']['OPERATING'], 13)
+    case.assertEqual(dre(february)['result'], -13)
+    case.assertEqual(dre(february, company_id=2)['expenses']['OPERATING'], 0)
+    direct_expense(case, src, run, february)
+    case.assertFalse(FinancialEntry.objects.exists())
+    case.assertEqual(StockBalance.objects.get(pk=97000).quantity, 0)
+    previous = state.checkpoint
+    src.execute(f"""UPDATE expenses_chartofaccount SET name='Alterada' WHERE id=70101;
+        UPDATE purchases_purchaseexpenseclassification SET category_id={agro.pk},revision=2 WHERE id=67""")
+    case.assertFalse(run())
+    case.assertEqual(state.checkpoint, previous)
+    case.assertEqual(ChartOfAccount.objects.get(pk=70101).name, 'Embalagem')
+    agro.refresh_from_db()
+    case.assertEqual(agro.name, 'Agro')
+    case.assertEqual(order.items.get().expense_override.category_id, 70101)
+
+
+def direct_expense(case, src, run, period):
+    from apps.expenses.models import Expense
+    from apps.reporting.selectors import dre
+    src.execute("""INSERT INTO finance_financialtitle VALUES
+        (71,gen_random_uuid(),'expense','PAY','Serviço','Fornecedor CDC','2026-02-02','2026-02-12',
+         9,0,'OPERATING',false,'','OPEN',now(),0,'expense','',80,888,NULL,NULL);
+        INSERT INTO expenses_expense VALUES
+        (72,gen_random_uuid(),'service','2026-02-02','2026-02-02','Serviço','Fornecedor CDC',9,
+         '{"nature":"OPERATING","path":[{"id":70101,"code":"CDC.1","name":"Embalagem","nature":"OPERATING"}]}',
+         'MANUAL','{}','','','ACTIVE',0,false,0,now(),NULL,'',888,70101,NULL,40,71)""")
+    case.assertTrue(run())
+    case.assertEqual(dre(period)['expenses']['OPERATING'], 22)
+    src.execute("""WITH original AS (
+        SELECT jsonb_build_object('expense',
+            (to_jsonb(e)-ARRAY['id','key','fingerprint','status','recurrence_index','created_at','cancelled_at',
+                'cancellation_reason','actor_id','recurrence_of_id','title_id']) ||
+                jsonb_build_object('amount',e.amount::text),
+            'title',jsonb_build_object('amount',t.amount::text,'description',t.description,
+                'counterparty',t.counterparty,'date',t.date::text,'due_date',t.due_date::text,
+                'account_id',t.account_id,'revision',t.revision)) AS image
+        FROM expenses_expense e JOIN finance_financialtitle t ON e.title_id=t.id WHERE e.id=72)
+        INSERT INTO expenses_expenserevision SELECT 73,1,'Correção',image,
+            jsonb_build_object('expense',(image->'expense') || '{"amount":"8.00","revision":1}',
+                               'title',(image->'title') || '{"amount":"8.00","revision":1}'),
+            now(),888,72 FROM original;
+        UPDATE finance_financialtitle SET revision=1,amount=8 WHERE id=71;
+        UPDATE expenses_expense SET revision=1,amount=8 WHERE id=72""")
+    case.assertTrue(run())
+    case.assertTrue(run())
+    expense = Expense.objects.get(pk=72, company_id=1)
+    case.assertEqual(expense.amount, 8)
+    case.assertEqual(expense.title.amount, 8)
+    case.assertEqual(expense.revisions.get().actor.username, 'historical-actor')
+    case.assertEqual(dre(period)['expenses']['OPERATING'], 21)
+    src.execute("""UPDATE finance_financialtitle SET status='CANCELLED',revision=2 WHERE id=71;
+        UPDATE expenses_expense SET status='CANCELLED',revision=2,cancellation_reason='Correção',
+            cancelled_at=now() WHERE id=72""")
+    case.assertTrue(run())
+    case.assertEqual(dre(period)['expenses']['OPERATING'], 13)
+    case.assertFalse(FinancialEntry.objects.exists())

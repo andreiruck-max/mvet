@@ -306,7 +306,7 @@ class ChannelStream(TestCase):
 
 
 class CatalogScenario:
-    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False):
+    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -354,6 +354,8 @@ class CatalogScenario:
                         if purchases:
                             from . import purchase_scenario
                             purchase_scenario.seed(src)
+                            if consumption:
+                                purchase_scenario.seed_consumption(src)
                         if finance:
                             sales_scenario.seed_receivable(src)
                 with psycopg.connect(dbname=src.info.dbname, replication='database', autocommit=True) as repl:
@@ -388,6 +390,8 @@ class CatalogScenario:
 
                 if sales:
                     if purchases:
+                        if consumption:
+                            return purchase_scenario.consumption(self, src, state, run)
                         return purchase_scenario.exercise(self, src, state, run)
                     if finance:
                         return sales_scenario.receivable(self, src, state, run)
@@ -529,3 +533,8 @@ class SaleReceivable(CatalogScenario, TestCase):
 class PurchaseStream(CatalogScenario, TestCase):
     def test_purchase_payable(self):
         self.exercise_catalog(inconsistent=False, ledger=True, sales=True, purchases=True)
+
+
+class ConsumptionStream(CatalogScenario, TestCase):
+    def test_consumption_competence_and_taxes(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, purchases=True, consumption=True)

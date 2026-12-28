@@ -4,6 +4,8 @@ from apps.core.transition import TransitionFailure
 from .catalog_feed import PRODUCT, LOCATION
 from .channel_feed import CHANNEL, PAYEE
 from .purchase_feed import SUPPLIER, PURCHASE, LINE, TERM, PURCHASES, verify_purchases
+from .purchase_feed import CHART, CLASSIFICATION, OBLIGATION
+from .expense_feed import EXPENSE, EXPENSES, REVISION, RULE, authorize_edit, verify_expenses
 from .ledger_feed import OP, MOVE
 
 SALE = 'sales_sale'
@@ -40,13 +42,16 @@ SALES = {
     **PURCHASES,
     TITLE: tuple('''id key fingerprint direction description counterparty date due_date amount settled category
         opening notes status created_at revision source external_id account_id actor_id purchase_installment_id sale_id'''.split()),
+    OBLIGATION: ('id', 'kind', 'purchase_id', 'title_id'),
+    **EXPENSES,
     EDIT: tuple('id number reason before after created_at actor_id title_id'.split()),
     OPERATION: tuple('''id key fingerprint kind status date description principal interest discount actual created_at
         actor_id reversal_of_id title_id'''.split()),
     ENTRY: ('id','amount','account_id','operation_id'),
     CORRECTION: tuple('id key created_at reason before_revision before after actor_id sale_id'.split()),
 }
-PARENTS = {'supplier_id': SUPPLIER, 'purchase_id': PURCHASE, 'purchase_installment_id': TERM,
+PARENTS = {'recurrence_of_id': EXPENSE, 'expense_id': EXPENSE,
+           'category_id': CHART, 'parent_id': CHART, 'supplier_id': SUPPLIER, 'purchase_id': PURCHASE, 'purchase_installment_id': TERM,
            'receipt_id': OP, 'reversal_id': OP, 'account_id': ACCOUNT, 'title_id': TITLE, 'operation_id': OPERATION, 'reversal_of_id': OPERATION,
            'change_id': RATE, 'location_id': LOCATION, 'channel_id': CHANNEL, 'commission_payee_id': PAYEE,
            'stock_operation_id': OP, 'return_operation_id': OP, 'product_id': PRODUCT,
@@ -57,7 +62,7 @@ def prepare_sales():
     from .tax_feed import guard
     guard()
     with connection.cursor() as cur:
-        for table in (SALE, ITEM, EXTRA, ACCOUNT, TITLE, OPERATION, *PURCHASES):
+        for table in (SALE, ITEM, EXTRA, ACCOUNT, TITLE, OPERATION, EXPENSE, RULE, *PURCHASES):
             cur.execute(f"""CREATE TRIGGER lab_sale_lock BEFORE UPDATE OR DELETE ON {table}
                             FOR EACH ROW EXECUTE FUNCTION lab_channel_guard()""")
 
@@ -91,17 +96,16 @@ def write_sale(table, old, new, database, position):
     key = (old or new)[0]
     conflict = TransitionFailure('conflict', position, 1)
     scope = '' if table == SUPPLIER else 'company_id=1 AND'
-    if new and table == LINE and (new[fields.index('category_id')] is not None
-                                  or str(new[fields.index('moves_stock')]).lower() not in ('true','t')):
-        raise conflict
-    if (old and table in (USE, RATE, ENTRY, EDIT, *REVISIONS)) or (not new and table in (SALE, TITLE, OPERATION, ACCOUNT, PURCHASE, SUPPLIER)) or (new and new[0] != key):
+    if (old and table in (USE, RATE, ENTRY, EDIT, OBLIGATION, REVISION, *REVISIONS)) or (not new and table in (SALE, TITLE, OPERATION, ACCOUNT, PURCHASE, SUPPLIER, EXPENSE)) or (new and new[0] != key):
         raise conflict
     with connection.cursor() as cur:
         if new:
             for field, value in zip(fields, new):
                 if value is None:
                     continue
-                if field in PARENTS:
+                if table == CLASSIFICATION and field == 'item_id':
+                    cur.execute('SELECT 1 FROM lab_imported WHERE relation=%s AND id=%s', (LINE, value))
+                elif field in PARENTS:
                     cur.execute('SELECT 1 FROM lab_imported WHERE relation=%s AND id=%s', (PARENTS[field], value))
                 elif field in ('tax_rule_id','rule_id'):
                     cur.execute('SELECT 1 FROM lab_tax_owner WHERE id=%s', (value,))
@@ -154,6 +158,12 @@ def snapshot_sales(copy, position):
         select = ','.join(f'{f}::text' for f in fields)
         for row in copy.execute(f"SELECT {select} FROM {table} ORDER BY id"):
             values = list(row)
+            # A reparented account may refer to a newer parent. Link after all inserts.
+            if table == CHART and values[fields.index('parent_id')] is not None:
+                root = values.copy()
+                root[fields.index('parent_id')] = None
+                final.append((table, root, values))
+                values = root
             if table in (SALE, PURCHASE):
                 index = fields.index('status')
                 if values[index] != 'DRAFT':
@@ -170,6 +180,7 @@ def snapshot_sales(copy, position):
 
 def verify_sales(cur, position):
     verify_purchases(cur, position)
+    verify_expenses(cur, position)
     cur.execute("""SELECT t.id FROM finance_financialtitle t
         LEFT JOIN finance_financialoperation o ON o.title_id=t.id AND o.company_id=1
             AND o.kind='SETTLEMENT' AND o.status='POSTED'
@@ -205,7 +216,13 @@ def apply_event(cur, table, old, new, database, position, pending):
     from django.db import ProgrammingError
     # A revision authorizes exactly one update within this source transaction.
     setting = None
-    if table == EDIT and new and not old:
+    if table == REVISION and new and not old:
+        authorize_edit(cur, new, pending, position, TITLE)
+    elif table == EXPENSE and old and new and (EXPENSE, old[0]) in pending:
+        setting, value = pending.pop((EXPENSE, old[0]))
+        if setting:
+            cur.execute("SELECT set_config(%s,%s,true)", (setting, value))
+    elif table == EDIT and new and not old:
         data = dict(zip(SALES[table], new))
         key = (TITLE, data['title_id'])
         if key in pending or not (data['reason'] or '').strip():
