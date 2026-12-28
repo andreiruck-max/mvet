@@ -21,7 +21,8 @@ def seed(src):
     for table, fields in SALES.items():
         with connection.cursor() as cur:
             cur.execute("""SELECT attname,format_type(atttypid,atttypmod) FROM pg_attribute
-                WHERE attrelid=%s::regclass AND attnum>0 AND NOT attisdropped AND attname<>'company_id'
+                WHERE attrelid=%s::regclass AND attnum>0 AND NOT attisdropped AND attname NOT IN ('company_id','receipt_plan','group_transfer_id',
+                    'receipt_number','credit_title_id','commission_payment_id')
                 ORDER BY attnum""", (table,))
             types = dict(cur.fetchall())
         if tuple(types) != fields:
@@ -163,3 +164,71 @@ def revisions(case, src, state, run):
     case.assertFalse(SaleCostRevision.objects.filter(pk=45).exists())
     sale.refresh_from_db()
     case.assertEqual(sale.effective_cmv, Decimal('5.75'))
+
+
+def seed_receivable(src):
+    src.execute("""INSERT INTO finance_financialaccount VALUES
+        (80,'Conta CDC','Laboratório','BANK',100,'2026-01-01',true,now());
+        INSERT INTO finance_financialtitle VALUES
+        (81,gen_random_uuid(),'sale-1','RECEIVE','Venda 1','Teste','2026-01-03','2026-01-31',
+         21,0,'PRINCIPAL',false,'','OPEN',now(),0,'sale','',80,888,NULL,1)""")
+
+
+def receivable(case, src, state, run):
+    from apps.finance.models import FinancialAccount, FinancialTitle, FinancialEntry
+    from django.db.models import Sum
+    from decimal import Decimal
+
+    account = FinancialAccount.objects.get(pk=80, company_id=1)
+    agro = FinancialAccount.objects.create(company_id=2, name=account.name, kind='BANK',
+        opening_balance=300, opening_date=account.opening_date)
+    title = FinancialTitle.objects.get(pk=81, company_id=1, sale_id=1)
+    case.assertEqual(title.amount, title.sale.revenue)
+    case.assertEqual(title.receipt_plan, [])
+
+    def position():
+        entries = FinancialEntry.objects.filter(account=account,company_id=1,operation__status='POSTED')
+        return account.opening_balance + (entries.aggregate(total=Sum('amount'))['total'] or 0)
+
+    src.execute("""INSERT INTO finance_financialoperation VALUES
+        (82,gen_random_uuid(),'settle','SETTLEMENT','POSTED','2026-01-10','Parcial',10,1,0.25,10.75,now(),888,NULL,81);
+        INSERT INTO finance_financialentry VALUES(83,10.75,80,82);
+        UPDATE finance_financialtitle SET settled=10,revision=1 WHERE id=81""")
+    case.assertTrue(run())
+    case.assertTrue(run())
+    title.refresh_from_db()
+    case.assertEqual(title.settled,10)
+    case.assertEqual(position(),Decimal('110.75'))
+    src.execute("""INSERT INTO finance_financialoperation VALUES
+        (84,gen_random_uuid(),'undo','REVERSAL','POSTED','2026-01-11','Estorno',0,0,0,10.75,now(),888,82,NULL);
+        INSERT INTO finance_financialentry VALUES(85,-10.75,80,84);
+        UPDATE finance_financialtitle SET settled=0,revision=2 WHERE id=81""")
+    case.assertTrue(run())
+    case.assertTrue(run())
+    title.refresh_from_db()
+    case.assertEqual(title.settled,0)
+    case.assertEqual(position(),100)
+    case.assertEqual(FinancialEntry.objects.filter(account=account).count(),2)
+    case.assertFalse(FinancialEntry.objects.filter(account=agro).exists())
+    src.execute("""INSERT INTO finance_financialaccount VALUES
+        (90,'Reserva CDC','Laboratório','BANK',0,'2026-01-01',true,now());
+        INSERT INTO finance_financialoperation VALUES
+        (91,gen_random_uuid(),'transfer','TRANSFER','POSTED','2026-01-11','Entre contas',0,0,0,20,now(),888,NULL,NULL);
+        INSERT INTO finance_financialentry VALUES(92,-20,80,91),(93,20,90,91)""")
+    case.assertTrue(run())
+    case.assertTrue(run())
+    case.assertEqual(position(),80)
+    case.assertEqual(FinancialEntry.objects.get(account_id=90,company_id=1).amount,20)
+    case.assertFalse(FinancialEntry.objects.filter(account=agro).exists())
+    previous = state.checkpoint
+    src.execute("""INSERT INTO finance_financialoperation VALUES
+        (86,gen_random_uuid(),'wrong','SETTLEMENT','POSTED','2026-01-12','Inválida',5,0,0,5,now(),888,NULL,81);
+        INSERT INTO finance_financialentry VALUES(87,4.99,80,86);
+        UPDATE finance_financialtitle SET settled=5,revision=3 WHERE id=81""")
+    case.assertFalse(run())
+    title.refresh_from_db()
+    case.assertEqual(title.settled,0)
+    case.assertEqual(state.checkpoint,previous)
+    case.assertEqual(position(),80)
+    case.assertFalse(FinancialEntry.objects.filter(pk=87).exists())
+    case.assertEqual(FinancialTitle.objects.filter(sale_id=1).count(),1)

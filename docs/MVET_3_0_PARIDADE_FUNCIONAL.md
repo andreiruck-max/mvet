@@ -215,3 +215,6 @@ Complemento do #242 — captura de taxas extras e conferência exata do total da
 
 ### ADR 0148 — Revisões após #243
 Captura das correções de valores, alíquotas e custos da venda, com validação transacional no destino. Homologação financeira e contábil ainda pendente.
+
+### ADR 0149 — Financeiro após #244
+Contas, títulos, operações e lançamentos em laboratório. Validação de contrapartidas antes da confirmação. Permanecem bloqueadas parcelas de compras ainda sem contrato.
