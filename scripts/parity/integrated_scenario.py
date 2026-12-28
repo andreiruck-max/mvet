@@ -11,6 +11,7 @@ from django.db import connection
 from apps.commissions.models import Payee
 from apps.commissions.services import balance
 from apps.core.models import AuditLog
+from apps.crm.models import Contact, ImportBatch
 from apps.finance.models import FinancialAccount, FinancialEntry, FinancialTitle, DuePayment
 from apps.inventory.models import StockBalance
 from apps.products.models import Product
@@ -28,6 +29,8 @@ def exercise(case, src, state, slot, admin):
     case.assertEqual(StockBalance.objects.get(pk=97000).quantity, 0)
     with src.transaction():
         receive_stock(src)
+        src.execute("""UPDATE crm_contact SET state='DNC',next_date=NULL,revision=1 WHERE id=601;
+            INSERT INTO crm_contactevent VALUES(605,now(),'dnc','','{}','{"state":"DNC"}',888,601)""")
         src.execute("""INSERT INTO finance_financialoperation VALUES
             (82,gen_random_uuid(),'pay','SETTLEMENT','POSTED','2026-01-10','Pagamento',5,0,0,5,now(),888,NULL,44);
             INSERT INTO finance_financialentry VALUES(83,-5,80,82);
@@ -66,6 +69,7 @@ def exercise(case, src, state, slot, admin):
     case.assertFalse(FinancialEntry.objects.exists())
     case.assertEqual(StockBalance.objects.get(pk=97000).quantity, 0)
     case.assertEqual(balance(Payee.objects.get(pk=401)), 0)
+    case.assertEqual(Contact.objects.get(pk=601).state, 'ACTIVE')
     interrupt(db, slot, 'after')
     state.refresh_from_db()
     case.assertNotEqual(state.checkpoint, before[1])
@@ -77,6 +81,10 @@ def exercise(case, src, state, slot, admin):
     case.assertEqual((state.inserted, state.updated, state.deleted), counters)
     state.refresh_from_db()
     case.assertEqual(state.pending, 1)
+    contact = Contact.objects.get(pk=601, owning_company_id=1)
+    case.assertEqual(contact.state, 'DNC')
+    case.assertEqual(contact.events.get().action, 'dnc')
+    case.assertFalse(ImportBatch.objects.exists())
     case.assertEqual(AuditLog.objects.filter(operation='volume').count(), 3000)
     case.assertEqual(FinancialTitle.objects.get(pk=44).settled, 5)
     case.assertEqual(balance(Payee.objects.get(pk=401)), -1)

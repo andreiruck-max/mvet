@@ -248,3 +248,6 @@ Referência 1f5bdaa. Ensaio integrado com 3.000 eventos de auditoria, medição 
 
 ### ADR 0159 — Recuperação após #254
 Referência 1f5bdaa. IntegratedStream validou rollback e reentrega com o leitor interrompido, além da drenagem de 21 transações de 250 eventos. Dimensionamento em servidores independentes pendente.
+
+### ADR 0160 — CRM após #255
+Origem 1f5bdaa. CRMStream verifica histórico e titularidade da Mercadovet. Regras, limites e lotes permanecem isolados. A cobertura do ensaio não libera o CRM da Agro.

@@ -2,6 +2,7 @@
 from django.db import connection
 from apps.core.transition import TransitionFailure
 from .catalog_feed import PRODUCT, LOCATION
+from .crm_feed import BATCH, archive_batch, CRM, ARCHIVES, HISTORY, CONTACT, REQUEST, owner_column, verify_crm
 from .audit_feed import AUDIT, FIELDS, append_audit, prepare_audit, reserve_ids
 from .commission_feed import (COMMISSIONS, IMMUTABLE, REFERENCES, SETTINGS, PLAN,
                               PART, EVENT, PAYMENT, LINK, verify_commissions)
@@ -55,10 +56,11 @@ SALES = {
     DUE: tuple('id enabled message updated_at account_id actor_id operation_id title_id'.split()),
     ENTRY: ('id','amount','account_id','operation_id'),
     **COMMISSIONS,
+    **CRM,
     AUDIT: FIELDS,
     CORRECTION: tuple('id key created_at reason before_revision before after actor_id sale_id'.split()),
 }
-PARENTS = {**REFERENCES, 'recurrence_of_id': EXPENSE, 'expense_id': EXPENSE,
+PARENTS = {'contact_id': CONTACT, **REFERENCES, 'recurrence_of_id': EXPENSE, 'expense_id': EXPENSE,
            'category_id': CHART, 'parent_id': CHART, 'supplier_id': SUPPLIER, 'purchase_id': PURCHASE, 'purchase_installment_id': TERM,
            'receipt_id': OP, 'reversal_id': OP, 'account_id': ACCOUNT, 'title_id': TITLE, 'operation_id': OPERATION, 'reversal_of_id': OPERATION,
            'change_id': RATE, 'location_id': LOCATION, 'channel_id': CHANNEL, 'commission_payee_id': PAYEE,
@@ -68,7 +70,7 @@ PARENTS = {**REFERENCES, 'recurrence_of_id': EXPENSE, 'expense_id': EXPENSE,
 
 def destination(table):
     # Never expose a source schedule to the destination's payment worker.
-    return ARCHIVE if table == DUE else table
+    return ARCHIVE if table == DUE else ARCHIVES.get(table, table)
 
 
 def prepare_sales():
@@ -76,8 +78,11 @@ def prepare_sales():
     guard()
     with connection.cursor() as cur:
         prepare_audit(cur)
+        for source, target in ARCHIVES.items():
+            cur.execute(f'CREATE TABLE {target} (LIKE {source} INCLUDING ALL)')
+        crm_tables = [destination(name) for name in CRM if name != BATCH]
         cur.execute('CREATE TABLE lab_duepayment (LIKE finance_duepayment INCLUDING ALL)')
-        for table in (SETTINGS, PLAN, PART, ARCHIVE, SALE, ITEM, EXTRA, ACCOUNT, TITLE, OPERATION, EXPENSE, RULE, *PURCHASES):
+        for table in (*crm_tables, SETTINGS, PLAN, PART, ARCHIVE, SALE, ITEM, EXTRA, ACCOUNT, TITLE, OPERATION, EXPENSE, RULE, *PURCHASES):
             cur.execute(f"""CREATE TRIGGER lab_sale_lock BEFORE UPDATE OR DELETE ON {table}
                             FOR EACH ROW EXECUTE FUNCTION lab_channel_guard()""")
 
@@ -85,7 +90,7 @@ def prepare_sales():
 def mapped(table, row, database, position):
     if not row:
         return row
-    actors = [f for f in SALES[table] if f.endswith('_by_id') or f == 'actor_id']
+    actors = [f for f in SALES[table] if f.endswith('_by_id') or f in ('actor_id','owner_id')]
     if not actors:
         return row
     result = list(row)
@@ -114,11 +119,14 @@ def write_sale(table, old, new, database, position):
         return 'inserted'
     old = mapped(table, old, database, position)
     new = mapped(table, new, database, position)
+    if table == BATCH:
+        with connection.cursor() as cur:
+            return archive_batch(cur, old, new, position)
     table = destination(table)
     key = (old or new)[0]
     conflict = TransitionFailure('conflict', position, 1)
-    scope = '' if table in (SUPPLIER, LINK) else 'company_id=1 AND'
-    if (old and table in (USE, RATE, ENTRY, EDIT, OBLIGATION, REVISION, *IMMUTABLE, *REVISIONS)) or (not new and table in (SALE, TITLE, OPERATION, ACCOUNT, PURCHASE, SUPPLIER, EXPENSE, PLAN, SETTINGS)) or (new and new[0] != key):
+    scope = '' if table in (SUPPLIER, LINK) else f'{owner_column(table)}=1 AND'
+    if (old and table in (USE, RATE, ENTRY, EDIT, OBLIGATION, REVISION, *HISTORY, *IMMUTABLE, *REVISIONS)) or (not new and table in (SALE, TITLE, OPERATION, ACCOUNT, PURCHASE, SUPPLIER, EXPENSE, PLAN, SETTINGS, CONTACT, REQUEST)) or (new and new[0] != key):
         raise conflict
     with connection.cursor() as cur:
         if new:
@@ -153,7 +161,7 @@ def write_sale(table, old, new, database, position):
                 fields = (*fields, 'credit_evidence')
                 new = (*new, '')
             if table not in (SUPPLIER, LINK):
-                fields = (*fields, 'company_id')
+                fields = (*fields, owner_column(table))
                 new = (*new, 1)
             cur.execute(f"INSERT INTO {table} ({','.join(fields)}) "
                         f"VALUES ({','.join(['%s']*len(fields))}) ON CONFLICT DO NOTHING", new)
@@ -206,6 +214,7 @@ def snapshot_sales(copy, position):
 
 
 def verify_sales(cur, position):
+    verify_crm(cur, position)
     verify_commissions(cur, position)
     verify_purchases(cur, position)
     verify_expenses(cur, position)

@@ -639,3 +639,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Interromper o leitor antes e depois do commit e verificar fila com 5.250 eventos adicionais (ADR 0159).
 - [ ] Medir carga concorrente prolongada e recuperação de queda do servidor em infraestrutura isolada.
+
+- [x] Capturar o histórico sintético de CRM e isolar configurações e lotes (ADR 0160).
+- [ ] Homologar a atribuição de carteiras e o tratamento de configurações na transição.
