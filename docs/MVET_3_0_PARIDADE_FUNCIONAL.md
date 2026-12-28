@@ -259,3 +259,7 @@ Prazos e cotas independentes por empresa. Preservados os identificadores legados
 ## CRM — ADR 0162
 
 A Mercadovet preserva a carteira e a herança opcional. O modo multiempresa exige vínculo ativo para funcionários. Cobertura em apps.crm.test_wallet_access para revogação, concessão explícita, elegibilidade da Agro e histórico.
+
+## CRM por empresa — ADR 0163
+
+Referência da main consultada em 28/12/2026 `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`. A migração 0008 preserva o histórico e separa carteiras por titular. Ver apps.crm.test_company_operations para os fluxos por empresa. A consulta deste módulo não altera o marco da auditoria geral.

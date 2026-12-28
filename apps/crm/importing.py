@@ -5,6 +5,7 @@ import unicodedata
 import zipfile
 import posixpath
 from xml.etree import ElementTree as ET
+from .scope import current_company
 from django.core.exceptions import ValidationError
 from django.db import transaction, IntegrityError
 from django.utils import timezone
@@ -94,7 +95,7 @@ def prepare(data,owner,first_date):
         value=data.get(field,'');mapping={normalized(label):key for key,label in options};mapping.update({normalized(key):key for key,label in options})
         if value and normalized(value) not in mapping:raise ValidationError(f'{field}: opção não reconhecida ({value}).')
         data[field]=mapping.get(normalized(value),default)
-    obj=Contact(**data,owner=owner,next_date=first_date)
+    obj=Contact(owning_company_id=current_company(),**data,owner=owner,next_date=first_date)
     obj.full_clean()
     if services.duplicates(obj.phone,obj.email):raise ValidationError('Telefone ou e-mail já cadastrado.')
     data.update(owner=owner,first_date=first_date)
@@ -112,11 +113,11 @@ def preview(*,actor,upload,owner,first_date):
             if data['email']:emails.add(data['email'])
             row['error']='';row['owner_name']=data['owner'].username
         except ValidationError as exc:row['error']='; '.join(exc.messages)
-    return ImportBatch.objects.create(actor=actor,owner=owner,first_date=first_date,rows=rows)
+    return ImportBatch.objects.create(owning_company_id=current_company(),actor=actor,owner=owner,first_date=first_date,rows=rows)
 
 @transaction.atomic
 def commit(*,actor,batch_id):
-    master(actor);domain_lock();batch=ImportBatch.objects.select_for_update().get(pk=batch_id)
+    master(actor);domain_lock();batch=ImportBatch.objects.filter(owning_company_id=current_company()).select_for_update().get(pk=batch_id)
     if batch.committed_at:return batch
     services.future_date(batch.first_date)
     report=[]

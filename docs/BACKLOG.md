@@ -650,3 +650,7 @@ Configuração de distribuição e recorrência separada. Pendentes carteira, im
 ## CRM — ADR 0162
 
 Permissões empresariais e filtros históricos implementados. Pendentes titularidade das operações e importações da Agro e homologação de ambas as carteiras.
+
+## CRM por empresa — ADR 0163
+
+Carteira, distribuição, importação, interação, aprovação e relatórios disponíveis em laboratório nos dois CNPJs. Pendentes homologação de uso e conferência de permissões com usuários autorizados após migração.

@@ -31,12 +31,13 @@ class Contact(models.Model):
 
     class Meta:
         ordering = ['name','pk']
-        constraints = [models.CheckConstraint(condition=models.Q(owning_company_id=1), name='crm_contact_primary_transition'),
+        constraints = [models.CheckConstraint(condition=models.Q(owning_company_id__in=(1, 2)), name='crm_contact_operating_company'),
             models.CheckConstraint(condition=~models.Q(phone='',email=''),name='crm_contact_reachable'),
+            models.UniqueConstraint(fields=['id','owning_company'],name='crm_contact_identity'),
             models.CheckConstraint(condition=~models.Q(state__in=['ACTIVE','WAITING','PAUSED'])|models.Q(next_date__isnull=False),name='crm_active_next_action'),
             models.CheckConstraint(condition=~models.Q(state__in=['DNC','INACTIVE','APPROVAL'])|models.Q(next_date__isnull=True),name='crm_stopped_no_action'),
-            models.UniqueConstraint(fields=['phone'],condition=~models.Q(phone=''),name='crm_unique_phone'),
-            models.UniqueConstraint(fields=['email'],condition=~models.Q(email=''),name='crm_unique_email'),
+            models.UniqueConstraint(fields=['owning_company','phone'],condition=~models.Q(phone=''),name='crm_unique_phone'),
+            models.UniqueConstraint(fields=['owning_company','email'],condition=~models.Q(email=''),name='crm_unique_email'),
         ]
     def __str__(self): return self.name
     @property
@@ -72,7 +73,7 @@ class Interaction(models.Model):
     rule_days = models.PositiveIntegerField(null=True)
     manual_date = models.BooleanField(default=False)
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(owning_company_id=1), name='crm_interaction_primary_transition')]
+        constraints = [models.CheckConstraint(condition=models.Q(owning_company_id__in=(1, 2)), name='crm_interaction_operating_company')]
         ordering = ['-occurred_at','-pk']
 
 
@@ -89,7 +90,7 @@ class InactivationRequest(models.Model):
     decision_note = models.TextField(blank=True,max_length=5000)
     class Meta:
         ordering = ['created_at','pk']
-        constraints = [models.CheckConstraint(condition=models.Q(owning_company_id=1), name='crm_request_primary_transition'), models.UniqueConstraint(fields=['contact'],condition=models.Q(decision='PENDING'),name='crm_one_pending_request')]
+        constraints = [models.CheckConstraint(condition=models.Q(owning_company_id__in=(1, 2)), name='crm_request_operating_company'), models.UniqueConstraint(fields=['contact'],condition=models.Q(decision='PENDING'),name='crm_one_pending_request')]
 
 
 class ContactEvent(models.Model):
@@ -102,7 +103,7 @@ class ContactEvent(models.Model):
     before = models.JSONField(default=dict)
     after = models.JSONField(default=dict)
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(owning_company_id=1), name='crm_event_primary_transition')]
+        constraints = [models.CheckConstraint(condition=models.Q(owning_company_id__in=(1, 2)), name='crm_event_operating_company')]
         ordering = ['-created_at','-pk']
 
 
@@ -119,7 +120,7 @@ class ImportBatch(models.Model):
 
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(owning_company_id=1), name='crm_import_primary_transition')]
+        constraints = [models.CheckConstraint(condition=models.Q(owning_company_id__in=(1, 2)), name='crm_import_operating_company')]
 
 class IntakeSettings(models.Model):
     owning_company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
@@ -140,5 +141,5 @@ class FirstContactRelease(models.Model):
     day = models.DateField(db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(owning_company_id=1), name='crm_release_primary_transition')]
+        constraints = [models.CheckConstraint(condition=models.Q(owning_company_id__in=(1, 2)), name='crm_release_operating_company')]
         ordering = ['-day','pk']

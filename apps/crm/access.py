@@ -1,4 +1,5 @@
 """Company grants for CRM operations and assignment."""
+from .scope import current_company
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Q
@@ -18,7 +19,9 @@ def can_operate(user, company_id=1):
     return has_company_permission(user, company_id, PERMISSION)
 
 
-def owners(company_id=1):
+def owners(company_id=None):
+    if company_id is None:
+        company_id = current_company()
     users = get_user_model().objects.filter(is_active=True)
     if not getattr(settings, 'COMPANY_CONTEXT_ENABLED', False):
         return users.filter(pk__in=[u.pk for u in users if u.has_perm(PERMISSION)]) if company_id == 1 else users.none()

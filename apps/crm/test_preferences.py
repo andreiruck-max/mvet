@@ -61,7 +61,7 @@ class PreferencesTests(Fixture, TestCase):
         self.select('group')
         self.assertEqual(self.client.get(reverse('crm_rules')).status_code, 403)
         self.select('2')
-        self.assertEqual(self.client.get(reverse('crm_queue')).status_code, 403)
+        self.assertEqual(self.client.get(reverse('crm_queue')).status_code, 200)
         with self.assertRaises(PermissionDenied):
             services.settings_rules(self.worker, 2)
         Company.objects.filter(pk=2).update(active=False)

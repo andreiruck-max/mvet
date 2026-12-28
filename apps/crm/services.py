@@ -1,6 +1,7 @@
 import re
 from datetime import timedelta
 from uuid import UUID
+from .scope import current_company
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
@@ -27,12 +28,14 @@ def phone_number(value):
 
 
 def access(actor,contact=None):
-    if not can_operate(actor) or (contact and contact.owning_company_id != 1):
+    if not can_operate(actor, current_company()) or (contact and contact.owning_company_id != current_company()):
         raise PermissionDenied
     if contact and not actor.is_superuser and contact.owner_id!=actor.pk:raise PermissionDenied
 
 
-def validate_owner(owner, company_id=1):
+def validate_owner(owner, company_id=None):
+    if company_id is None:
+        company_id = current_company()
     if not can_operate(owner, company_id):
         raise ValidationError('Responsável deve estar ativo e autorizado no CRM da empresa.')
 
@@ -44,13 +47,13 @@ def state_snapshot(contact):
 def event(actor,contact,action,before,note=''):
     contact.revision+=1;contact.full_clean();contact.save()
     after=state_snapshot(contact)
-    ContactEvent.objects.create(contact=contact,actor=actor,action=action,note=note,before=before,after=after)
+    ContactEvent.objects.create(owning_company_id=contact.owning_company_id,contact=contact,actor=actor,action=action,note=note,before=before,after=after)
     audit(actor,contact,'crm_'+action,before,after)
 
 
 def locked(actor,pk,revision):
     access(actor);domain_lock()
-    contact=Contact.objects.select_for_update().get(pk=pk);access(actor,contact)
+    contact=Contact.objects.filter(owning_company_id=current_company()).select_for_update().get(pk=pk);access(actor,contact)
     if contact.revision!=revision:raise ValidationError('Este contato mudou em outra sessão. Reabra a ficha antes de continuar.')
     return contact
 
@@ -64,13 +67,13 @@ def duplicates(phone,email,pk=None):
     query=Q(pk__in=[])
     if phone:query|=Q(phone=phone)
     if email:query|=Q(email__iexact=email)
-    return Contact.objects.exclude(pk=pk).filter(query).exists()
+    return Contact.objects.filter(owning_company_id=current_company()).exclude(pk=pk).filter(query).exists()
 
 
 @transaction.atomic
 def save_contact(*,actor,data,pk=None,revision=0):
     access(actor);domain_lock()
-    obj=locked(actor,pk,revision) if pk else Contact(owner=actor,next_date=timezone.localdate())
+    obj=locked(actor,pk,revision) if pk else Contact(owning_company_id=current_company(),owner=actor,next_date=timezone.localdate())
     before=state_snapshot(obj) if pk else {}
     fields=('name','phone','email','city','uf','company','segment','origin','kind','notes','commercial_info')
     old={k:getattr(obj,k) for k in fields}
@@ -93,7 +96,7 @@ def record(*,actor,pk,revision,key,data):
     access(actor);domain_lock()
     try:key=UUID(str(key))
     except (ValueError,TypeError):raise ValidationError('Identificador de envio inválido.')
-    prior=Interaction.objects.filter(key=key).first()
+    prior=Interaction.objects.filter(owning_company_id=current_company(),key=key).first()
     if prior:
         access(actor,prior.contact)
         if prior.actor_id!=actor.pk or prior.contact_id!=pk:raise PermissionDenied
@@ -116,7 +119,7 @@ def record(*,actor,pk,revision,key,data):
     before=state_snapshot(obj)
     obj.state='WAITING' if result=='WAITING' else 'ACTIVE'
     if result=='OPT_OUT':obj.state='DNC';next_date=None;reason='Pedido explícito para não contatar'
-    item=Interaction(contact=obj,actor=actor,key=key,next_date=next_date,next_reason=reason,rule_days=rule.days,manual_date=bool(manual),**{k:data.get(k,'') for k in ('occurred_at','channel','kind','sent','received','read_state','result','internal_note')})
+    item=Interaction(owning_company_id=obj.owning_company_id,contact=obj,actor=actor,key=key,next_date=next_date,next_reason=reason,rule_days=rule.days,manual_date=bool(manual),**{k:data.get(k,'') for k in ('occurred_at','channel','kind','sent','received','read_state','result','internal_note')})
     item.full_clean();item.save()
     obj.awaiting_first_release=False
     obj.last_at=occurred;obj.last_result=result;obj.next_date=next_date;obj.next_reason=reason
@@ -149,7 +152,7 @@ def change_state(*,actor,pk,revision,action,date=None,reason='',justification=''
         elif action=='request':
             if reason=='OPT_OUT':raise ValidationError('Para pedido de não receber contato, use Não contatar: o bloqueio é imediato.')
             if not justification.strip():raise ValidationError('Justifique a solicitação.')
-            req=InactivationRequest(contact=obj,actor=actor,reason=reason,justification=justification);req.full_clean(exclude=['decided_by','decided_at']);req.save()
+            req=InactivationRequest(owning_company_id=obj.owning_company_id,contact=obj,actor=actor,reason=reason,justification=justification);req.full_clean(exclude=['decided_by','decided_at']);req.save()
             obj.state='APPROVAL';obj.next_date=None;obj.next_reason='Aguardando decisão do Master'
         else:raise ValidationError('Ação inválida.')
     event(actor,obj,action,before,justification)
@@ -159,9 +162,9 @@ def change_state(*,actor,pk,revision,action,date=None,reason='',justification=''
 @transaction.atomic
 def decide(*,actor,request_id,approve,date=None,note=''):
     master(actor);domain_lock()
-    req=InactivationRequest.objects.select_for_update().select_related('contact').get(pk=request_id)
+    req=InactivationRequest.objects.filter(owning_company_id=current_company()).select_for_update().select_related('contact').get(pk=request_id)
     if req.decision!='PENDING':raise ValidationError('Solicitação já decidida. Atualize a página.')
-    obj=Contact.objects.select_for_update().get(pk=req.contact_id)
+    obj=Contact.objects.filter(owning_company_id=current_company()).select_for_update().get(pk=req.contact_id)
     if obj.state!='APPROVAL':raise ValidationError('O estado do contato mudou. Atualize a página.')
     before=state_snapshot(obj)
     obj.state='INACTIVE' if approve else 'ACTIVE';obj.next_date=None if approve else future_date(date)
@@ -196,8 +199,13 @@ def validate_settings_company(actor, company_id):
 
 @transaction.atomic
 def settings_rules(actor, company_id):
-    from .choices import RESULTS, DEFAULT_DAYS
     validate_settings_company(actor, company_id)
+    return ensure_rules(company_id)
+
+
+@transaction.atomic
+def ensure_rules(company_id):
+    from .choices import RESULTS, DEFAULT_DAYS
     rules = RecurrenceRule.objects.filter(owning_company_id=company_id)
     present = set(rules.values_list('result', flat=True))
     for result, _ in RESULTS:

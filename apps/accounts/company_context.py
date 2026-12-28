@@ -70,8 +70,11 @@ class CompanyContextMiddleware:
                 if request.headers.get('Accept') == 'application/json':
                     return JsonResponse({'message': message}, status=409)
                 return HttpResponse(message, content_type='text/plain; charset=utf-8', status=409)
-        elif name in {'crm_intake', 'crm_rules'}:
-            if scope.group or not request.user.is_superuser or scope.company_ids not in ((1,), (2,)):
+        elif name in {'crm_intake', 'crm_rules', 'crm_contacts', 'crm_queue', 'crm_new', 'crm_edit',
+                     'crm_detail', 'crm_interaction', 'crm_state', 'crm_approvals', 'crm_decide',
+                     'crm_report', 'crm_import', 'crm_import_preview'}:
+            from apps.crm.access import can_operate
+            if scope.group or not can_operate(request.user, scope.company_ids[0]):
                 raise PermissionDenied
             if request.method == 'POST' and request.POST.getlist('crm_company') != [str(scope.company_ids[0])]:
                 from django.http import HttpResponse
@@ -194,7 +197,8 @@ def template_context(request):
     selection = request.session.get('company_selection', '1') if enabled else '1'
     names = {'1': 'Mercadovet', '2': 'MVet Agro', 'group': 'Grupo MVet'}
     from apps.crm.access import can_operate
-    return {'show_primary_crm': selection == '1' and can_operate(request.user),
+    return {'show_agro_crm': selection == '2' and can_operate(request.user, 2),
+            'show_primary_crm': selection == '1' and can_operate(request.user),
             **secondary_menu(request, selection), 'secondary_context': selection != '1',
             'company_context_enabled': enabled, 'company_context_selection': selection,
             'company_context_name': names.get(selection, 'Selecionar empresa')}
