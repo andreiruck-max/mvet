@@ -306,7 +306,7 @@ class ChannelStream(TestCase):
 
 
 class CatalogScenario:
-    def exercise_catalog(self, *, inconsistent):
+    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -345,6 +345,9 @@ class CatalogScenario:
                     INSERT INTO products_product VALUES
                     (98000,'BASE','Inicial','UN','SIMPLE',1,true,1,5,5,NULL,NULL,NULL,NULL);
                     INSERT INTO inventory_stockbalance VALUES(97000,1,98000,97001,5,5)""")
+                if ledger:
+                    from . import ledger_scenario
+                    ledger_scenario.seed(src)
                 with psycopg.connect(dbname=src.info.dbname, replication='database', autocommit=True) as repl:
                     _, pos, snapshot, _ = repl.execute(
                         f"CREATE_REPLICATION_SLOT {slot} LOGICAL pgoutput (SNAPSHOT 'export')").fetchone()
@@ -361,16 +364,20 @@ class CatalogScenario:
                         from django.db import connection
                         with connection.cursor() as cur:
                             reconcile_balances(cur, pos)
+                        if ledger:
+                            ledger_scenario.snapshot(copy, pos)
                         self.assertEqual(Product.objects.get(pk=98000).name, 'Inicial')
                 Company.objects.get_or_create(pk=2, defaults={'name': 'Agro'})
                 state = Transition.objects.create(source_database=src.info.dbname, checkpoint=pos)
 
                 def run():
                     Transition.objects.update(command='refresh')
-                    result = process_tax_request(src, slot, catalog=True)
+                    result = process_tax_request(src, slot, catalog=True, ledger=ledger)
                     state.refresh_from_db()
                     return result
 
+                if ledger:
+                    return ledger_scenario.exercise(self, src, state, run, invalid=invalid)
                 src.execute("""INSERT INTO products_brand VALUES(98001,'Marca CDC',true);
                     INSERT INTO products_productcategory VALUES(98002,'Categoria CDC',true);
                     INSERT INTO products_product VALUES
@@ -467,3 +474,13 @@ class CatalogStream(CatalogScenario, TestCase):
 class UnbalancedStock(CatalogScenario, TestCase):
     def test_unbalanced_stock_blocks_checkpoint(self):
         self.exercise_catalog(inconsistent=True)
+
+
+class LedgerStream(CatalogScenario, TestCase):
+    def test_opening_sale_reversal(self):
+        self.exercise_catalog(inconsistent=False, ledger=True)
+
+
+class InvalidReversal(CatalogScenario, TestCase):
+    def test_reversal_must_offset_original_even_if_balanced(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, invalid=True)

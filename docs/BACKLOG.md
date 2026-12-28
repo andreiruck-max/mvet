@@ -599,3 +599,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Conferir saldos capturados por titular, depósito e SKU no laboratório (ADR 0145).
 - [ ] Vincular operações, movimentos e estornos históricos aos saldos, sem repetir efeitos comerciais.
+
+- [x] Ensaio do livro de estoque, reversão e conferência de CMV por operação (ADR 0146).
+- [ ] Validar vendas completas, consumos por item, devoluções parciais e CMV na DRE.
