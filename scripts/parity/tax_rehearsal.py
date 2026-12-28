@@ -34,7 +34,7 @@ class TaxStream(TestCase):
                         src.execute("""UPDATE sales_taxrule SET rate=9.1250;
                             INSERT INTO sales_taxrule VALUES(91002,'Nova',3,'2026-02-01',NULL,'REVENUE',true)""")
                         prepare()
-                        Company.objects.get_or_create(pk=2, defaults={'name': 'Agro'})
+                        Company.objects.get_or_create(pk=2, defaults={'name': 'Agro', 'active': False})
                         defaults = dict(name='Local', rate=1, starts_on='2026-01-01', base='PRODUCTS')
                         TaxRule.objects.create(pk=91003, company_id=2, **defaults)
                         TaxRule.objects.create(pk=91004, company_id=1, **defaults)
@@ -292,7 +292,7 @@ class ChannelStream(TestCase):
                             for row in copy.execute(f"SELECT {','.join(columns)} FROM {table} ORDER BY id"):
                                 apply_channel(table, None, row, pos, source_db=src.info.dbname)
                         self.assertEqual(SalesChannel.objects.get(pk=96021).commission_payee.default_rate, 2)
-                Company.objects.get_or_create(pk=2, defaults={'name': 'Agro'})
+                Company.objects.get_or_create(pk=2, defaults={'name': 'Agro', 'active': False})
                 agro = SalesChannel.objects.create(name='Teste CDC', company_id=2)
                 local = Payee.objects.create(name='Local', company_id=1, pk=96010)
                 state = Transition.objects.create(source_database=src.info.dbname, checkpoint=pos)
@@ -475,7 +475,7 @@ class CatalogScenario:
                                     audit_scenario.local_history()
                                 sales_scenario.snapshot(copy, pos)
                         self.assertEqual(Product.objects.get(pk=98000).name, 'Inicial')
-                        Company.objects.get_or_create(pk=2, defaults={'name': 'Agro'})
+                        Company.objects.get_or_create(pk=2, defaults={'name': 'Agro', 'active': False})
                         state = Transition.objects.create(source_database=src.info.dbname, checkpoint=pos)
 
                 if integrated:
