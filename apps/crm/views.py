@@ -67,7 +67,7 @@ def interaction(request,pk):
         try:services.record(actor=request.user,pk=pk,revision=form.cleaned_data['revision'],key=form.cleaned_data['key'],data=form.cleaned_data)
         except (ValidationError,IntegrityError) as exc:error(form,exc)
         else:messages.success(request,'Contato registrado. A próxima ação foi atualizada.');return redirect(detail_url(request,'crm_detail',pk))
-    return render(request,'crm/interaction.html',{'form':form,'contact':obj,'latest':obj.interactions.first(),'rules':{r.result:{'days':r.days,'manual':r.allow_manual or request.user.is_superuser} for r in RecurrenceRule.objects.all()},'today':str(timezone.localdate())})
+    return render(request,'crm/interaction.html',{'form':form,'contact':obj,'latest':obj.interactions.first(),'rules':{r.result:{'days':r.days,'manual':r.allow_manual or request.user.is_superuser} for r in RecurrenceRule.objects.filter(owning_company_id=obj.owning_company_id)},'today':str(timezone.localdate())})
 
 @login_required
 @require_http_methods(['GET','POST'])
@@ -88,13 +88,14 @@ def state(request,pk,action):
 @login_required
 @require_http_methods(['GET','POST'])
 def rules(request):
-    master(request.user);query=RecurrenceRule.objects.exclude(result='OPT_OUT').order_by('pk')
+    company_id = request.company_scope.company_ids[0] if hasattr(request, 'company_scope') else 1
+    query = services.settings_rules(request.user, company_id)
     formset=forms.Rules(request.POST if request.method=='POST' else None,queryset=query)
     if request.method=='POST' and formset.is_valid():
-        try:services.save_rules(actor=request.user,rows=[{'id':f.instance.pk,'days':f.cleaned_data['days'],'allow_manual':f.cleaned_data['allow_manual']} for f in formset])
+        try:services.save_rules(actor=request.user,company_id=company_id,rows=[{'id':f.instance.pk,'days':f.cleaned_data['days'],'allow_manual':f.cleaned_data['allow_manual']} for f in formset])
         except ValidationError as exc:messages.error(request,'; '.join(exc.messages))
         else:messages.success(request,'Regras salvas. Valem para os próximos registros; datas existentes não foram alteradas.');return redirect('crm_rules')
-    return render(request,'crm/rules.html',{'formset':formset})
+    return render(request,'crm/rules.html',{'formset':formset,'crm_company':company_id})
 
 @login_required
 @require_http_methods(['GET','POST'])
@@ -150,17 +151,18 @@ def import_contacts(request,batch_id=None):
 @require_http_methods(['GET','POST'])
 def intake_settings(request):
     master(request.user)
-    config=intake.settings()
+    company_id = request.company_scope.company_ids[0] if hasattr(request, 'company_scope') else 1
+    config=intake.settings(company_id)
     form=forms.IntakeForm(request.POST if request.method=='POST' else None,initial={k:getattr(config,k) for k in ('revision','daily_limit','starts_on','paused')})
     if request.method=='POST' and form.is_valid():
-        try:intake.configure(actor=request.user,**form.cleaned_data)
+        try:intake.configure(actor=request.user,company_id=company_id,**form.cleaned_data)
         except ValidationError as exc:error(form,exc)
         else:
             messages.success(request,'Distribuição salva. A regra vale para novas liberações; retornos e contatos já liberados foram preservados.')
             return redirect('crm_intake')
     today=timezone.localdate()
-    queue=Contact.objects.filter(awaiting_first_release=True,state__in=['ACTIVE','PAUSED'])
-    return render(request,'crm/intake.html',{'form':form,'config':config,'waiting':queue.count(),
+    queue=Contact.objects.filter(owning_company_id=company_id,awaiting_first_release=True,state__in=['ACTIVE','PAUSED'])
+    return render(request,'crm/intake.html',{'form':form,'config':config,'crm_company':company_id,'waiting':queue.count(),
         'eligible':queue.filter(next_date__lte=today,owner__in=services.owners()).count(),
-        'released':FirstContactRelease.objects.filter(day=today).count(),
+        'released':FirstContactRelease.objects.filter(owning_company_id=company_id,day=today).count(),
         'owners':queue.values('owner__username').annotate(count=Count('pk')).order_by('-count','owner__username')})

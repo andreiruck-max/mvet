@@ -110,7 +110,7 @@ def record(*,actor,pk,revision,key,data):
     occurred=data['occurred_at']
     if occurred>timezone.now():raise ValidationError('Data do contato não pode estar no futuro.')
     if obj.last_at and occurred<obj.last_at:raise ValidationError('Não registre um contato anterior ao último histórico. Use observação interna para contexto antigo.')
-    result=data['result'];rule=RecurrenceRule.objects.get(result=result)
+    result=data['result'];rule=RecurrenceRule.objects.get(owning_company_id=obj.owning_company_id, result=result)
     manual=data.get('next_date')
     if manual and not rule.allow_manual and not actor.is_superuser:raise ValidationError('O Master não permite alterar a data para esse resultado.')
     if manual:future_date(manual)
@@ -144,7 +144,7 @@ def change_state(*,actor,pk,revision,action,date=None,reason='',justification=''
     else:
         if obj.state in ('DNC','INACTIVE','APPROVAL'):raise ValidationError('Contato fora da rotina. Reativação ou decisão do Master necessária.')
         if action in ('pause','reschedule'):
-            if obj.last_result and not actor.is_superuser and not RecurrenceRule.objects.get(result=obj.last_result).allow_manual:
+            if obj.last_result and not actor.is_superuser and not RecurrenceRule.objects.get(owning_company_id=obj.owning_company_id, result=obj.last_result).allow_manual:
                 raise ValidationError('A regra desse resultado reserva alterações de data ao Master.')
             future_date(date)
             if not justification.strip():raise ValidationError('Informe o motivo da próxima ação.')
@@ -175,12 +175,38 @@ def decide(*,actor,request_id,approve,date=None,note=''):
 
 
 @transaction.atomic
-def save_rules(*,actor,rows):
+def save_rules(*,actor,rows,company_id=1):
     master(actor);domain_lock()
-    expected=set(RecurrenceRule.objects.exclude(result='OPT_OUT').values_list('pk',flat=True))
+    validate_settings_company(actor, company_id)
+    rules = RecurrenceRule.objects.filter(owning_company_id=company_id)
+    expected=set(rules.exclude(result='OPT_OUT').values_list('pk',flat=True))
     if len(rows)!=len(expected) or {row['id'] for row in rows}!=expected:raise ValidationError('Conjunto de regras inválido. Reabra a página.')
     for row in rows:
-        rule=RecurrenceRule.objects.select_for_update().get(pk=row['id'])
+        rule=rules.select_for_update().get(pk=row['id'])
         before={'days':rule.days,'allow_manual':rule.allow_manual}
         rule.days=row['days'];rule.allow_manual=row['allow_manual'];rule.full_clean();rule.save()
-        audit(actor,rule,'crm_rule',before,{'days':rule.days,'allow_manual':rule.allow_manual})
+        audit(actor,rule,'crm_rule',before,{'owning_company_id':company_id,'days':rule.days,'allow_manual':rule.allow_manual})
+
+
+def validate_settings_company(actor, company_id):
+    from apps.accounts.company_context import resolve_scope
+    from django.core.exceptions import PermissionDenied
+    master(actor)
+    if company_id not in (1, 2):
+        raise PermissionDenied
+    resolve_scope(actor, company_id)
+
+
+@transaction.atomic
+def settings_rules(actor, company_id):
+    from .choices import RESULTS, DEFAULT_DAYS
+    validate_settings_company(actor, company_id)
+    rules = RecurrenceRule.objects.filter(owning_company_id=company_id)
+    present = set(rules.values_list('result', flat=True))
+    for result, _ in RESULTS:
+        if result not in present:
+            RecurrenceRule.objects.get_or_create(
+                owning_company_id=company_id, result=result,
+                defaults={'days': DEFAULT_DAYS.get(result, 7), 'allow_manual': result != 'OPT_OUT'},
+            )
+    return rules.exclude(result='OPT_OUT').order_by('pk')

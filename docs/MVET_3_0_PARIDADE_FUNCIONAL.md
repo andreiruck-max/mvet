@@ -251,3 +251,7 @@ Referência 1f5bdaa. IntegratedStream validou rollback e reentrega com o leitor 
 
 ### ADR 0160 — CRM após #255
 Origem 1f5bdaa. CRMStream verifica histórico e titularidade da Mercadovet. Regras, limites e lotes permanecem isolados. A cobertura do ensaio não libera o CRM da Agro.
+
+## CRM — ADR 0161
+
+Prazos e cotas independentes por empresa. Preservados os identificadores legados e o bloqueio de contato. Testes em apps.crm.test_preferences e apps.crm.test_settings_company. A operação da carteira da Agro permanece pendente.

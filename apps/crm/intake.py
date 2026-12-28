@@ -11,14 +11,16 @@ from .models import Contact, Interaction, IntakeSettings, FirstContactRelease
 from .services import access, owners, event, state_snapshot
 
 
-def settings():
-    return IntakeSettings.objects.get_or_create(pk=1, defaults={'starts_on':timezone.localdate()})[0]
+def settings(company_id=1):
+    return IntakeSettings.objects.get_or_create(pk=company_id, owning_company_id=company_id, defaults={'starts_on':timezone.localdate()})[0]
 
 
 @transaction.atomic
-def configure(*, actor, daily_limit, paused, starts_on, revision):
+def configure(*, actor, daily_limit, paused, starts_on, revision, company_id=1):
     master(actor);domain_lock()
-    obj=settings()
+    from .services import validate_settings_company
+    validate_settings_company(actor, company_id)
+    obj=settings(company_id)
     obj=IntakeSettings.objects.select_for_update().get(pk=obj.pk)
     if obj.revision != revision:
         raise ValidationError('A configuração mudou. Reabra a tela antes de salvar.')
@@ -26,7 +28,7 @@ def configure(*, actor, daily_limit, paused, starts_on, revision):
     before={k:str(getattr(obj,k)) for k in fields}
     obj.daily_limit=daily_limit;obj.paused=paused;obj.starts_on=starts_on;obj.revision+=1
     obj.full_clean();obj.save()
-    audit(actor,obj,'crm_intake_settings',before,{k:str(getattr(obj,k)) for k in fields})
+    audit(actor,obj,'crm_intake_settings',before,{'owning_company_id':company_id, **{k:str(getattr(obj,k)) for k in fields}})
     return obj
 
 

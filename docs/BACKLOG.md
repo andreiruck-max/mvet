@@ -642,3 +642,7 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Capturar o histórico sintético de CRM e isolar configurações e lotes (ADR 0160).
 - [ ] Homologar a atribuição de carteiras e o tratamento de configurações na transição.
+
+## CRM por CNPJ — ADR 0161
+
+Configuração de distribuição e recorrência separada. Pendentes carteira, importação, liberações e relatórios operacionais da Agro.
