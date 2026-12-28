@@ -145,7 +145,12 @@ def database(admin):
         with psycopg.connect(dbname=name,autocommit=True) as db:
             yield db
     finally:
-        admin.execute(sql.SQL('DROP DATABASE {}').format(sql.Identifier(name)))
+        drop = sql.SQL('DROP DATABASE {}').format(sql.Identifier(name))
+        if admin.closed:
+            with psycopg.connect(dbname='postgres', autocommit=True) as cleanup:
+                cleanup.execute(drop)
+        else:
+            admin.execute(drop)
 
 
 def rehearse(src,dst):

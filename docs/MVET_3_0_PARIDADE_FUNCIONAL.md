@@ -242,3 +242,6 @@ Recurso exclusivo do laboratório 3.0. DurableTaxFeed verificou drenagem automá
 
 ### ADR 0157 — Publicação integrada após #252
 Referência 1f5bdaa. IntegratedStream testa a retomada dos contratos disponíveis com 600 eventos de auditoria e efeitos financeiros e de estoque na mesma transação. Validação sintética, sem acesso operacional.
+
+### ADR 0158 — Reinício após #253
+Referência 1f5bdaa. Ensaio integrado com 3.000 eventos de auditoria, medição de retenção e verificação do avanço do slot. Sem autorização de produção ou certificação de capacidade.

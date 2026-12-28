@@ -632,4 +632,7 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 - [ ] Validar o leitor contínuo com todos os domínios reunidos e supervisionar reinícios e retenção do WAL.
 
 - [x] Retomar a publicação sintética integrada com transação acima do tamanho de lote (ADR 0157).
-- [ ] Repetir o cenário integrado com reinício dos contêineres e medir retenção do WAL.
+- [x] Repetir o cenário integrado com reinício do contêiner PostgreSQL e medir retenção do WAL (ADR 0158).
+
+- [x] Reinício controlado e avanço do slot sob carga sintética integrada (ADR 0158).
+- [ ] Dimensionar retenção sob carga sustentada e interrupção abrupta em servidores distintos.

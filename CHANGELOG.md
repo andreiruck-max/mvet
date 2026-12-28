@@ -703,3 +703,5 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 3.0 — Leitor periódico restrito ao laboratório, com reentrega segura após perda da confirmação (ADR 0156).
 
 3.0 — Cópia inicial e checkpoint atômicos no laboratório e teste de retomada integrada (ADR 0157).
+
+3.0 — Reinício controlado da publicação integrada e medição da retenção de WAL (ADR 0158).
