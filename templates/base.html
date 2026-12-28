@@ -26,6 +26,7 @@
 
     {% if secondary_context %}
     {% include 'accounts/secondary_menu.html' %}
+    {% if show_agro_crm %}<a href="{% url 'crm_queue' %}">CRM · Pendências</a><a href="{% url 'crm_contacts' %}">Carteira de contatos</a>{% endif %}
     {% if company_context_selection == "2" and user.is_superuser %}<a href="{% url "group_review" %}">Conferência interempresas</a><a href="{% url 'crm_rules' %}">CRM · Regras de retorno</a><a href="{% url 'crm_intake' %}">CRM · Distribuição diária</a>{% endif %}
     {% else %}
     {% if perms.core.view_dashboard %}<a href="{% url 'dashboard' %}">Indicadores</a>{% else %}<a href="{% url 'home' %}">Início</a>{% endif %}

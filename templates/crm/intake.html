@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% block content %}<div class="compact-page crm-page">{% if crm_company == 2 %}<p>MVet Agro · Configuração preparatória. A carteira e as liberações estão bloqueadas.</p><a href="{% url 'crm_rules' %}">Regras de retorno</a> · <a href="{% url 'crm_intake' %}">Distribuição diária</a>{% else %}{% include 'crm/nav.html' %}{% endif %}
+{% extends 'base.html' %}{% block content %}<div class="compact-page crm-page">{% include 'crm/nav.html' %}
 <header class="page-heading"><h1>Distribuição diária de novos contatos</h1></header>
 <p>Somente primeiros contatos entram nesta fila. Retornos, aguardando resposta e contatos já liberados continuam na rotina, mesmo com novas liberações pausadas.</p>
 <div class="report-cards"><section class="panel"><strong>Aguardando distribuição</strong><b>{{ waiting }}</b></section><section class="panel"><strong>Elegíveis pela data e responsável</strong><b>{{ eligible }}</b></section><section class="panel"><strong>Liberados hoje para a equipe</strong><b>{{ released }}</b></section></div>

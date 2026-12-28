@@ -713,3 +713,5 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 - MVet 3.0 — Preferências de retorno e distribuição do CRM por empresa, com proteção contra troca de contexto.
 
 - MVet 3.0 — Permissões empresariais nas carteiras, distribuição e filtros do CRM.
+
+- MVet 3.0 — Carteiras operacionais do CRM separadas por empresa, com importação, histórico, distribuição, relatórios e aprovações da Agro.

@@ -1,4 +1,5 @@
 import re
+from .scope import current_company
 from django.db.models import Q
 from django.utils import timezone
 from .models import Contact
@@ -6,7 +7,7 @@ from .services import access
 
 def contacts(actor):
     access(actor)
-    rows=Contact.objects.filter(owning_company_id=1).select_related('owner')
+    rows=Contact.objects.filter(owning_company_id=current_company()).select_related('owner')
     return rows if actor.is_superuser else rows.filter(owner=actor)
 
 def filtered(actor,data):

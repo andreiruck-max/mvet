@@ -44,10 +44,11 @@ def navigation(request):
         if back and urlsplit(back).path in lists:
             crm_return = back
         else:
-            origin = request.session.get('crm_last_list')
+            suffix = '_agro' if getattr(settings, 'COMPANY_CONTEXT_ENABLED', False) and request.session.get('company_selection') == '2' else ''
+            origin = request.session.get('crm_last_list' + suffix)
             if origin in lists:
                 key = 'crm_queue_query' if origin == lists[0] else 'crm_contacts_query'
-                query = request.session.get(key, '')
+                query = request.session.get(key + suffix, '')
                 crm_return = origin + ('?' + query if query else '')
         if request.resolver_match and request.resolver_match.url_name == 'crm_detail':
             back = crm_return or back

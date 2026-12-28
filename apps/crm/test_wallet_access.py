@@ -41,7 +41,7 @@ class WalletAccessTests(Fixture, TestCase):
         self.assertContains(self.client.get(reverse('crm_contacts')), contact.name)
         self.assertTrue(services.owners().filter(pk=self.worker.pk).exists())
 
-    def test_agro_grant_does_not_enable_primary_or_agro_routes(self):
+    def test_agro_grant_does_not_enable_primary_routes(self):
         Company.objects.update_or_create(pk=2, defaults={'active': True, 'cnpj': '11222333000181'})
         grant = self.grant(self.worker, 2, True)
         self.grant(self.worker, 1, False)
