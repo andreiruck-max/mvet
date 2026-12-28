@@ -124,3 +124,42 @@ def inconsistent_cost(case, src, state, run):
     case.assertEqual(state.checkpoint, previous)
     case.assertFalse(Sale.objects.filter(pk=3).exists())
     case.assertEqual(Sale.objects.get(pk=1).extra_costs.count(), 2)
+
+
+def revisions(case, src, state, run):
+    from decimal import Decimal
+    from apps.sales.models import SaleCostRevision, SaleCorrection, SaleTaxRevision
+    from apps.inventory.models import StockMovement
+
+    src.execute("""INSERT INTO sales_taxratechange VALUES
+        (41,'2026-01-01',11,'PRODUCTS','Fechamento',now(),888,77002);
+        INSERT INTO sales_saletaxrevision VALUES
+        (42,1.90,2.09,'{"rate":"10"}','{"rate":"11"}',1,41);
+        UPDATE sales_sale SET tax_amount=2.09,tax_snapshot='{"rate":"11"}' WHERE id=1;
+        INSERT INTO sales_salecostrevision VALUES
+        (43,gen_random_uuid(),now(),'Custo definitivo',1,0,0.75,'{"total":"5"}','{"total":"5.75"}',888,1);
+        UPDATE sales_sale SET cmv_adjustment=0.75,revision=2 WHERE id=1;
+        INSERT INTO sales_salecorrection
+        SELECT 44,gen_random_uuid(),now(),'Frete corrigido',2,to_jsonb(s),
+               to_jsonb(s)||'{"shipping_paid":4}',888,1 FROM sales_sale s WHERE id=1;
+        UPDATE sales_sale SET shipping_paid=4,revision=3 WHERE id=1""")
+    case.assertTrue(run())
+    case.assertTrue(run())
+    sale = Sale.objects.get(pk=1)
+    case.assertEqual(sale.tax_amount, Decimal('2.09'))
+    case.assertEqual(sale.effective_cmv, Decimal('5.75'))
+    case.assertEqual(sale.contribution, Decimal('6.06'))
+    case.assertEqual(sale.revision, 3)
+    for model in (SaleTaxRevision, SaleCostRevision, SaleCorrection):
+        case.assertEqual(model.objects.filter(company_id=1, sale=sale).count(), 1)
+    case.assertEqual(SaleCostRevision.objects.get(pk=43).actor, sale.created_by)
+    case.assertEqual(StockMovement.objects.filter(product_id=98000).count(), 2)
+    previous = state.checkpoint
+    src.execute("""INSERT INTO sales_salecostrevision VALUES
+        (45,gen_random_uuid(),now(),'Inconsistente',3,0.75,2,'{"total":"5.75"}','{"total":"7"}',888,1);
+        UPDATE sales_sale SET cmv_adjustment=3,revision=4 WHERE id=1""")
+    case.assertFalse(run())
+    case.assertEqual(state.checkpoint, previous)
+    case.assertFalse(SaleCostRevision.objects.filter(pk=45).exists())
+    sale.refresh_from_db()
+    case.assertEqual(sale.effective_cmv, Decimal('5.75'))

@@ -306,7 +306,7 @@ class ChannelStream(TestCase):
 
 
 class CatalogScenario:
-    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False):
+    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -382,6 +382,8 @@ class CatalogScenario:
                     return result
 
                 if sales:
+                    if revisions:
+                        return sales_scenario.revisions(self, src, state, run)
                     if invalid:
                         return sales_scenario.inconsistent_cost(self, src, state, run)
                     return sales_scenario.exercise(self, src, state, run)
@@ -503,3 +505,8 @@ class SalesStream(CatalogScenario, TestCase):
 class InconsistentSaleCost(CatalogScenario, TestCase):
     def test_cent_difference_blocks_whole_sale(self):
         self.exercise_catalog(inconsistent=False, ledger=True, sales=True, invalid=True)
+
+
+class SalesRevisions(CatalogScenario, TestCase):
+    def test_audited_sale_changes(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, revisions=True)

@@ -5,7 +5,7 @@ from django.db import connection, IntegrityError
 
 from apps.core.transition import TransitionFailure
 from .cdc_lab import transactions
-from .sales_feed import SALES, write_sale, mapped, verify_sales
+from .sales_feed import SALES, apply_event, mapped, verify_sales
 from .ledger_feed import LEDGER, OP, append, translated, verify_ledger, verify_sale_costs, verify_item_costs
 from .catalog_feed import CATALOG, POLICY, PRODUCT, BALANCE, apply_catalog, reconcile_balances
 from .channel_feed import TABLES, apply_channel, translate
@@ -102,9 +102,10 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
                 cur.execute('SELECT %s::pg_lsn <= %s::pg_lsn', (position, checkpoint))
                 if cur.fetchone()[0]:
                     continue
+                pending_revisions = {}
                 for table, old, new in events:
                     if table in SALES:
-                        counts[write_sale(table, old, new, source.info.dbname, position)] += 1
+                        counts[apply_event(cur, table, old, new, source.info.dbname, position, pending_revisions)] += 1
                         continue
                     if table in LEDGER:
                         counts[append(table, old, new, source.info.dbname, position)] += 1
@@ -115,6 +116,8 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
                     action = (apply_channel(table, old, new, position, source_db=source.info.dbname) if table in TABLES
                               else apply(old, new, position))
                     counts[action] += 1
+                if pending_revisions:
+                    raise TransitionFailure('integrity', position, len(pending_revisions))
                 if catalog:
                     reconcile_balances(cur, position)
                 if ledger:
@@ -169,7 +172,7 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
     linked = {}
     extra = (TABLES if channels else {}) | (CATALOG if catalog else {}) | (LEDGER if ledger else {}) | (SALES if sales else {})
     def comparison_columns(columns):
-        return ','.join(f'{c}::text' if c in ('tax_snapshot','commission_installments') else c for c in columns)
+        return ','.join(f'{c}::text' if c in ('tax_snapshot','commission_installments','before','after','before_snapshot','after_snapshot') else c for c in columns)
 
     if extra:
         for table, columns in extra.items():
