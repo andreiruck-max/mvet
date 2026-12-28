@@ -230,3 +230,6 @@ Referência 1f5bdaa. O ensaio PurchaseStream separa o vencimento vigente do cont
 
 ### ADR 0153 — Livro de comissões após #248
 Origem 1f5bdaa. CommissionStream confere crédito, débito, compensação posterior, estorno, pagamento vinculado e emissão de seis arquivos sintéticos. A conferência integral com o histórico permanece pendente.
+
+### ADR 0154 — Auditoria após #249
+Origem 1f5bdaa. AuditStream preserva os eventos da origem e os registros locais em colisões de ID. O teste valida bloqueio e retomada com autor mapeado e rejeita exclusões de histórico. Homologação integral pendente.

@@ -306,7 +306,7 @@ class ChannelStream(TestCase):
 
 
 class CatalogScenario:
-    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False):
+    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -351,6 +351,9 @@ class CatalogScenario:
                     if sales:
                         from . import sales_scenario
                         sales_scenario.seed(src)
+                        if audit:
+                            from . import audit_scenario
+                            audit_scenario.seed(src)
                         if commissions:
                             from . import commission_scenario
                             commission_scenario.seed(src)
@@ -380,6 +383,8 @@ class CatalogScenario:
                         if ledger:
                             ledger_scenario.snapshot(copy, pos)
                             if sales:
+                                if audit:
+                                    audit_scenario.local_history()
                                 sales_scenario.snapshot(copy, pos)
                         self.assertEqual(Product.objects.get(pk=98000).name, 'Inicial')
                 Company.objects.get_or_create(pk=2, defaults={'name': 'Agro'})
@@ -392,6 +397,8 @@ class CatalogScenario:
                     return result
 
                 if sales:
+                    if audit:
+                        return audit_scenario.exercise(self, src, state, run)
                     if commissions:
                         return commission_scenario.exercise(self, src, state, run)
                     if purchases:
@@ -548,3 +555,9 @@ class ConsumptionStream(CatalogScenario, TestCase):
 class CommissionStream(CatalogScenario, TestCase):
     def test_netting_and_reversals(self):
         self.exercise_catalog(inconsistent=False, ledger=True, sales=True, commissions=True)
+
+
+
+class AuditStream(CatalogScenario, TestCase):
+    def test_audit_identity_and_conflicts(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, audit=True)

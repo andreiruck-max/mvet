@@ -2,6 +2,7 @@
 from django.db import connection
 from apps.core.transition import TransitionFailure
 from .catalog_feed import PRODUCT, LOCATION
+from .audit_feed import AUDIT, FIELDS, append_audit, prepare_audit, reserve_ids
 from .commission_feed import (COMMISSIONS, IMMUTABLE, REFERENCES, SETTINGS, PLAN,
                               PART, EVENT, PAYMENT, LINK, verify_commissions)
 from .channel_feed import CHANNEL, PAYEE
@@ -54,6 +55,7 @@ SALES = {
     DUE: tuple('id enabled message updated_at account_id actor_id operation_id title_id'.split()),
     ENTRY: ('id','amount','account_id','operation_id'),
     **COMMISSIONS,
+    AUDIT: FIELDS,
     CORRECTION: tuple('id key created_at reason before_revision before after actor_id sale_id'.split()),
 }
 PARENTS = {**REFERENCES, 'recurrence_of_id': EXPENSE, 'expense_id': EXPENSE,
@@ -73,6 +75,7 @@ def prepare_sales():
     from .tax_feed import guard
     guard()
     with connection.cursor() as cur:
+        prepare_audit(cur)
         cur.execute('CREATE TABLE lab_duepayment (LIKE finance_duepayment INCLUDING ALL)')
         for table in (SETTINGS, PLAN, PART, ARCHIVE, SALE, ITEM, EXTRA, ACCOUNT, TITLE, OPERATION, EXPENSE, RULE, *PURCHASES):
             cur.execute(f"""CREATE TRIGGER lab_sale_lock BEFORE UPDATE OR DELETE ON {table}
@@ -103,6 +106,12 @@ def write_sale(table, old, new, database, position):
     from .tax_feed import guard
     guard()
     fields = SALES[table]
+    if table == AUDIT:
+        if old or not new:
+            raise TransitionFailure('conflict', position, 1)
+        with connection.cursor() as cur:
+            append_audit(cur, database, position, new[-1], mapped(table, new, database, position))
+        return 'inserted'
     old = mapped(table, old, database, position)
     new = mapped(table, new, database, position)
     table = destination(table)
@@ -168,6 +177,9 @@ def snapshot_sales(copy, position):
     # The destination accepts items and installments only under draft parents.
     from .tax_feed import guard
     guard()
+    with connection.cursor() as cur:
+        cur.execute('LOCK TABLE core_auditlog IN SHARE ROW EXCLUSIVE MODE')
+        reserve_ids(cur, copy.execute('SELECT max(id) FROM core_auditlog').fetchone()[0])
     final = []
     for table, fields in SALES.items():
         select = ','.join(f'{f}::text' for f in fields)
