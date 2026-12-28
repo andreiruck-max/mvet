@@ -193,6 +193,8 @@ def template_context(request):
     enabled = getattr(settings, 'COMPANY_CONTEXT_ENABLED', False)
     selection = request.session.get('company_selection', '1') if enabled else '1'
     names = {'1': 'Mercadovet', '2': 'MVet Agro', 'group': 'Grupo MVet'}
-    return {**secondary_menu(request, selection), 'secondary_context': selection != '1',
+    from apps.crm.access import can_operate
+    return {'show_primary_crm': selection == '1' and can_operate(request.user),
+            **secondary_menu(request, selection), 'secondary_context': selection != '1',
             'company_context_enabled': enabled, 'company_context_selection': selection,
             'company_context_name': names.get(selection, 'Selecionar empresa')}

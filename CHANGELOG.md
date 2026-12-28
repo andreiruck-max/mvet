@@ -711,3 +711,5 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 3.0 — Histórico de CRM em laboratório com bloqueio de contato, aprovação e retomada transacional (ADR 0160).
 
 - MVet 3.0 — Preferências de retorno e distribuição do CRM por empresa, com proteção contra troca de contexto.
+
+- MVet 3.0 — Permissões empresariais nas carteiras, distribuição e filtros do CRM.

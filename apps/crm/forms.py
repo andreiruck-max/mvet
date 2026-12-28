@@ -4,6 +4,7 @@ from django.utils import timezone
 from .models import Contact, Interaction, RecurrenceRule
 from . import choices as c
 from .services import owners, phone_number
+from .access import report_users
 
 class DateInput(forms.DateInput):
     input_type='date'
@@ -72,8 +73,7 @@ class FilterForm(forms.Form):
     overdue=forms.BooleanField(label='Somente atrasados',required=False)
     def __init__(self,*args,actor,**kwargs):
         super().__init__(*args,**kwargs)
-        from django.contrib.auth import get_user_model
-        self.fields['owner'].queryset=get_user_model().objects.order_by('username')
+        self.fields['owner'].queryset = report_users(Contact.objects.filter(owning_company_id=1).values('owner_id'))
         if not actor.is_superuser:self.fields.pop('owner')
     def clean(self):
         d=super().clean()
@@ -109,9 +109,8 @@ class ActivityReportForm(FilterForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        from django.contrib.auth import get_user_model
         # Historical authors remain selectable after deactivation/reassignment.
-        self.fields['performed_by'].queryset = get_user_model().objects.order_by('username')
+        self.fields['performed_by'].queryset = report_users(Interaction.objects.filter(owning_company_id=1).values('actor_id'))
         self.fields['owner'].label = 'Responsável atual da carteira'
         self.fields['start'].label = 'Atividades de'
         self.fields['end'].label = 'Até'

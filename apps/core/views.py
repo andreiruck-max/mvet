@@ -14,7 +14,8 @@ from .navigation import can_manage_settings
 def home(request):
     if request.user.has_perm("core.view_dashboard"):
         return redirect("dashboard")
-    if request.user.has_perm("core.operate_crm"):
+    from apps.crm.access import can_operate
+    if can_operate(request.user):
         return redirect("crm_queue")
     if request.user.has_perm("core.view_own_commissions") or request.user.has_perm("core.manage_commissions"):
         return redirect("commissions")

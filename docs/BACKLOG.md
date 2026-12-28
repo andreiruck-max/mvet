@@ -646,3 +646,7 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 ## CRM por CNPJ — ADR 0161
 
 Configuração de distribuição e recorrência separada. Pendentes carteira, importação, liberações e relatórios operacionais da Agro.
+
+## CRM — ADR 0162
+
+Permissões empresariais e filtros históricos implementados. Pendentes titularidade das operações e importações da Agro e homologação de ambas as carteiras.

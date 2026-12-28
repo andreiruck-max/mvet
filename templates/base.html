@@ -30,7 +30,7 @@
     {% else %}
     {% if perms.core.view_dashboard %}<a href="{% url 'dashboard' %}">Indicadores</a>{% else %}<a href="{% url 'home' %}">Início</a>{% endif %}
 
-    {% if perms.core.operate_crm %}<details class="nav-submenu" data-menu="crm"><summary>CRM / Comercial</summary>
+    {% if show_primary_crm %}<details class="nav-submenu" data-menu="crm"><summary>CRM / Comercial</summary>
     <a href="{% url 'crm_queue' %}">Minhas pendências</a><a href="{% url 'crm_contacts' %}">Carteira de contatos</a><a href="{% url 'crm_new' %}">Cadastrar contato</a>
     {% if user.is_superuser %}<a href="{% url 'crm_intake' %}">Distribuição diária</a><a href="{% url 'crm_report' %}">Visão comercial</a><a href="{% url 'crm_approvals' %}">Aprovações</a><a href="{% url 'crm_import' %}">Importar contatos</a><a href="{% url 'crm_rules' %}">Regras de retorno</a>{% endif %}</details>{% endif %}
     {% if perms.core.view_own_commissions or perms.core.manage_commissions %}<details class="nav-submenu" data-menu="commissions"><summary>Comissões</summary>
