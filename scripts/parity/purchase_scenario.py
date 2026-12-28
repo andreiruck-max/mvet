@@ -18,10 +18,21 @@ def seed(src):
         INSERT INTO purchases_purchaseinstallment VALUES(43,1,'2026-01-20',12,'PENDING','',41);
         INSERT INTO finance_financialtitle VALUES
         (44,gen_random_uuid(),'purchase-41','PAY','Compra 41','Fornecedor CDC','2026-01-04','2026-01-20',
-         12,0,'PRINCIPAL',false,'','OPEN',now(),0,'purchase','',80,888,43,NULL)""")
+         12,0,'PRINCIPAL',false,'','OPEN',now(),0,'purchase','',80,888,43,NULL);
+        INSERT INTO finance_duepayment VALUES(75,true,'Programado',now(),80,888,NULL,44)""")
 
 
 def exercise(case, src, state, run):
+    from django.db import connection
+    from apps.finance.models import DuePayment
+
+    def check_schedule(expected):
+        with connection.cursor() as cur:
+            cur.execute("SELECT enabled,operation_id,title_id FROM lab_duepayment WHERE id=75 AND company_id=1")
+            case.assertEqual(cur.fetchone(), expected)
+        case.assertFalse(DuePayment.objects.filter(title_id=44).exists())
+
+    check_schedule((True, None, 44))
     order = Purchase.objects.get(pk=41, company_id=1)
     title = FinancialTitle.objects.get(pk=44, company_id=1)
     case.assertEqual(order.supplier_document_snapshot, '123')
@@ -64,13 +75,25 @@ def exercise(case, src, state, run):
     case.assertEqual(title.purchase_installment.amount, 12)
     case.assertEqual(title.purchase_installment.due_date.day, 20)
     case.assertEqual(title.due_date.day, 22)
-    src.execute("""INSERT INTO finance_financialoperation VALUES
-        (82,gen_random_uuid(),'pay','SETTLEMENT','POSTED','2026-01-10','Pagamento',5,0,0,5,now(),888,NULL,44);
-        INSERT INTO finance_financialentry VALUES(83,-5,80,82);
-        UPDATE finance_financialtitle SET settled=5,revision=2 WHERE id=44""")
+    src.execute("""UPDATE finance_financialtitle SET revision=2,due_date='2026-01-25' WHERE id=44;
+        UPDATE finance_duepayment SET updated_at=now(),message='Reagendado' WHERE id=75""")
     case.assertTrue(run())
     case.assertTrue(run())
     title.refresh_from_db()
+    case.assertEqual(title.due_date.day, 25)
+    case.assertEqual(title.purchase_installment.due_date.day, 20)
+    case.assertEqual(title.edits.count(), 1)
+    check_schedule((True, None, 44))
+    case.assertFalse(FinancialEntry.objects.exists())
+    src.execute("""INSERT INTO finance_financialoperation VALUES
+        (82,gen_random_uuid(),'pay','SETTLEMENT','POSTED','2026-01-10','Pagamento',5,0,0,5,now(),888,NULL,44);
+        INSERT INTO finance_financialentry VALUES(83,-5,80,82);
+        UPDATE finance_financialtitle SET settled=5,revision=3 WHERE id=44;
+        UPDATE finance_duepayment SET enabled=false,operation_id=82,updated_at=now() WHERE id=75""")
+    case.assertTrue(run())
+    case.assertTrue(run())
+    title.refresh_from_db()
+    check_schedule((False, 82, 44))
     case.assertEqual(title.settled, 5)
     case.assertEqual(FinancialEntry.objects.get(account_id=80).amount, -5)
     case.assertEqual(StockBalance.objects.get(pk=97000).quantity, 2)
@@ -78,9 +101,9 @@ def exercise(case, src, state, run):
     src.execute("""INSERT INTO finance_financialoperation VALUES
         (84,gen_random_uuid(),'undo','REVERSAL','POSTED','2026-01-11','Estorno',0,0,0,5,now(),888,82,NULL);
         INSERT INTO finance_financialentry VALUES(85,5,80,84);
-        UPDATE finance_financialtitle SET settled=0,revision=3 WHERE id=44""")
+        UPDATE finance_financialtitle SET settled=0,revision=4 WHERE id=44""")
     case.assertTrue(run())
-    src.execute("""UPDATE finance_financialtitle SET status='CANCELLED',revision=4 WHERE id=44;
+    src.execute("""UPDATE finance_financialtitle SET status='CANCELLED',revision=5 WHERE id=44;
         UPDATE purchases_purchaseinstallment SET status='CANCELLED' WHERE id=43;
         INSERT INTO inventory_stockoperation VALUES
         (99007,gen_random_uuid(),'cancel','PUR_RETURN','2026-01-12','Devolução',now(),888,99005);

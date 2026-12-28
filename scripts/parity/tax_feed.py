@@ -6,7 +6,7 @@ from django.db import connection, IntegrityError, ProgrammingError
 from apps.core.transition import TransitionFailure
 from .cdc_lab import transactions
 from .purchase_feed import SUPPLIER
-from .sales_feed import SALES, apply_event, mapped, verify_sales
+from .sales_feed import SALES, destination, apply_event, mapped, verify_sales
 from .ledger_feed import LEDGER, OP, append, translated, verify_ledger, verify_sale_costs, verify_item_costs
 from .catalog_feed import CATALOG, POLICY, PRODUCT, BALANCE, apply_catalog, reconcile_balances
 from .channel_feed import TABLES, apply_channel, translate
@@ -95,7 +95,7 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
             if sales:
                 if not (ledger and channels):
                     raise ValueError('Sales require ledger and channels')
-                cur.execute(f"LOCK TABLE {','.join(SALES)} IN SHARE ROW EXCLUSIVE MODE")
+                cur.execute(f"LOCK TABLE {','.join(map(destination, SALES))} IN SHARE ROW EXCLUSIVE MODE")
                 contracts = contracts | SALES
             for position, events in transactions(rows, contracts):
                 if observed is not None:
@@ -214,8 +214,9 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
                 rows = [translated(row, source.info.dbname, checkpoint) for row in rows]
             names = comparison_columns(extra[table])
             scope = '' if table == SUPPLIER or (table in CATALOG and table != BALANCE) else 'company_id=1 AND'
-            cur.execute(f"""SELECT {names} FROM {table} WHERE {scope}
-                            id IN (SELECT id FROM lab_imported WHERE relation=%s) ORDER BY id""", (table,))
+            target = destination(table)
+            cur.execute(f"""SELECT {names} FROM {target} WHERE {scope}
+                            id IN (SELECT id FROM lab_imported WHERE relation=%s) ORDER BY id""", (target,))
             actual = cur.fetchall()
             if table == PRODUCT:
                 cur.execute('SELECT id,quantity,value,average_cost FROM lab_primary')
