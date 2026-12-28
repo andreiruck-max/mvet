@@ -636,3 +636,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Reinício controlado e avanço do slot sob carga sintética integrada (ADR 0158).
 - [ ] Dimensionar retenção sob carga sustentada e interrupção abrupta em servidores distintos.
+
+- [x] Interromper o leitor antes e depois do commit e verificar fila com 5.250 eventos adicionais (ADR 0159).
+- [ ] Medir carga concorrente prolongada e recuperação de queda do servidor em infraestrutura isolada.
