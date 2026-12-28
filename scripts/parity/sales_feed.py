@@ -2,6 +2,8 @@
 from django.db import connection
 from apps.core.transition import TransitionFailure
 from .catalog_feed import PRODUCT, LOCATION
+from .commission_feed import (COMMISSIONS, IMMUTABLE, REFERENCES, SETTINGS, PLAN,
+                              PART, EVENT, PAYMENT, LINK, verify_commissions)
 from .channel_feed import CHANNEL, PAYEE
 from .purchase_feed import SUPPLIER, PURCHASE, LINE, TERM, PURCHASES, verify_purchases
 from .purchase_feed import CHART, CLASSIFICATION, OBLIGATION
@@ -51,9 +53,10 @@ SALES = {
         actor_id reversal_of_id title_id'''.split()),
     DUE: tuple('id enabled message updated_at account_id actor_id operation_id title_id'.split()),
     ENTRY: ('id','amount','account_id','operation_id'),
+    **COMMISSIONS,
     CORRECTION: tuple('id key created_at reason before_revision before after actor_id sale_id'.split()),
 }
-PARENTS = {'recurrence_of_id': EXPENSE, 'expense_id': EXPENSE,
+PARENTS = {**REFERENCES, 'recurrence_of_id': EXPENSE, 'expense_id': EXPENSE,
            'category_id': CHART, 'parent_id': CHART, 'supplier_id': SUPPLIER, 'purchase_id': PURCHASE, 'purchase_installment_id': TERM,
            'receipt_id': OP, 'reversal_id': OP, 'account_id': ACCOUNT, 'title_id': TITLE, 'operation_id': OPERATION, 'reversal_of_id': OPERATION,
            'change_id': RATE, 'location_id': LOCATION, 'channel_id': CHANNEL, 'commission_payee_id': PAYEE,
@@ -71,7 +74,7 @@ def prepare_sales():
     guard()
     with connection.cursor() as cur:
         cur.execute('CREATE TABLE lab_duepayment (LIKE finance_duepayment INCLUDING ALL)')
-        for table in (ARCHIVE, SALE, ITEM, EXTRA, ACCOUNT, TITLE, OPERATION, EXPENSE, RULE, *PURCHASES):
+        for table in (SETTINGS, PLAN, PART, ARCHIVE, SALE, ITEM, EXTRA, ACCOUNT, TITLE, OPERATION, EXPENSE, RULE, *PURCHASES):
             cur.execute(f"""CREATE TRIGGER lab_sale_lock BEFORE UPDATE OR DELETE ON {table}
                             FOR EACH ROW EXECUTE FUNCTION lab_channel_guard()""")
 
@@ -105,15 +108,17 @@ def write_sale(table, old, new, database, position):
     table = destination(table)
     key = (old or new)[0]
     conflict = TransitionFailure('conflict', position, 1)
-    scope = '' if table == SUPPLIER else 'company_id=1 AND'
-    if (old and table in (USE, RATE, ENTRY, EDIT, OBLIGATION, REVISION, *REVISIONS)) or (not new and table in (SALE, TITLE, OPERATION, ACCOUNT, PURCHASE, SUPPLIER, EXPENSE)) or (new and new[0] != key):
+    scope = '' if table in (SUPPLIER, LINK) else 'company_id=1 AND'
+    if (old and table in (USE, RATE, ENTRY, EDIT, OBLIGATION, REVISION, *IMMUTABLE, *REVISIONS)) or (not new and table in (SALE, TITLE, OPERATION, ACCOUNT, PURCHASE, SUPPLIER, EXPENSE, PLAN, SETTINGS)) or (new and new[0] != key):
         raise conflict
     with connection.cursor() as cur:
         if new:
             for field, value in zip(fields, new):
                 if value is None:
                     continue
-                if table == CLASSIFICATION and field == 'item_id':
+                if field == 'reversal_of_id' and table in (EVENT, PAYMENT):
+                    cur.execute('SELECT 1 FROM lab_imported WHERE relation=%s AND id=%s', (table, value))
+                elif table == CLASSIFICATION and field == 'item_id':
                     cur.execute('SELECT 1 FROM lab_imported WHERE relation=%s AND id=%s', (LINE, value))
                 elif field in PARENTS:
                     cur.execute('SELECT 1 FROM lab_imported WHERE relation=%s AND id=%s', (PARENTS[field], value))
@@ -138,7 +143,7 @@ def write_sale(table, old, new, database, position):
             if table == LINE:
                 fields = (*fields, 'credit_evidence')
                 new = (*new, '')
-            if table != SUPPLIER:
+            if table not in (SUPPLIER, LINK):
                 fields = (*fields, 'company_id')
                 new = (*new, 1)
             cur.execute(f"INSERT INTO {table} ({','.join(fields)}) "
@@ -189,6 +194,7 @@ def snapshot_sales(copy, position):
 
 
 def verify_sales(cur, position):
+    verify_commissions(cur, position)
     verify_purchases(cur, position)
     verify_expenses(cur, position)
     cur.execute('''SELECT d.id FROM lab_duepayment d

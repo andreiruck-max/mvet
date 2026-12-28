@@ -306,7 +306,7 @@ class ChannelStream(TestCase):
 
 
 class CatalogScenario:
-    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False):
+    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -351,6 +351,9 @@ class CatalogScenario:
                     if sales:
                         from . import sales_scenario
                         sales_scenario.seed(src)
+                        if commissions:
+                            from . import commission_scenario
+                            commission_scenario.seed(src)
                         if purchases:
                             from . import purchase_scenario
                             purchase_scenario.seed(src)
@@ -389,6 +392,8 @@ class CatalogScenario:
                     return result
 
                 if sales:
+                    if commissions:
+                        return commission_scenario.exercise(self, src, state, run)
                     if purchases:
                         if consumption:
                             return purchase_scenario.consumption(self, src, state, run)
@@ -538,3 +543,8 @@ class PurchaseStream(CatalogScenario, TestCase):
 class ConsumptionStream(CatalogScenario, TestCase):
     def test_consumption_competence_and_taxes(self):
         self.exercise_catalog(inconsistent=False, ledger=True, sales=True, purchases=True, consumption=True)
+
+
+class CommissionStream(CatalogScenario, TestCase):
+    def test_netting_and_reversals(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, commissions=True)

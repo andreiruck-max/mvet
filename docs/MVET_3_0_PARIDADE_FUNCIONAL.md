@@ -227,3 +227,6 @@ Origem #97 e #150 na referência 1f5bdaa. O cenário sintético ConsumptionStrea
 
 ### ADR 0152 — Reagendamentos após #247
 Referência 1f5bdaa. O ensaio PurchaseStream separa o vencimento vigente do contratual e preserva a programação em tabela isolada. A operação do 3.0 permanece sem acesso a essas programações. A ativação operacional na virada continua pendente.
+
+### ADR 0153 — Livro de comissões após #248
+Origem 1f5bdaa. CommissionStream confere crédito, débito, compensação posterior, estorno, pagamento vinculado e emissão de seis arquivos sintéticos. A conferência integral com o histórico permanece pendente.

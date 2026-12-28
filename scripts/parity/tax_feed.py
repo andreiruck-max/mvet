@@ -5,6 +5,7 @@ from django.db import connection, IntegrityError, ProgrammingError
 
 from apps.core.transition import TransitionFailure
 from .cdc_lab import transactions
+from .commission_feed import LINK
 from .purchase_feed import SUPPLIER
 from .sales_feed import SALES, destination, apply_event, mapped, verify_sales
 from .ledger_feed import LEDGER, OP, append, translated, verify_ledger, verify_sale_costs, verify_item_costs
@@ -181,7 +182,7 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
     linked = {}
     extra = (TABLES if channels else {}) | (CATALOG if catalog else {}) | (LEDGER if ledger else {}) | (SALES if sales else {})
     def comparison_columns(columns):
-        return ','.join(f'{c}::text' if c in ('rule_snapshot','snapshot','category_snapshot','fiscal_components','tax_snapshot','commission_installments','before','after','before_snapshot','after_snapshot') else c for c in columns)
+        return ','.join(f'{c}::text' if c in ('terms','rule_snapshot','snapshot','category_snapshot','fiscal_components','tax_snapshot','commission_installments','before','after','before_snapshot','after_snapshot') else c for c in columns)
 
     if extra:
         for table, columns in extra.items():
@@ -213,7 +214,7 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
             if table == OP:
                 rows = [translated(row, source.info.dbname, checkpoint) for row in rows]
             names = comparison_columns(extra[table])
-            scope = '' if table == SUPPLIER or (table in CATALOG and table != BALANCE) else 'company_id=1 AND'
+            scope = '' if table in (SUPPLIER, LINK) or (table in CATALOG and table != BALANCE) else 'company_id=1 AND'
             target = destination(table)
             cur.execute(f"""SELECT {names} FROM {target} WHERE {scope}
                             id IN (SELECT id FROM lab_imported WHERE relation=%s) ORDER BY id""", (target,))
