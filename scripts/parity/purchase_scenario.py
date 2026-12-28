@@ -22,6 +22,18 @@ def seed(src):
         INSERT INTO finance_duepayment VALUES(75,true,'Programado',now(),80,888,NULL,44)""")
 
 
+def receive_stock(src):
+    src.execute("""UPDATE purchases_supplier SET document='456' WHERE id=40;
+        INSERT INTO inventory_stockoperation VALUES
+        (99005,gen_random_uuid(),'receipt','PUR_RECEIPT','2026-01-05','Entrada',now(),888,NULL);
+        INSERT INTO inventory_stockmovement VALUES(99006,2,12,6,0,2,0,12,5,6,97001,98000,99005,5,0);
+        UPDATE inventory_stockbalance SET quantity=2,value=12,average_cost=6 WHERE id=97000;
+        UPDATE products_product SET quantity=2,value=12,average_cost=6 WHERE id=98000;
+        UPDATE purchases_purchaseitem SET movement_id=99006 WHERE id=42;
+        UPDATE purchases_purchase SET status='RECEIVED',received_date='2026-01-05',received_by_id=888,
+            received_at=now(),receipt_id=99005,revision=2 WHERE id=41""")
+
+
 def exercise(case, src, state, run):
     from django.db import connection
     from apps.finance.models import DuePayment
@@ -42,15 +54,7 @@ def exercise(case, src, state, run):
     case.assertTrue(order.taxes_reviewed)
     with case.assertRaises(IntegrityError), transaction.atomic():
         Supplier.objects.filter(pk=40).update(document='999')
-    src.execute("""UPDATE purchases_supplier SET document='456' WHERE id=40;
-        INSERT INTO inventory_stockoperation VALUES
-        (99005,gen_random_uuid(),'receipt','PUR_RECEIPT','2026-01-05','Entrada',now(),888,NULL);
-        INSERT INTO inventory_stockmovement VALUES(99006,2,12,6,0,2,0,12,5,6,97001,98000,99005,5,0);
-        UPDATE inventory_stockbalance SET quantity=2,value=12,average_cost=6 WHERE id=97000;
-        UPDATE products_product SET quantity=2,value=12,average_cost=6 WHERE id=98000;
-        UPDATE purchases_purchaseitem SET movement_id=99006 WHERE id=42;
-        UPDATE purchases_purchase SET status='RECEIVED',received_date='2026-01-05',received_by_id=888,
-            received_at=now(),receipt_id=99005,revision=2 WHERE id=41""")
+    receive_stock(src)
     case.assertTrue(run())
     order.refresh_from_db()
     case.assertEqual(order.supplier.document, '456')

@@ -34,7 +34,7 @@ class TaxStream(TestCase):
                         src.execute("""UPDATE sales_taxrule SET rate=9.1250;
                             INSERT INTO sales_taxrule VALUES(91002,'Nova',3,'2026-02-01',NULL,'REVENUE',true)""")
                         prepare()
-                        Company.objects.get_or_create(pk=2, defaults={'name': 'Agro'})
+                        Company.objects.get_or_create(pk=2, defaults={'name': 'Agro', 'active': False})
                         defaults = dict(name='Local', rate=1, starts_on='2026-01-01', base='PRODUCTS')
                         TaxRule.objects.create(pk=91003, company_id=2, **defaults)
                         TaxRule.objects.create(pk=91004, company_id=1, **defaults)
@@ -292,7 +292,7 @@ class ChannelStream(TestCase):
                             for row in copy.execute(f"SELECT {','.join(columns)} FROM {table} ORDER BY id"):
                                 apply_channel(table, None, row, pos, source_db=src.info.dbname)
                         self.assertEqual(SalesChannel.objects.get(pk=96021).commission_payee.default_rate, 2)
-                Company.objects.get_or_create(pk=2, defaults={'name': 'Agro'})
+                Company.objects.get_or_create(pk=2, defaults={'name': 'Agro', 'active': False})
                 agro = SalesChannel.objects.create(name='Teste CDC', company_id=2)
                 local = Payee.objects.create(name='Local', company_id=1, pk=96010)
                 state = Transition.objects.create(source_database=src.info.dbname, checkpoint=pos)
@@ -393,7 +393,7 @@ class ChannelStream(TestCase):
 
 
 class CatalogScenario:
-    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False):
+    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False, integrated=False):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -454,9 +454,10 @@ class CatalogScenario:
                 with psycopg.connect(dbname=src.info.dbname, replication='database', autocommit=True) as repl:
                     _, pos, snapshot, _ = repl.execute(
                         f"CREATE_REPLICATION_SLOT {slot} LOGICAL pgoutput (SNAPSHOT 'export')").fetchone()
-                    with psycopg.connect(dbname=src.info.dbname) as copy:
+                    with transaction.atomic(), psycopg.connect(dbname=src.info.dbname) as copy:
                         copy.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
                         copy.execute(sql.SQL('SET TRANSACTION SNAPSHOT {}').format(sql.Literal(snapshot)))
+                        Company.objects.get_or_create(pk=1)
                         prepare()
                         prepare_channels()
                         prepare_catalog()
@@ -474,8 +475,12 @@ class CatalogScenario:
                                     audit_scenario.local_history()
                                 sales_scenario.snapshot(copy, pos)
                         self.assertEqual(Product.objects.get(pk=98000).name, 'Inicial')
-                Company.objects.get_or_create(pk=2, defaults={'name': 'Agro'})
-                state = Transition.objects.create(source_database=src.info.dbname, checkpoint=pos)
+                        Company.objects.get_or_create(pk=2, defaults={'name': 'Agro', 'active': False})
+                        state = Transition.objects.create(source_database=src.info.dbname, checkpoint=pos)
+
+                if integrated:
+                    from .integrated_scenario import exercise
+                    return exercise(self, src, state, slot)
 
                 def run():
                     Transition.objects.update(command='refresh')
@@ -648,3 +653,18 @@ class CommissionStream(CatalogScenario, TestCase):
 class AuditStream(CatalogScenario, TestCase):
     def test_audit_identity_and_conflicts(self):
         self.exercise_catalog(inconsistent=False, ledger=True, sales=True, audit=True)
+
+
+class IntegratedStream(CatalogScenario, TransactionTestCase):
+    def test_full_worker_resume(self):
+        from django.db import connection
+        try:
+            self.exercise_catalog(inconsistent=False, ledger=True, sales=True, commissions=True,
+                                  purchases=True, consumption=True, audit=True, integrated=True)
+        finally:
+            with transaction.atomic(), connection.cursor() as cur:
+                from .tax_feed import guard
+                guard()
+                cur.execute("""DROP FUNCTION IF EXISTS lab_channel_guard(), lab_tax_guard() CASCADE;
+                    DROP TABLE IF EXISTS lab_audit_origin, lab_actor, lab_duepayment, lab_running,
+                        lab_primary, lab_identity, lab_imported, lab_tax_owner""")

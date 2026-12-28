@@ -701,3 +701,5 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 3.0 — Painel distingue fila vazia, fila pendente e medição indisponível após falha. Ensaio de leitura parcial e drenagem (ADR 0155).
 
 3.0 — Leitor periódico restrito ao laboratório, com reentrega segura após perda da confirmação (ADR 0156).
+
+3.0 — Cópia inicial e checkpoint atômicos no laboratório e teste de retomada integrada (ADR 0157).
