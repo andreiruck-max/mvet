@@ -184,6 +184,69 @@ class DurableTaxFeed(TransactionTestCase):
                 self.assertIsNone(state.integrity)
                 self.assertFalse(TaxRule.objects.filter(pk=92003).exists())
                 self.assertEqual(TaxRule.objects.filter(pk__in=[92001,92002], rate=6).count(), 2)
+
+                from .worker import cycle, run
+                from unittest.mock import Mock
+                from django.utils import timezone
+                name = src.info.dbname
+                with self.assertRaises(ValueError):
+                    cycle('postgres', slot)
+                src.execute("UPDATE sales_taxrule SET rate=7 WHERE id=92001")
+                src.execute("UPDATE sales_taxrule SET rate=8 WHERE id=92002")
+                stop = Mock()
+                stop.is_set.return_value = False
+                stop.wait.side_effect = [False, True]
+                with patch('scripts.parity.tax_feed.BATCH_SIZE', 1):
+                    self.assertEqual(run(name, slot, stop, full=False), 'stopped')
+                self.assertEqual([c.args[0] for c in stop.wait.call_args_list], [0.1, 5])
+                state.refresh_from_db()
+                self.assertEqual(confirmed(), state.checkpoint)
+                self.assertEqual(state.pending, 0)
+                self.assertEqual(TaxRule.objects.get(pk=92002).rate, 8)
+                previous, updates = state.checkpoint, state.updated
+                src.execute("UPDATE sales_taxrule SET rate=9 WHERE id=92002")
+                with patch('scripts.parity.worker.psycopg.connect', side_effect=psycopg.OperationalError()):
+                    self.assertEqual(cycle(name, slot, full=False), 'failed')
+                state.refresh_from_db()
+                self.assertEqual(state.checkpoint, previous)
+                self.assertEqual(confirmed(), previous)
+                self.assertEqual(TransitionIncident.objects.latest('pk').reason, 'connection')
+                self.assertEqual(cycle(name, slot, full=False), 'paused')
+                Transition.objects.update(command='retry')
+                self.assertEqual(cycle(name, slot, full=False), 'idle')
+                self.assertEqual(cycle(name, slot, full=False), 'idle')
+                state.refresh_from_db()
+                self.assertEqual(state.updated, updates + 1)
+                self.assertEqual(TaxRule.objects.get(pk=92002).rate, 9)
+                # Lose the acknowledgement only, after the destination transaction commits.
+                previous, updates = state.checkpoint, state.updated
+                src.execute("UPDATE sales_taxrule SET rate=10 WHERE id=92002")
+                real = psycopg.connect(dbname=name, autocommit=True)
+                proxy = Mock(wraps=real)
+                proxy.autocommit = True
+                proxy.info = real.info
+
+                def disconnect(query, *args, **kwargs):
+                    if 'pg_replication_slot_advance' in query:
+                        raise psycopg.OperationalError()
+                    return real.execute(query, *args, **kwargs)
+
+                proxy.execute.side_effect = disconnect
+                with patch('scripts.parity.worker.psycopg.connect', return_value=proxy):
+                    self.assertEqual(cycle(name, slot, full=False), 'reconnect')
+                state.refresh_from_db()
+                self.assertEqual(confirmed(), previous)
+                self.assertNotEqual(state.checkpoint, previous)
+                self.assertEqual(state.updated, updates + 1)
+                self.assertEqual(cycle(name, slot, full=False), 'idle')
+                state.refresh_from_db()
+                self.assertEqual(confirmed(), state.checkpoint)
+                self.assertEqual(state.updated, updates + 1)
+                self.assertEqual(TaxRule.objects.get(pk=92002).rate, 10)
+                Transition.objects.update(command='finish')
+                self.assertEqual(cycle(name, slot, full=False), 'paused')
+                Transition.objects.update(closed_at=timezone.now(), command='')
+                self.assertEqual(cycle(name, slot, full=False), 'closed')
             finally:
                 src.execute('SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=%s', (slot,))
                 with connection.cursor() as cur:
