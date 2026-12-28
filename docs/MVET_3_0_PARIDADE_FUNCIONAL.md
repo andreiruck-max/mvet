@@ -239,3 +239,6 @@ Recurso do 3.0 para a transição. DurableTaxFeed confere contagem de eventos, a
 
 ### ADR 0156 — Leitura periódica após #251
 Recurso exclusivo do laboratório 3.0. DurableTaxFeed verificou drenagem automática, falha de conexão, reprocessamento e confirmação perdida sem duplicar atualizações. Sem alteração na origem 1f5bdaa. Ensaio contínuo integrado pendente.
+
+### ADR 0157 — Publicação integrada após #252
+Referência 1f5bdaa. IntegratedStream testa a retomada dos contratos disponíveis com 600 eventos de auditoria e efeitos financeiros e de estoque na mesma transação. Validação sintética, sem acesso operacional.
