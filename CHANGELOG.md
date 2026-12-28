@@ -675,3 +675,5 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 3.0 — Laboratório de captura do catálogo compartilhado e das políticas de produto da Mercadovet, com proteção de SKUs locais e políticas da Agro.
 
 3.0 — Laboratório CDC de depósitos e saldos por titular, com conferência de quantidade, valor e custo médio.
+
+3.0 — Laboratório CDC do livro de estoque, verificação de estornos e conferência do custo histórico das saídas.

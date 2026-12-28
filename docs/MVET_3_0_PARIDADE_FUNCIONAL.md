@@ -202,3 +202,6 @@ Após #237, o laboratório inclui marcas, categorias, produtos e composição de
 
 ### ADR 0145 — Estoque por titular
 Após #238, os saldos importados da Mercadovet são conferidos separadamente do agregado com a Agro. Pendentes livro de movimentos, estornos e CMV.
+
+### ADR 0146 — Histórico de estoque
+Após #239, o ensaio inclui operações e movimentos imutáveis, saldos por depósito, estorno vinculado e comparação com CMV de venda sintética. A certificação da DRE e a migração integral permanecem pendentes.
