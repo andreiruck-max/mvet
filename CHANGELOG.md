@@ -687,3 +687,5 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 3.0 — Laboratório de correções comerciais, tributárias e de CMV com preservação da auditoria e verificação pelo banco.
 
 3.0 — Captura isolada de contas e recebíveis, principal liquidado, juros, desconto, estorno e transferência.
+
+3.0 — Ensaio de compras de estoque, parcelas, revisões de títulos, baixa parcial, estorno e cancelamento (ADR 0150).

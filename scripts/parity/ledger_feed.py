@@ -84,7 +84,7 @@ def append(table, old, new, database, position):
 def verify_ledger(cur, position):
     cur.execute("""SELECT r.id FROM inventory_stockoperation r
         JOIN inventory_stockmovement m ON m.operation_id IN (r.id,r.reversal_of_id)
-        WHERE r.company_id=1 AND r.kind='REVERSAL'
+        WHERE r.company_id=1 AND r.kind IN ('REVERSAL','PUR_RETURN')
         AND r.id IN (SELECT id FROM lab_imported WHERE relation='inventory_stockoperation')
         GROUP BY r.id,m.product_id,m.location_id
         HAVING sum(m.quantity)<>0 OR sum(m.value)<>0 OR sum(m.cost_variance)<>0
