@@ -1,0 +1,136 @@
+"""Explicit sales contracts for the isolated PostgreSQL laboratory."""
+from django.db import connection
+from apps.core.transition import TransitionFailure
+from .catalog_feed import PRODUCT, LOCATION
+from .channel_feed import CHANNEL, PAYEE
+from .ledger_feed import OP, MOVE
+
+SALE = 'sales_sale'
+ITEM = 'sales_saleitem'
+USE = 'sales_saleconsumption'
+SALES = {
+    SALE: tuple("""id key creation_fingerprint revision date invoice_number invoice_series products_amount
+        discount shipping_received shipping_paid fees difal commission other_costs tax_override tax_reason
+        notes status tax_snapshot tax_amount cmv minimum_margin created_at confirmed_at cancelled_at
+        cancellation_reason external_id source cancelled_by_id confirmed_by_id created_by_id location_id
+        return_operation_id stock_operation_id channel_id tax_rule_id extra_costs_total revenue_adjustment
+        revenue_adjustment_reason cmv_adjustment commission_manual_total commission_payee_id customer_name
+        commission_installments""".split()),
+    ITEM: tuple('id quantity sku_snapshot name_snapshot unit_cost cmv product_id sale_id'.split()),
+    USE: ('id','movement_id','item_id'),
+}
+PARENTS = {'location_id': LOCATION, 'channel_id': CHANNEL, 'commission_payee_id': PAYEE,
+           'stock_operation_id': OP, 'return_operation_id': OP, 'product_id': PRODUCT,
+           'sale_id': SALE, 'movement_id': MOVE, 'item_id': ITEM}
+
+
+def prepare_sales():
+    from .tax_feed import guard
+    guard()
+    with connection.cursor() as cur:
+        for table in (SALE, ITEM):
+            cur.execute(f"""CREATE TRIGGER lab_sale_lock BEFORE UPDATE OR DELETE ON {table}
+                            FOR EACH ROW EXECUTE FUNCTION lab_channel_guard()""")
+
+
+def mapped(table, row, database, position):
+    if not row or table != SALE:
+        return row
+    result = list(row)
+    with connection.cursor() as cur:
+        for field in ('created_by_id','confirmed_by_id','cancelled_by_id'):
+            index = SALES[SALE].index(field)
+            if row[index] is not None:
+                cur.execute('SELECT target_id FROM lab_actor WHERE source_db=%s AND source_id=%s',
+                            (database, row[index]))
+                match = cur.fetchone()
+                if not match:
+                    raise TransitionFailure('conflict', position, 1)
+                result[index] = match[0]
+    return tuple(result)
+
+
+def write_sale(table, old, new, database, position):
+    from .tax_feed import guard
+    guard()
+    fields = SALES[table]
+    old = mapped(table, old, database, position)
+    new = mapped(table, new, database, position)
+    key = (old or new)[0]
+    conflict = TransitionFailure('conflict', position, 1)
+    if (old and table == USE) or (not new and table == SALE) or (new and new[0] != key):
+        raise conflict
+    with connection.cursor() as cur:
+        if new:
+            for field, value in zip(fields, new):
+                if value is None:
+                    continue
+                if field in PARENTS:
+                    cur.execute('SELECT 1 FROM lab_imported WHERE relation=%s AND id=%s', (PARENTS[field], value))
+                elif field == 'tax_rule_id':
+                    cur.execute('SELECT 1 FROM lab_tax_owner WHERE id=%s', (value,))
+                else:
+                    continue
+                if not cur.fetchone():
+                    raise conflict
+        if old:
+            cur.execute(f"""SELECT 1 FROM {table} WHERE company_id=1
+                AND id IN (SELECT id FROM lab_imported WHERE relation=%s) AND """ +
+                ' AND '.join(f'{f} IS NOT DISTINCT FROM %s' for f in fields) + ' FOR UPDATE',
+                [table,*old])
+            if not cur.fetchone():
+                raise conflict
+        cur.execute("SET LOCAL mvet.lab_apply='on'")
+        if not old:
+            cur.execute(f"INSERT INTO {table} ({','.join(fields)},company_id) "
+                        f"VALUES ({','.join(['%s']*len(fields))},1) ON CONFLICT DO NOTHING", new)
+            if not cur.rowcount:
+                raise conflict
+            cur.execute('INSERT INTO lab_imported VALUES(%s,%s)', (table, key))
+            cur.execute(f"""SELECT setval(pg_get_serial_sequence(%s,'id'),
+                greatest((SELECT max(id) FROM {table}),nextval(pg_get_serial_sequence(%s,'id'))))""",
+                        (table,table))
+        elif new:
+            assignments = ','.join(f'{field}=%s' for field in fields[1:])
+            cur.execute(f'UPDATE {table} SET {assignments} WHERE id=%s AND company_id=1', [*new[1:],key])
+        else:
+            cur.execute(f'DELETE FROM {table} WHERE id=%s AND company_id=1', (key,))
+            cur.execute('DELETE FROM lab_imported WHERE relation=%s AND id=%s', (table,key))
+        cur.execute("SET LOCAL mvet.lab_apply='off'")
+    return 'inserted' if not old else 'updated' if new else 'deleted'
+
+
+def snapshot_sales(copy, position):
+    # The destination accepts sale items only while the parent is a draft.
+    from .tax_feed import guard
+    guard()
+    final = []
+    for table, fields in SALES.items():
+        select = ','.join(f'{f}::text' for f in fields)
+        for row in copy.execute(f"SELECT {select} FROM {table} ORDER BY id"):
+            values = list(row)
+            if table == SALE:
+                index = fields.index('status')
+                if values[index] != 'DRAFT':
+                    draft = values.copy()
+                    draft[index] = 'DRAFT'
+                    final.append((draft, values))
+                    values = draft
+            write_sale(table, None, values, copy.info.dbname, position)
+    for draft, values in final:
+        write_sale(SALE, draft, values, copy.info.dbname, position)
+
+
+def verify_sales(cur, position):
+    cur.execute("""SELECT s.id FROM sales_sale s
+        LEFT JOIN inventory_stockoperation issue ON issue.id=s.stock_operation_id
+        LEFT JOIN inventory_stockoperation ret ON ret.id=s.return_operation_id
+        WHERE s.company_id=1 AND s.id IN (SELECT id FROM lab_imported WHERE relation='sales_sale')
+          AND ((s.status='CONFIRMED' AND issue.id IS NULL)
+            OR (issue.id IS NOT NULL AND issue.kind<>'SALE_OUT')
+            OR (s.status='CANCELLED' AND issue.id IS NOT NULL AND ret.id IS NULL)
+            OR (ret.id IS NOT NULL AND (s.status<>'CANCELLED' OR issue.id IS NULL
+                OR ret.kind<>'SALE_RETURN' OR ret.reversal_of_id IS DISTINCT FROM issue.id)))
+        LIMIT 1""")
+    if cur.fetchone():
+        raise TransitionFailure('integrity', position)

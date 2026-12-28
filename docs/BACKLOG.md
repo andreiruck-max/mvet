@@ -604,3 +604,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 - [ ] Validar vendas completas, consumos por item, devoluções parciais e CMV na DRE.
 
 - [x] Laboratório de conferência do CMV por item e consumo de estoque (ADR 0146).
+
+- [x] Laboratório de vendas, itens e consumos com confirmação e cancelamento (ADR 0147).
+- [ ] Integrar revisões, custos adicionais, devoluções parciais e obrigações financeiras vinculadas.

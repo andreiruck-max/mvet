@@ -5,6 +5,7 @@ from django.db import connection, IntegrityError
 
 from apps.core.transition import TransitionFailure
 from .cdc_lab import transactions
+from .sales_feed import SALES, write_sale, mapped, verify_sales
 from .ledger_feed import LEDGER, OP, append, translated, verify_ledger, verify_sale_costs, verify_item_costs
 from .catalog_feed import CATALOG, POLICY, PRODUCT, BALANCE, apply_catalog, reconcile_balances
 from .channel_feed import TABLES, apply_channel, translate
@@ -68,7 +69,7 @@ def apply(old, new, position):
         return 'updated' if new else 'deleted'
 
 
-def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=False, ledger=False):
+def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=False, ledger=False, sales=False):
     guard()
     if not source.info.dbname.startswith('test_mvet_cdc_') or source.info.host != '127.0.0.1':
         raise RuntimeError('Disposable source required')
@@ -90,6 +91,11 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
                     raise ValueError('Ledger requires catalog')
                 cur.execute(f"LOCK TABLE {','.join(LEDGER)} IN SHARE ROW EXCLUSIVE MODE")
                 contracts = contracts | LEDGER
+            if sales:
+                if not (ledger and channels):
+                    raise ValueError('Sales require ledger and channels')
+                cur.execute(f"LOCK TABLE {','.join(SALES)} IN SHARE ROW EXCLUSIVE MODE")
+                contracts = contracts | SALES
             for position, events in transactions(rows, contracts):
                 if observed is not None:
                     observed[:] = [position]
@@ -97,6 +103,9 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
                 if cur.fetchone()[0]:
                     continue
                 for table, old, new in events:
+                    if table in SALES:
+                        counts[write_sale(table, old, new, source.info.dbname, position)] += 1
+                        continue
                     if table in LEDGER:
                         counts[append(table, old, new, source.info.dbname, position)] += 1
                         continue
@@ -110,6 +119,8 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
                     reconcile_balances(cur, position)
                 if ledger:
                     verify_ledger(cur, position)
+                if sales:
+                    verify_sales(cur, position)
                 checkpoint = position
             cur.execute('SET CONSTRAINTS ALL IMMEDIATE')
     except IntegrityError as exc:
@@ -119,7 +130,7 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
     return dict(counts, checkpoint=checkpoint, integrity=None, lag_seconds=None, pending=None)
 
 
-def process_tax_request(source, slot, *, channels=False, catalog=False, ledger=False):
+def process_tax_request(source, slot, *, channels=False, catalog=False, ledger=False, sales=False):
     """Acknowledge only positions actually seen on this disposable slot after commit."""
     from django.db import transaction
     from apps.core.models import Transition
@@ -131,8 +142,8 @@ def process_tax_request(source, slot, *, channels=False, catalog=False, ledger=F
                 or not Transition.objects.filter(pk=1, source_database=source.info.dbname).exists()):
             raise RuntimeError('Source mismatch')
         observed = []
-        result = consume(source, slot, checkpoint, observed=observed, channels=channels, catalog=catalog, ledger=ledger)
-        verify_tax_rules(source, slot, result["checkpoint"], channels=channels, catalog=catalog, ledger=ledger)
+        result = consume(source, slot, checkpoint, observed=observed, channels=channels, catalog=catalog, ledger=ledger, sales=sales)
+        verify_tax_rules(source, slot, result["checkpoint"], channels=channels, catalog=catalog, ledger=ledger, sales=sales)
         if observed:
             position = observed[0]
 
@@ -147,7 +158,7 @@ def process_tax_request(source, slot, *, channels=False, catalog=False, ledger=F
     return process_request(batch)
 
 
-def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False, ledger=False):
+def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False, ledger=False, sales=False):
     """Compare the imported subset only. Never certify global ERP integrity."""
     guard()
     if (not source.autocommit or source.info.host != '127.0.0.1'
@@ -156,10 +167,13 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
     fields = ','.join(COLUMNS)
     expected = source.execute(f'SELECT {fields} FROM sales_taxrule ORDER BY id').fetchall()
     linked = {}
-    extra = (TABLES if channels else {}) | (CATALOG if catalog else {}) | (LEDGER if ledger else {})
+    extra = (TABLES if channels else {}) | (CATALOG if catalog else {}) | (LEDGER if ledger else {}) | (SALES if sales else {})
+    def comparison_columns(columns):
+        return ','.join(f'{c}::text' if c in ('tax_snapshot','commission_installments') else c for c in columns)
+
     if extra:
         for table, columns in extra.items():
-            linked[table] = source.execute(f"SELECT {','.join(columns)} FROM {table} ORDER BY id").fetchall()
+            linked[table] = source.execute(f"SELECT {comparison_columns(columns)} FROM {table} ORDER BY id").fetchall()
     if ledger:
         costs = source.execute("""SELECT stock_operation_id,cmv FROM sales_sale
                                   WHERE stock_operation_id IS NOT NULL ORDER BY stock_operation_id""").fetchall()
@@ -182,9 +196,11 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
             raise TransitionFailure('integrity', checkpoint)
         for table, rows in linked.items():
             rows = [translate(table, row, checkpoint, source.info.dbname) for row in rows]
+            if table in SALES:
+                rows = [mapped(table, row, source.info.dbname, checkpoint) for row in rows]
             if table == OP:
                 rows = [translated(row, source.info.dbname, checkpoint) for row in rows]
-            names = ','.join(extra[table])
+            names = comparison_columns(extra[table])
             scope = '' if table in CATALOG and table != BALANCE else 'company_id=1 AND'
             cur.execute(f"""SELECT {names} FROM {table} WHERE {scope}
                             id IN (SELECT id FROM lab_imported WHERE relation=%s) ORDER BY id""", (table,))
