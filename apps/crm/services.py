@@ -1,13 +1,13 @@
 import re
 from datetime import timedelta
 from uuid import UUID
-from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from apps.accounts.access import master
-from apps.core.services import require, audit
+from apps.core.services import audit
+from .access import can_operate, owners
 from apps.inventory.services import domain_lock
 from .models import Contact, ContactEvent, Interaction, InactivationRequest, RecurrenceRule
 from . import choices as c
@@ -27,17 +27,14 @@ def phone_number(value):
 
 
 def access(actor,contact=None):
-    require(actor,'core.operate_crm')
+    if not can_operate(actor) or (contact and contact.owning_company_id != 1):
+        raise PermissionDenied
     if contact and not actor.is_superuser and contact.owner_id!=actor.pk:raise PermissionDenied
 
 
-def owners():
-    return get_user_model().objects.filter(pk__in=[u.pk for u in get_user_model().objects.filter(is_active=True) if u.has_perm('core.operate_crm')])
-
-
-def validate_owner(owner):
-    if not owner or not owner.is_active or not owner.has_perm('core.operate_crm'):
-        raise ValidationError('Responsável deve ser um usuário ativo com acesso ao CRM.')
+def validate_owner(owner, company_id=1):
+    if not can_operate(owner, company_id):
+        raise ValidationError('Responsável deve estar ativo e autorizado no CRM da empresa.')
 
 
 def state_snapshot(contact):

@@ -13,6 +13,9 @@ class PreferencesTests(Fixture, TestCase):
     def setUp(self):
         super().setUp()
         Company.objects.update_or_create(pk=2, defaults={'active': True, 'name': 'MVet Agro', 'cnpj': '11222333000181'})
+        from apps.accounts.models import UserCompanyAccess
+        UserCompanyAccess.objects.update_or_create(user=self.worker, company_id=1,
+                                                 defaults={'active': True, 'inherit_legacy': True})
         self.client.force_login(self.master)
         self.select('2')
 

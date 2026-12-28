@@ -255,3 +255,7 @@ Origem 1f5bdaa. CRMStream verifica histórico e titularidade da Mercadovet. Regr
 ## CRM — ADR 0161
 
 Prazos e cotas independentes por empresa. Preservados os identificadores legados e o bloqueio de contato. Testes em apps.crm.test_preferences e apps.crm.test_settings_company. A operação da carteira da Agro permanece pendente.
+
+## CRM — ADR 0162
+
+A Mercadovet preserva a carteira e a herança opcional. O modo multiempresa exige vínculo ativo para funcionários. Cobertura em apps.crm.test_wallet_access para revogação, concessão explícita, elegibilidade da Agro e histórico.

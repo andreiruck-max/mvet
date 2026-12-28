@@ -163,6 +163,6 @@ def intake_settings(request):
     today=timezone.localdate()
     queue=Contact.objects.filter(owning_company_id=company_id,awaiting_first_release=True,state__in=['ACTIVE','PAUSED'])
     return render(request,'crm/intake.html',{'form':form,'config':config,'crm_company':company_id,'waiting':queue.count(),
-        'eligible':queue.filter(next_date__lte=today,owner__in=services.owners()).count(),
+        'eligible':queue.filter(next_date__lte=today,owner__in=services.owners(company_id)).count(),
         'released':FirstContactRelease.objects.filter(owning_company_id=company_id,day=today).count(),
         'owners':queue.values('owner__username').annotate(count=Count('pk')).order_by('-count','owner__username')})
