@@ -1,5 +1,8 @@
 """Exercise the full synthetic publication across committed worker cycles."""
 from datetime import date
+
+import psycopg
+from .restart_probe import measure, restart
 from unittest.mock import Mock, patch
 
 from django.db import connection
@@ -15,7 +18,7 @@ from .purchase_scenario import receive_stock
 from .worker import cycle, run
 
 
-def exercise(case, src, state, slot):
+def exercise(case, src, state, slot, admin):
     db = src.info.dbname
     period = dict(start=date(2026, 1, 1), end=date(2026, 1, 31))
     agro = FinancialAccount.objects.create(company_id=2, name='Conta CDC', kind='BANK',
@@ -35,18 +38,30 @@ def exercise(case, src, state, slot):
             (411,'2026-01-11',-10.5,-1,410,407,403,'{"basis":"PROFIT"}');
             UPDATE commissions_commissionplan SET revision=2 WHERE id=402;
             INSERT INTO core_auditlog SELECT n,now(),'products.Product','98000','volume','{}','{}',888
-                FROM generate_series(1001,1600) n""")
+                FROM generate_series(1001,4000) n""")
     src.execute("UPDATE products_product SET name='Último lote' WHERE id=98000")
     # First consume the change committed during the snapshot, then stop between batches.
     with patch('scripts.parity.tax_feed.BATCH_SIZE', 1):
         case.assertEqual(cycle(db, slot), 'draining')
     case.assertEqual(Product.objects.get(pk=98000).name, 'Revisado')
     case.assertFalse(FinancialEntry.objects.exists())
+    state.refresh_from_db()
+    before = measure(src, slot, 'before')
+    case.assertEqual(before[1], state.checkpoint)
+    case.assertGreater(state.pending, 3000)
     connection.close()
+    restarted = restart(src, admin)
+    with psycopg.connect(dbname=db, autocommit=True) as probe:
+        after = measure(probe, slot, 'reopened')
+        if restarted:
+            case.assertNotEqual(before[0], after[0])
+        case.assertEqual(before[1], after[1])
+    state.refresh_from_db()
+    case.assertEqual(state.checkpoint, before[1])
     case.assertEqual(cycle(db, slot), 'draining')
     state.refresh_from_db()
     case.assertEqual(state.pending, 1)
-    case.assertEqual(AuditLog.objects.filter(operation='volume').count(), 600)
+    case.assertEqual(AuditLog.objects.filter(operation='volume').count(), 3000)
     case.assertEqual(FinancialTitle.objects.get(pk=44).settled, 5)
     case.assertEqual(balance(Payee.objects.get(pk=401)), -1)
     connection.close()
@@ -66,6 +81,25 @@ def exercise(case, src, state, slot):
     case.assertEqual(dre(period, company_id=2)['expenses']['OPERATING'], 0)
     agro.refresh_from_db()
     case.assertEqual(agro.opening_balance, 300)
-    case.assertEqual(AuditLog.objects.filter(operation='volume').count(), 600)
-    case.assertEqual(src.execute("SELECT confirmed_flush_lsn::text FROM pg_replication_slots WHERE slot_name=%s",
-                                 (slot,)).fetchone()[0], state.checkpoint)
+    case.assertEqual(AuditLog.objects.filter(operation='volume').count(), 3000)
+    with psycopg.connect(dbname=db, autocommit=True) as probe:
+        final = measure(probe, slot, 'drained')
+        case.assertEqual(final[1], state.checkpoint)
+        case.assertNotEqual(before[1], final[1])
+        # Only the isolated cluster used by this exercise. A drained queue alone
+        # does not imply that the restart position has advanced.
+        probe.execute('CHECKPOINT')
+        case.assertEqual(cycle(db, slot), 'idle')
+        checkpointed = measure(probe, slot, 'checkpointed')
+        case.assertEqual(checkpointed[1], final[1])
+        for n in range(2):
+            probe.execute("""INSERT INTO core_auditlog VALUES
+                (%s,now(),'products.Product','98000','retention','{}','{}',888)""", (5001+n,))
+            case.assertEqual(cycle(db, slot), 'idle')
+            probe.execute('CHECKPOINT')
+        state.refresh_from_db()
+        followup = measure(probe, slot, 'followup')
+        case.assertEqual(followup[1], state.checkpoint)
+        case.assertGreater(followup[4], before[4])
+        case.assertEqual(AuditLog.objects.filter(operation='retention').count(), 2)
+        case.assertEqual(FinancialEntry.objects.get().amount, -5)

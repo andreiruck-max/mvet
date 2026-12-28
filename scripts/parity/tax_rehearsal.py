@@ -426,6 +426,7 @@ class CatalogScenario:
                 ALTER TABLE products_productcomposition REPLICA IDENTITY FULL;
                 CREATE PUBLICATION lab_pub FOR TABLE sales_taxrule,products_brand,products_productcategory,
                     products_product,products_productcomposition,inventory_stocklocation,inventory_stockbalance""")
+            source_name = src.info.dbname
             try:
                 from .catalog_feed import CATALOG, apply_catalog, reconcile_balances
                 src.execute("""INSERT INTO inventory_stocklocation VALUES(97001,'CDC Matriz',true),(97002,'CDC Full',true);
@@ -480,7 +481,7 @@ class CatalogScenario:
 
                 if integrated:
                     from .integrated_scenario import exercise
-                    return exercise(self, src, state, slot)
+                    return exercise(self, src, state, slot, admin)
 
                 def run():
                     Transition.objects.update(command='refresh')
@@ -589,7 +590,8 @@ class CatalogScenario:
                 self.assertEqual(product.brand.name, 'Marca CDC')
                 self.assertEqual(agro.fixed_sale_price, 40)
             finally:
-                src.execute('SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=%s', (slot,))
+                with psycopg.connect(dbname=source_name, autocommit=True) as cleanup:
+                    cleanup.execute('SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=%s AND database=current_database()', (slot,))
 
 
 
