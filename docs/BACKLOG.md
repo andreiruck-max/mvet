@@ -618,3 +618,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 - [x] Cobrir plano de contas, consumo, competências, despesas diretas e obrigações fiscais em laboratório (ADR 0151).
 - [x] Importar programações em tabela de laboratório fora da fila de baixas (ADR 0152).
 - [ ] Conferir cadastros estruturais preexistentes e validar o tratamento das programações na virada.
+
+- [x] Capturar o livro de comissões, conferir compensações e exportar demonstrativos sintéticos (ADR 0153).
+- [ ] Comparar o livro integral de comissões, títulos vinculados e DRE no mesmo ponto de captura.

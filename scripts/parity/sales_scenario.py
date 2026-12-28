@@ -3,7 +3,7 @@ from django.db import connection
 from apps.sales.models import Sale, SaleConsumption
 from apps.inventory.models import StockBalance
 from .sales_feed import SALES, prepare_sales, snapshot_sales
-from .channel_feed import apply_channel, CHANNEL
+from .channel_feed import apply_channel, CHANNEL, PAYEE
 from .tax_feed import apply
 
 
@@ -47,7 +47,9 @@ def seed(src):
 def snapshot(copy, pos):
     prepare_sales()
     apply(None,copy.execute('SELECT * FROM sales_taxrule').fetchone(),pos)
-    apply_channel(CHANNEL,None,copy.execute('SELECT * FROM sales_saleschannel').fetchone(),pos)
+    for table in (PAYEE, CHANNEL):
+        for row in copy.execute(f'SELECT * FROM {table} ORDER BY id'):
+            apply_channel(table, None, row, pos, source_db=copy.info.dbname)
     snapshot_sales(copy,pos)
 
 
