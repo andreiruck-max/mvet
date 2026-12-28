@@ -306,7 +306,7 @@ class ChannelStream(TestCase):
 
 
 class CatalogScenario:
-    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False):
+    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -351,6 +351,9 @@ class CatalogScenario:
                     if sales:
                         from . import sales_scenario
                         sales_scenario.seed(src)
+                        if purchases:
+                            from . import purchase_scenario
+                            purchase_scenario.seed(src)
                         if finance:
                             sales_scenario.seed_receivable(src)
                 with psycopg.connect(dbname=src.info.dbname, replication='database', autocommit=True) as repl:
@@ -384,6 +387,8 @@ class CatalogScenario:
                     return result
 
                 if sales:
+                    if purchases:
+                        return purchase_scenario.exercise(self, src, state, run)
                     if finance:
                         return sales_scenario.receivable(self, src, state, run)
                     if revisions:
@@ -519,3 +524,8 @@ class SalesRevisions(CatalogScenario, TestCase):
 class SaleReceivable(CatalogScenario, TestCase):
     def test_partial_receipt_reversal_and_invalid_entry(self):
         self.exercise_catalog(inconsistent=False, ledger=True, sales=True, finance=True)
+
+
+class PurchaseStream(CatalogScenario, TestCase):
+    def test_purchase_payable(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, purchases=True)

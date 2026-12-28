@@ -218,3 +218,6 @@ Captura das correções de valores, alíquotas e custos da venda, com validaçã
 
 ### ADR 0149 — Financeiro após #244
 Contas, títulos, operações e lançamentos em laboratório. Validação de contrapartidas antes da confirmação. Permanecem bloqueadas parcelas de compras ainda sem contrato.
+
+### ADR 0150 — Compras e contas a pagar após #245
+Referência do 2.0 em 1f5bdaa, incluindo #97 e #150. O ensaio PurchaseStream aceita parcelas das compras de estoque importadas e preserva as condições originais após edição financeira auditada. Confere estoque, baixa parcial, estorno, cancelamento e rejeição atômica de divergência. Escopo sintético e parcial. Itens sem estoque e obrigações fiscais externas seguem pendentes.

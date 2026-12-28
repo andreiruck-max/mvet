@@ -22,7 +22,7 @@ def seed(src):
         with connection.cursor() as cur:
             cur.execute("""SELECT attname,format_type(atttypid,atttypmod) FROM pg_attribute
                 WHERE attrelid=%s::regclass AND attnum>0 AND NOT attisdropped AND attname NOT IN ('company_id','receipt_plan','group_transfer_id',
-                    'receipt_number','credit_title_id','commission_payment_id')
+                    'supplier_document_snapshot','credit_evidence','receipt_number','credit_title_id','commission_payment_id')
                 ORDER BY attnum""", (table,))
             types = dict(cur.fetchall())
         if tuple(types) != fields:
