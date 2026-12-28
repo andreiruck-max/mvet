@@ -115,3 +115,26 @@ def verify_sale_costs(cur, costs, position):
         GROUP BY o.id ORDER BY o.id""")
     if cur.fetchall() != costs:
         raise TransitionFailure('integrity', position)
+
+
+def verify_item_costs(cur, items, position):
+    """Each original issue must support exactly one sale line, including kit components."""
+    from apps.inventory.services import quant
+    cur.execute("""SELECT m.id,m.operation_id,-(m.value+m.cost_variance)
+        FROM inventory_stockmovement m JOIN inventory_stockoperation o ON o.id=m.operation_id
+        WHERE m.company_id=1 AND o.company_id=1 AND o.kind='SALE_OUT'
+        AND m.id IN (SELECT id FROM lab_imported WHERE relation='inventory_stockmovement')""")
+    available = {pk: (operation, value) for pk, operation, value in cur.fetchall()}
+    for operation, item, quantity, unit_cost, cmv, movements in items:
+        if not movements or quantity <= 0:
+            raise TransitionFailure('integrity', position)
+        cost = 0
+        for movement in movements:
+            issue = available.pop(movement, None)
+            if issue is None or issue[0] != operation:
+                raise TransitionFailure('integrity', position)
+            cost += issue[1]
+        if cost != cmv or quant(cost / quantity) != unit_cost:
+            raise TransitionFailure('integrity', position)
+    if available:
+        raise TransitionFailure('integrity', position)

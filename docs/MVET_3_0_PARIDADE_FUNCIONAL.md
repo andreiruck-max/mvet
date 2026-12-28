@@ -205,3 +205,5 @@ Após #238, os saldos importados da Mercadovet são conferidos separadamente do 
 
 ### ADR 0146 — Histórico de estoque
 Após #239, o ensaio inclui operações e movimentos imutáveis, saldos por depósito, estorno vinculado e comparação com CMV de venda sintética. A certificação da DRE e a migração integral permanecem pendentes.
+
+Complemento da ADR 0146 após #240 — validação de CMV por item e consumo original sem reaplicar vendas.

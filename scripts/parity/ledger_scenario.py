@@ -15,8 +15,12 @@ def seed(src):
         before_value numeric(24,6),after_value numeric(24,6),before_average numeric(24,6),after_average numeric(24,6),
         location_id bigint REFERENCES inventory_stocklocation,product_id bigint REFERENCES products_product,
         operation_id bigint REFERENCES inventory_stockoperation,before_local_average numeric(24,6),cost_variance numeric(24,6));
-        CREATE TABLE sales_sale(stock_operation_id bigint UNIQUE REFERENCES inventory_stockoperation,
+        CREATE TABLE sales_sale(id bigint PRIMARY KEY,stock_operation_id bigint UNIQUE REFERENCES inventory_stockoperation,
             cmv numeric(24,6));
+        CREATE TABLE sales_saleitem(id bigint PRIMARY KEY, sale_id bigint REFERENCES sales_sale,
+            quantity numeric(18,4),unit_cost numeric(24,6),cmv numeric(24,6));
+        CREATE TABLE sales_saleconsumption(id bigint PRIMARY KEY,item_id bigint REFERENCES sales_saleitem,
+            movement_id bigint UNIQUE REFERENCES inventory_stockmovement);
         ALTER TABLE inventory_stockoperation REPLICA IDENTITY FULL;
         ALTER TABLE inventory_stockmovement REPLICA IDENTITY FULL;
         ALTER PUBLICATION lab_pub ADD TABLE inventory_stockoperation,inventory_stockmovement;
@@ -41,7 +45,9 @@ def exercise(case, src, state, run, *, invalid=False):
     src.execute("""INSERT INTO inventory_stockoperation VALUES
         (99003,gen_random_uuid(),'b','SALE_OUT','2026-01-03','Venda',now(),888,NULL);
         INSERT INTO inventory_stockmovement VALUES(99004,-1,-5,5,1,0,5,0,5,5,97001,98000,99003,5,0);
-        INSERT INTO sales_sale VALUES(99003,5);
+        INSERT INTO sales_sale VALUES(1,99003,5);
+        INSERT INTO sales_saleitem VALUES(10,1,1,5,5);
+        INSERT INTO sales_saleconsumption VALUES(11,10,99004);
         UPDATE inventory_stockbalance SET quantity=0,value=0 WHERE id=97000;
         UPDATE products_product SET quantity=0,value=0 WHERE id=98000""")
     case.assertTrue(run())
@@ -77,6 +83,17 @@ def exercise(case, src, state, run, *, invalid=False):
     with case.assertRaisesMessage(ProgrammingError, 'Immutable inventory ledger'), transaction.atomic():
         StockMovement.objects.filter(pk=99004).update(value=0)
     previous = state.checkpoint
+    src.execute("""UPDATE sales_saleitem SET cmv=4,unit_cost=4;
+        INSERT INTO sales_saleitem VALUES(20,1,1,1,1)""")
+    case.assertFalse(run())
+    case.assertEqual(state.checkpoint, previous)
+    src.execute("DELETE FROM sales_saleitem WHERE id=20; UPDATE sales_saleitem SET cmv=5,unit_cost=5")
+    case.assertTrue(run())
+    src.execute("UPDATE sales_saleconsumption SET movement_id=99006")
+    case.assertFalse(run())
+    case.assertEqual(state.checkpoint, previous)
+    src.execute("UPDATE sales_saleconsumption SET movement_id=99004")
+    case.assertTrue(run())
     src.execute('UPDATE sales_sale SET cmv=6')
     case.assertFalse(run())
     case.assertEqual(state.checkpoint, previous)

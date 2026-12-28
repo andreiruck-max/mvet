@@ -602,3 +602,5 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Ensaio do livro de estoque, reversão e conferência de CMV por operação (ADR 0146).
 - [ ] Validar vendas completas, consumos por item, devoluções parciais e CMV na DRE.
+
+- [x] Laboratório de conferência do CMV por item e consumo de estoque (ADR 0146).
