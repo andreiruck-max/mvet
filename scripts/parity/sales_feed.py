@@ -24,6 +24,8 @@ TITLE = 'finance_financialtitle'
 EDIT = 'finance_financialtitlerevision'
 OPERATION = 'finance_financialoperation'
 ENTRY = 'finance_financialentry'
+DUE = 'finance_duepayment'
+ARCHIVE = 'lab_duepayment'
 SALES = {
     SALE: tuple("""id key creation_fingerprint revision date invoice_number invoice_series products_amount
         discount shipping_received shipping_paid fees difal commission other_costs tax_override tax_reason
@@ -47,6 +49,7 @@ SALES = {
     EDIT: tuple('id number reason before after created_at actor_id title_id'.split()),
     OPERATION: tuple('''id key fingerprint kind status date description principal interest discount actual created_at
         actor_id reversal_of_id title_id'''.split()),
+    DUE: tuple('id enabled message updated_at account_id actor_id operation_id title_id'.split()),
     ENTRY: ('id','amount','account_id','operation_id'),
     CORRECTION: tuple('id key created_at reason before_revision before after actor_id sale_id'.split()),
 }
@@ -58,11 +61,17 @@ PARENTS = {'recurrence_of_id': EXPENSE, 'expense_id': EXPENSE,
            'sale_id': SALE, 'movement_id': MOVE, 'item_id': ITEM}
 
 
+def destination(table):
+    # Never expose a source schedule to the destination's payment worker.
+    return ARCHIVE if table == DUE else table
+
+
 def prepare_sales():
     from .tax_feed import guard
     guard()
     with connection.cursor() as cur:
-        for table in (SALE, ITEM, EXTRA, ACCOUNT, TITLE, OPERATION, EXPENSE, RULE, *PURCHASES):
+        cur.execute('CREATE TABLE lab_duepayment (LIKE finance_duepayment INCLUDING ALL)')
+        for table in (ARCHIVE, SALE, ITEM, EXTRA, ACCOUNT, TITLE, OPERATION, EXPENSE, RULE, *PURCHASES):
             cur.execute(f"""CREATE TRIGGER lab_sale_lock BEFORE UPDATE OR DELETE ON {table}
                             FOR EACH ROW EXECUTE FUNCTION lab_channel_guard()""")
 
@@ -93,6 +102,7 @@ def write_sale(table, old, new, database, position):
     fields = SALES[table]
     old = mapped(table, old, database, position)
     new = mapped(table, new, database, position)
+    table = destination(table)
     key = (old or new)[0]
     conflict = TransitionFailure('conflict', position, 1)
     scope = '' if table == SUPPLIER else 'company_id=1 AND'
@@ -181,6 +191,16 @@ def snapshot_sales(copy, position):
 def verify_sales(cur, position):
     verify_purchases(cur, position)
     verify_expenses(cur, position)
+    cur.execute('''SELECT d.id FROM lab_duepayment d
+        LEFT JOIN finance_financialtitle t ON t.id=d.title_id AND t.company_id=d.company_id
+        LEFT JOIN finance_financialaccount a ON a.id=d.account_id AND a.company_id=d.company_id
+        LEFT JOIN finance_financialoperation o ON o.id=d.operation_id AND o.company_id=d.company_id
+        WHERE d.company_id<>1 OR t.id IS NULL OR t.direction<>'PAY'
+          OR (d.account_id IS NOT NULL AND a.id IS NULL)
+          OR (d.operation_id IS NOT NULL AND (o.title_id IS DISTINCT FROM d.title_id OR o.kind<>'SETTLEMENT'))
+        LIMIT 1''')
+    if cur.fetchone():
+        raise TransitionFailure('integrity', position)
     cur.execute("""SELECT t.id FROM finance_financialtitle t
         LEFT JOIN finance_financialoperation o ON o.title_id=t.id AND o.company_id=1
             AND o.kind='SETTLEMENT' AND o.status='POSTED'

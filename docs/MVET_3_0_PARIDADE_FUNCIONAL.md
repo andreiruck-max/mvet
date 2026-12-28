@@ -224,3 +224,6 @@ Referência do 2.0 em 1f5bdaa, incluindo #97 e #150. O ensaio PurchaseStream ace
 
 ### ADR 0151 — Consumo e obrigações fiscais após #246
 Origem #97 e #150 na referência 1f5bdaa. O cenário sintético ConsumptionStream confere classificação de consumo, competência, correção auditada de despesa direta, títulos separados e DRE individual sem reflexo na Agro. A homologação de toda a DRE e a correspondência dos cadastros preexistentes seguem pendentes.
+
+### ADR 0152 — Reagendamentos após #247
+Referência 1f5bdaa. O ensaio PurchaseStream separa o vencimento vigente do contratual e preserva a programação em tabela isolada. A operação do 3.0 permanece sem acesso a essas programações. A ativação operacional na virada continua pendente.

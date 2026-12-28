@@ -29,7 +29,7 @@ def verify_purchases(cur, position):
         JOIN purchases_purchase p ON p.id=i.purchase_id AND p.company_id=i.company_id
         LEFT JOIN finance_financialtitle t ON t.purchase_installment_id=i.id AND t.company_id=i.company_id
         LEFT JOIN LATERAL (
-            SELECT e.after->>'amount' AS amount, e.after->>'due_date' AS due_date
+            SELECT e.after->>'amount' AS amount
             FROM finance_financialtitlerevision e
             WHERE e.title_id=t.id AND e.company_id=t.company_id
               AND e.id IN (SELECT id FROM lab_imported WHERE relation='finance_financialtitlerevision')
@@ -41,7 +41,7 @@ def verify_purchases(cur, position):
           OR (t.id IS NOT NULL AND (t.id NOT IN (SELECT id FROM lab_imported WHERE relation='finance_financialtitle')
             OR t.direction<>'PAY' OR t.source<>'purchase' OR t.sale_id IS NOT NULL
             OR t.amount<>coalesce(edited.amount::numeric,i.amount)
-            OR t.due_date<>coalesce(edited.due_date,i.due_date::text)::date
+            OR t.due_date<t.date
             OR (i.status='CANCELLED')<>(t.status='CANCELLED')))) LIMIT 1""")
     if cur.fetchone():
         raise TransitionFailure('integrity', position)
