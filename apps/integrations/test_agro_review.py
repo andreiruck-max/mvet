@@ -338,6 +338,26 @@ class AgroReviewTests(Fixture, TestCase):
         return url, dict(action='receive', date=order.date, revision=self.buy.revision,
                          purchase_revision=order.revision, bling_company='2')
 
+    def test_planning_counts_order_only_until_receipt(self):
+        from apps.products.models import CompanyProductPolicy
+        from apps.purchases.models import Supplier
+        url, data = self.receipt_data()
+        order = Purchase.objects.get()
+        Supplier.objects.create(legal_name='Fornecedor sem entradas Agro')
+        CompanyProductPolicy.objects.create(company_id=2, product=self.product, minimum=8)
+        plan = reverse('agro_purchase_planning')
+        params = {'location': self.location.pk, 'grouping': 'supplier'}
+        pending = self.client.get(plan, params)
+        row = pending.context['page'][0]
+        self.assertEqual((row['pending'], row['suggested'], row['last_purchase']), (2, 6, None))
+        self.assertContains(self.client.post(url, data, follow=True), 'Recebida em')
+        params['supplier'] = order.supplier_id
+        received = self.client.get(plan, params)
+        self.assertNotContains(received, 'Fornecedor sem entradas Agro')
+        row = received.context['page'][0]
+        self.assertEqual((row['pending'], row['suggested'], row['product'].stock_quantity), (0, 6, 2))
+        self.assertEqual(row['last_purchase'], order.items.get())
+
     def test_receive_once_preserves_primary_balance_and_supplier_debt(self):
         from decimal import Decimal
         from apps.inventory.models import StockBalance

@@ -14,11 +14,12 @@
 {% if show_agro_taxes %}<a href="{% url 'agro_sales_configuration' 'impostos' %}">Regras tributárias</a>{% endif %}
 </details>
 {% endif %}
-{% if show_agro_intake %}
+{% if show_agro_intake or show_agro_planning %}
 <details class="nav-submenu" data-menu="purchases"><summary>Compras</summary>
 {% if user.is_superuser %}<a href="{% url 'agro_needs' %}">Faltas da Agro</a>{% endif %}
-<a href="{% url 'bling_purchase_queue' %}">Conferir entradas do Bling</a>
-<a href="{% url 'agro_invoice_intake' %}">Importar NF-e da Mercadovet</a>
+{% if show_agro_planning %}<a href="{% url 'agro_purchase_planning' %}">Planejar compra</a>{% endif %}
+{% if show_agro_intake %}<a href="{% url 'bling_purchase_queue' %}">Conferir entradas do Bling</a>
+<a href="{% url 'agro_invoice_intake' %}">Importar NF-e da Mercadovet</a>{% endif %}
 </details>
 {% endif %}
 {% if show_agro_accounts or show_agro_expenses or show_agro_chart %}

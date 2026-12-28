@@ -28,38 +28,46 @@ def check_read(user):
     if not can_read(user):raise PermissionDenied
 
 @login_required
-def planning(request):
-    check_read(request.user)
-    if not (request.user.has_perm('core.operate_purchases') or request.user.has_perm('core.view_purchase_reports')):
+def planning(request, company_id=1):
+    from .planning import PlanningForm, purchase_plan, planning_access
+    if not planning_access(request.user, company_id):
         raise PermissionDenied
-    from .planning import PlanningForm, purchase_plan
-    location, _ = selected_location({})
+    can_export = planning_access(request.user, company_id, export=True)
+    if 'export' in request.GET and not can_export:
+        raise PermissionDenied
+    if company_id == 2:
+        active = StockLocation.objects.filter(active=True)
+        default_id = Company.objects.get(pk=2).default_stock_location_id
+        location = active.filter(pk=default_id).first() or active.first()
+    else:
+        location, _ = selected_location({})
+    session_key = 'purchase_plan_filters' if company_id == 1 else 'agro_purchase_plan_filters'
     defaults = {'zero_days': 30, 'history_days': 30, 'coverage_days': 30, 'need': 'needed',
                 'location': location.pk if location else None}
-    defaults.update(request.session.get('purchase_plan_filters', {}))
+    defaults.update(request.session.get(session_key, {}))
     data = dict(defaults, **request.GET.dict())
-    form = PlanningForm(data)
+    form = PlanningForm(data, company_id=company_id)
     rows = []; totals = {}
     if form.is_valid():
         values = form.cleaned_data
-        request.session['purchase_plan_filters'] = {name: values[name] for name in ('zero_days', 'history_days', 'coverage_days', 'need', 'supplier', 'grouping')}
-        request.session['purchase_plan_filters']['location'] = values['location'].pk
+        request.session[session_key] = {name: values[name] for name in ('zero_days', 'history_days', 'coverage_days', 'need', 'supplier', 'grouping')}
+        request.session[session_key]['location'] = values['location'].pk
         if 'export' in request.GET:
             with transaction.atomic():
                 domain_lock()
-                rows, totals = purchase_plan(**values)
+                rows, totals = purchase_plan(**values, company_id=company_id, actor=request.user)
         else:
-            rows, totals = purchase_plan(**values)
+            rows, totals = purchase_plan(**values, company_id=company_id, actor=request.user)
         if 'export' in request.GET:
             from .planning_exports import export_plan
             try:
-                return export_plan(request, rows, values)
+                return export_plan(request, rows, values, company_id=company_id)
             except ValidationError as error:
                 return HttpResponseBadRequest('; '.join(error.messages))
     elif 'export' in request.GET:
         return HttpResponseBadRequest('Filtros inválidos. Confira depósito e prazos no planejamento.')
     page = Paginator(rows, 50).get_page(request.GET.get('page'))
-    return render(request, 'inventory/planning.html', {'form': form, 'page': page, 'totals': totals, 'export_filters': data.items()})
+    return render(request, 'inventory/planning.html', {'form': form, 'page': page, 'totals': totals, 'export_filters': data.items(), 'agro': company_id == 2, 'can_export': can_export})
 
 @login_required
 def products(request):

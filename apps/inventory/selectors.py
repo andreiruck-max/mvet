@@ -32,6 +32,10 @@ def selected_location(params, *, company_id=1):
 
 def catalog(params, location=None, *, company_id=1, include_value=False):
     _require_owner(company_id)
+    return _catalog_rows(params, location, company_id=company_id, include_value=include_value)
+
+
+def _catalog_rows(params, location, *, company_id, include_value=False):
     from django.db.models import DecimalField, FilteredRelation, OuterRef, Prefetch, Subquery, Value
     from django.db.models.functions import Coalesce
     rows = Product.objects.select_related('brand', 'category')
@@ -42,7 +46,7 @@ def catalog(params, location=None, *, company_id=1, include_value=False):
     from apps.products.models import CompanyProductPolicy
     rows = rows.prefetch_related(Prefetch("company_policies", queryset=CompanyProductPolicy.objects.filter(company_id=company_id), to_attr="_commercial_policies"))
     policies = CompanyProductPolicy.objects.filter(company_id=company_id,product_id=OuterRef('pk'))
-    rows = rows.annotate(commercial_minimum=Coalesce(Subquery(policies.values('minimum')[:1]), F('minimum'),output_field=field))
+    rows = rows.annotate(commercial_minimum=Coalesce(Subquery(policies.values('minimum')[:1]), F('minimum') if company_id == 1 else Value(Decimal(0)),output_field=field))
     # Unique (company, product, location): the two export tables read the same booked position.
     money = DecimalField(max_digits=24, decimal_places=6)
     rows = rows.alias(local_position=FilteredRelation('balances', condition=Q(
