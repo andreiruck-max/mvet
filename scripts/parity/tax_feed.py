@@ -5,7 +5,7 @@ from django.db import connection, IntegrityError
 
 from apps.core.transition import TransitionFailure
 from .cdc_lab import transactions
-from .ledger_feed import LEDGER, OP, append, translated, verify_ledger, verify_sale_costs
+from .ledger_feed import LEDGER, OP, append, translated, verify_ledger, verify_sale_costs, verify_item_costs
 from .catalog_feed import CATALOG, POLICY, PRODUCT, BALANCE, apply_catalog, reconcile_balances
 from .channel_feed import TABLES, apply_channel, translate
 
@@ -163,6 +163,11 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
     if ledger:
         costs = source.execute("""SELECT stock_operation_id,cmv FROM sales_sale
                                   WHERE stock_operation_id IS NOT NULL ORDER BY stock_operation_id""").fetchall()
+        items = source.execute("""SELECT s.stock_operation_id,i.id,i.quantity,i.unit_cost,i.cmv,
+                   array_agg(c.movement_id ORDER BY c.id) FILTER(WHERE c.id IS NOT NULL)
+            FROM sales_sale s JOIN sales_saleitem i ON i.sale_id=s.id
+            LEFT JOIN sales_saleconsumption c ON c.item_id=i.id
+            WHERE s.stock_operation_id IS NOT NULL GROUP BY s.stock_operation_id,i.id""").fetchall()
     # A concurrent source commit or a partial batch makes the comparison premature.
     pending = source.execute("""SELECT EXISTS (
         SELECT FROM pg_logical_slot_peek_binary_changes(
@@ -192,6 +197,7 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
                 raise TransitionFailure('integrity', checkpoint)
         if ledger:
             verify_sale_costs(cur, costs, checkpoint)
+            verify_item_costs(cur, items, checkpoint)
         if catalog:
             cur.execute(f"""SELECT product_id,minimum,markup,fixed_sale_price FROM {POLICY}
                             WHERE company_id=1 AND id IN
