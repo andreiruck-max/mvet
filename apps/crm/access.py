@@ -11,7 +11,7 @@ PERMISSION = 'core.operate_crm'
 
 
 def can_operate(user, company_id=1):
-    if not user or not user.is_active or company_id not in (1, 2):
+    if not getattr(user, 'is_active', False) or company_id not in (1, 2):
         return False
     if not getattr(settings, 'COMPANY_CONTEXT_ENABLED', False):
         return company_id == 1 and user.has_perm(PERMISSION)
