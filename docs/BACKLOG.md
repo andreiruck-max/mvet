@@ -624,3 +624,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Importar trilha de auditoria e preservar eventos locais em caso de colisão no laboratório (ADR 0154).
 - [ ] Validar volumetria e vínculos dos autores em restauração isolada autorizada.
+
+- [x] Medir pendências e atraso de transações confirmadas no laboratório (ADR 0155).
+- [ ] Medir o custo da leitura da fila em grande volume e validar a supervisão contínua.

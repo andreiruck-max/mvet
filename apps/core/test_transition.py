@@ -3,13 +3,14 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Transition, TransitionIncident
+from .models import Company, Transition, TransitionIncident
 from .transition import process_request
 
 
 @override_settings(COMPANY_CONTEXT_ENABLED=True)
 class TransitionTests(TestCase):
     def setUp(self):
+        Company.objects.get_or_create(pk=1)
         self.admin = get_user_model().objects.create_superuser('transition-admin', password='test-only')
         self.client.force_login(self.admin)
         self.url = reverse('transition')
@@ -58,7 +59,7 @@ class TransitionTests(TestCase):
 
     def test_failure_rolls_back_batch_only(self):
         from .transition import TransitionFailure
-        state = Transition.objects.create(source_database='lab', checkpoint='0/10')
+        state = Transition.objects.create(source_database='lab', checkpoint='0/10', pending=0, lag_seconds=0)
         self.assertEqual(self.client.post(self.url, dict(action='refresh', confirm='refresh', revision=0)).status_code, 302)
 
         def conflict(position):
@@ -69,3 +70,13 @@ class TransitionTests(TestCase):
         state.refresh_from_db()
         self.assertEqual((state.rejected, state.checkpoint, state.command), (2, '0/10', ''))
         self.assertEqual(TransitionIncident.objects.get().reason, 'conflict')
+        self.assertIsNone(state.pending)
+        self.assertIsNone(state.lag_seconds)
+
+    def test_queue_measurement(self):
+        Transition.objects.create(source_database='lab', pending=3, lag_seconds=27)
+        panel = self.client.get(self.url)
+        self.assertContains(panel, 'Evento pendente mais antigo')
+        self.assertContains(panel, '27 s')
+        self.assertContains(panel, '<td>3</td>')
+        self.assertContains(panel, 'Não verificada')

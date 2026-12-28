@@ -76,6 +76,7 @@ def process_request(consume, *, final_gate=None):
         TransitionIncident.objects.create(reason=exc.reason, position=exc.position)
         state.rejected += exc.count
         state.failed = True
+        state.pending = state.lag_seconds = None
         state.integrity = None
         state.command = ''
         state.revision += 1

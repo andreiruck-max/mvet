@@ -233,3 +233,6 @@ Origem 1f5bdaa. CommissionStream confere crédito, débito, compensação poster
 
 ### ADR 0154 — Auditoria após #249
 Origem 1f5bdaa. AuditStream preserva os eventos da origem e os registros locais em colisões de ID. O teste valida bloqueio e retomada com autor mapeado e rejeita exclusões de histórico. Homologação integral pendente.
+
+### ADR 0155 — Monitoramento após #250
+Recurso do 3.0 para a transição. DurableTaxFeed confere contagem de eventos, atraso por confirmação da origem e drenagem. Sem alteração no 2.0. A verificação global continua independente.
