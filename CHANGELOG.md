@@ -681,3 +681,5 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 3.0 — Conferência do custo unitário e dos vínculos de consumo no laboratório de estoque.
 
 3.0 — Laboratório de captura de vendas, itens e consumos com validação de cancelamento e reentrega.
+
+3.0 — Laboratório de vendas confere taxas extras na cópia inicial e na captura posterior.

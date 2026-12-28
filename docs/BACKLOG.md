@@ -607,3 +607,5 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Laboratório de vendas, itens e consumos com confirmação e cancelamento (ADR 0147).
 - [ ] Integrar revisões, custos adicionais, devoluções parciais e obrigações financeiras vinculadas.
+
+- [x] Conferir o detalhamento das taxas extras contra o total da venda em laboratório (ADR 0147).

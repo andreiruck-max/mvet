@@ -37,7 +37,8 @@ def seed(src):
         UPDATE products_product SET quantity=0,value=0 WHERE id=98000;
         INSERT INTO sales_sale VALUES(1,gen_random_uuid(),'fingerprint',1,'2026-01-03','001','A',
             20,1,2,3,1,0,0,0,NULL,'','','CONFIRMED','{"rate":"10"}',1.90,5,0,now(),now(),NULL,
-            '','','manual',NULL,888,888,97001,NULL,99003,77001,77002,0,0,'',0,NULL,NULL,'Teste','[]');
+            '','','manual',NULL,888,888,97001,NULL,99003,77001,77002,2.10,0,'',0,NULL,NULL,'Teste','[]');
+        INSERT INTO sales_saleextracost VALUES(30,'Embalagem',1.10,1),(31,'Seguro',1,1);
         INSERT INTO sales_saleitem VALUES(10,1,'BASE','Inicial',5,5,98000,1);
         INSERT INTO sales_saleconsumption VALUES(11,99004,10)""")
 
@@ -53,7 +54,8 @@ def exercise(case, src, state, run):
     from decimal import Decimal
     from apps.finance.models import FinancialTitle
     sale = Sale.objects.get(pk=1, company_id=1)
-    case.assertEqual(sale.contribution, Decimal('10.10'))
+    case.assertEqual(sale.contribution, Decimal('8.00'))
+    case.assertEqual(sale.extra_costs.count(), 2)
     case.assertEqual(sale.channel.name, 'Canal CDC')
     case.assertEqual(sale.tax_rule.rate, 10)
     case.assertEqual(sale.tax_snapshot, {'rate': '10'})
@@ -79,6 +81,15 @@ def exercise(case, src, state, run):
         '','','manual',NULL,NULL,888,97001,NULL,NULL,77001,77002,0,0,'',0,NULL,NULL,'Teste','[]');
         INSERT INTO sales_saleitem VALUES(20,1,'','',0,0,98000,2)""")
     case.assertTrue(run())
+    src.execute("""INSERT INTO sales_saleextracost VALUES(32,'Seguro',2,2),(33,'Taxa',1,2);
+        UPDATE sales_sale SET extra_costs_total=3 WHERE id=2""")
+    case.assertTrue(run())
+    src.execute("""DELETE FROM sales_saleextracost WHERE id=33;
+        UPDATE sales_saleextracost SET amount=1.50 WHERE id=32;
+        UPDATE sales_sale SET extra_costs_total=1.50 WHERE id=2""")
+    case.assertTrue(run())
+    case.assertTrue(run())
+    case.assertEqual(Sale.objects.get(pk=2).extra_costs.get().amount, Decimal('1.50'))
     src.execute("""INSERT INTO inventory_stockoperation VALUES
         (99007,gen_random_uuid(),'d','SALE_OUT','2026-01-05','Venda',now(),888,NULL);
         INSERT INTO inventory_stockmovement VALUES(99008,-1,-5,5,1,0,5,0,5,5,97001,98000,99007,5,0);
@@ -90,7 +101,7 @@ def exercise(case, src, state, run):
             stock_operation_id=99007,cmv=5,tax_amount=2,revision=1 WHERE id=2""")
     case.assertTrue(run())
     case.assertTrue(run())
-    case.assertEqual(Sale.objects.get(pk=2).contribution, 13)
+    case.assertEqual(Sale.objects.get(pk=2).contribution, Decimal('11.50'))
     case.assertEqual(SaleConsumption.objects.filter(item__sale_id=2).count(),1)
     case.assertEqual(StockBalance.objects.get(pk=97000).quantity,0)
     case.assertFalse(FinancialTitle.objects.filter(sale_id=2).exists())
@@ -101,3 +112,15 @@ def exercise(case, src, state, run):
     case.assertEqual(state.checkpoint, previous)
     case.assertEqual(Sale.objects.get(pk=2).status, 'CONFIRMED')
     case.assertEqual(StockBalance.objects.get(pk=97000).quantity, 0)
+
+
+def inconsistent_cost(case, src, state, run):
+    src.execute("""INSERT INTO sales_sale VALUES(3,gen_random_uuid(),'draft',0,'2026-01-05','003','A',
+        20,0,0,0,0,0,0,0,NULL,'','','DRAFT','{}',0,0,0,now(),NULL,NULL,
+        '','','manual',NULL,NULL,888,97001,NULL,NULL,77001,77002,2,0,'',0,NULL,NULL,'Teste','[]');
+        INSERT INTO sales_saleextracost VALUES(34,'Seguro',1.99,3)""")
+    previous = state.checkpoint
+    case.assertFalse(run())
+    case.assertEqual(state.checkpoint, previous)
+    case.assertFalse(Sale.objects.filter(pk=3).exists())
+    case.assertEqual(Sale.objects.get(pk=1).extra_costs.count(), 2)
