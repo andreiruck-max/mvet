@@ -393,7 +393,7 @@ class ChannelStream(TestCase):
 
 
 class CatalogScenario:
-    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False, integrated=False):
+    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False, integrated=False, crm=False):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -439,6 +439,9 @@ class CatalogScenario:
                     if sales:
                         from . import sales_scenario
                         sales_scenario.seed(src)
+                        if crm:
+                            from . import crm_scenario
+                            crm_scenario.seed(src)
                         if audit:
                             from . import audit_scenario
                             audit_scenario.seed(src)
@@ -490,6 +493,8 @@ class CatalogScenario:
                     return result
 
                 if sales:
+                    if crm:
+                        return crm_scenario.exercise(self, src, state, run)
                     if audit:
                         return audit_scenario.exercise(self, src, state, run)
                     if commissions:
@@ -662,11 +667,16 @@ class IntegratedStream(CatalogScenario, TransactionTestCase):
         from django.db import connection
         try:
             self.exercise_catalog(inconsistent=False, ledger=True, sales=True, commissions=True,
-                                  purchases=True, consumption=True, audit=True, integrated=True)
+                                  purchases=True, consumption=True, audit=True, integrated=True, crm=True)
         finally:
             with transaction.atomic(), connection.cursor() as cur:
                 from .tax_feed import guard
                 guard()
                 cur.execute("""DROP FUNCTION IF EXISTS lab_channel_guard(), lab_tax_guard() CASCADE;
-                    DROP TABLE IF EXISTS lab_audit_origin, lab_actor, lab_duepayment, lab_running,
+                    DROP TABLE IF EXISTS lab_crm_batch, lab_crm_rules, lab_crm_intake, lab_audit_origin, lab_actor, lab_duepayment, lab_running,
                         lab_primary, lab_identity, lab_imported, lab_tax_owner""")
+
+
+class CRMStream(CatalogScenario, TestCase):
+    def test_contact_history(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, crm=True)
