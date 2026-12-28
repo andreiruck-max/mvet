@@ -5,7 +5,7 @@ from django.db import connection, IntegrityError
 
 from apps.core.transition import TransitionFailure
 from .cdc_lab import transactions
-from .catalog_feed import CATALOG, POLICY, PRODUCT, apply_catalog
+from .catalog_feed import CATALOG, POLICY, PRODUCT, BALANCE, apply_catalog, reconcile_balances
 from .channel_feed import TABLES, apply_channel, translate
 
 COLUMNS = ('id', 'name', 'rate', 'starts_on', 'ends_on', 'base', 'active')
@@ -97,6 +97,8 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
                     action = (apply_channel(table, old, new, position, source_db=source.info.dbname) if table in TABLES
                               else apply(old, new, position))
                     counts[action] += 1
+                if catalog:
+                    reconcile_balances(cur, position)
                 checkpoint = position
             cur.execute('SET CONSTRAINTS ALL IMMEDIATE')
     except IntegrityError as exc:
@@ -162,10 +164,15 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False)
         for table, rows in linked.items():
             rows = [translate(table, row, checkpoint, source.info.dbname) for row in rows]
             names = ','.join(extra[table])
-            scope = '' if table in CATALOG else 'company_id=1 AND'
+            scope = '' if table in CATALOG and table != BALANCE else 'company_id=1 AND'
             cur.execute(f"""SELECT {names} FROM {table} WHERE {scope}
                             id IN (SELECT id FROM lab_imported WHERE relation=%s) ORDER BY id""", (table,))
-            if cur.fetchall() != rows:
+            actual = cur.fetchall()
+            if table == PRODUCT:
+                cur.execute('SELECT id,quantity,value,average_cost FROM lab_primary')
+                primary = {r[0]: r[1:] for r in cur.fetchall()}
+                actual = [(*r[:7], *primary.get(r[0], ()), *r[10:]) for r in actual]
+            if actual != rows:
                 raise TransitionFailure('integrity', checkpoint)
         if catalog:
             cur.execute(f"""SELECT product_id,minimum,markup,fixed_sale_price FROM {POLICY}

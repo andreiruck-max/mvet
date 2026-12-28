@@ -199,3 +199,6 @@ Após #236, a associação explícita em laboratório permite traduzir identific
 
 ### ADR 0144 — Catálogo compartilhado
 Após #237, o laboratório inclui marcas, categorias, produtos e composição de kits. A transformação preserva a política independente da Agro. Conferência do estoque por local e empresa continua pendente.
+
+### ADR 0145 — Estoque por titular
+Após #238, os saldos importados da Mercadovet são conferidos separadamente do agregado com a Agro. Pendentes livro de movimentos, estornos e CMV.

@@ -305,8 +305,8 @@ class ChannelStream(TestCase):
                 src.execute('SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=%s', (slot,))
 
 
-class CatalogStream(TestCase):
-    def test_shared_catalog(self):
+class CatalogScenario:
+    def exercise_catalog(self, *, inconsistent):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -327,16 +327,24 @@ class CatalogStream(TestCase):
                 CREATE TABLE products_productcomposition(id bigint PRIMARY KEY,quantity numeric(18,4),
                     component_id bigint REFERENCES products_product,kit_id bigint REFERENCES products_product);
                 ALTER TABLE sales_taxrule REPLICA IDENTITY FULL;
+                CREATE TABLE inventory_stocklocation(id bigint PRIMARY KEY,name varchar(120),active boolean);
+                CREATE TABLE inventory_stockbalance(id bigint PRIMARY KEY,quantity numeric(18,4),
+                    product_id bigint REFERENCES products_product,location_id bigint REFERENCES inventory_stocklocation,
+                    average_cost numeric(24,6),value numeric(24,6));
+                ALTER TABLE inventory_stocklocation REPLICA IDENTITY FULL;
+                ALTER TABLE inventory_stockbalance REPLICA IDENTITY FULL;
                 ALTER TABLE products_brand REPLICA IDENTITY FULL;
                 ALTER TABLE products_productcategory REPLICA IDENTITY FULL;
                 ALTER TABLE products_product REPLICA IDENTITY FULL;
                 ALTER TABLE products_productcomposition REPLICA IDENTITY FULL;
                 CREATE PUBLICATION lab_pub FOR TABLE sales_taxrule,products_brand,products_productcategory,
-                    products_product,products_productcomposition""")
+                    products_product,products_productcomposition,inventory_stocklocation,inventory_stockbalance""")
             try:
-                from .catalog_feed import CATALOG, apply_catalog
-                src.execute("""INSERT INTO products_product VALUES
-                    (98000,'BASE','Inicial','UN','SIMPLE',1,true,0,0,0,NULL,NULL,NULL,NULL)""")
+                from .catalog_feed import CATALOG, apply_catalog, reconcile_balances
+                src.execute("""INSERT INTO inventory_stocklocation VALUES(97001,'CDC Matriz',true),(97002,'CDC Full',true);
+                    INSERT INTO products_product VALUES
+                    (98000,'BASE','Inicial','UN','SIMPLE',1,true,1,5,5,NULL,NULL,NULL,NULL);
+                    INSERT INTO inventory_stockbalance VALUES(97000,1,98000,97001,5,5)""")
                 with psycopg.connect(dbname=src.info.dbname, replication='database', autocommit=True) as repl:
                     _, pos, snapshot, _ = repl.execute(
                         f"CREATE_REPLICATION_SLOT {slot} LOGICAL pgoutput (SNAPSHOT 'export')").fetchone()
@@ -350,6 +358,9 @@ class CatalogStream(TestCase):
                         for table, columns in CATALOG.items():
                             for row in copy.execute(f"SELECT {','.join(columns)} FROM {table} ORDER BY id"):
                                 apply_catalog(table, None, row, pos)
+                        from django.db import connection
+                        with connection.cursor() as cur:
+                            reconcile_balances(cur, pos)
                         self.assertEqual(Product.objects.get(pk=98000).name, 'Inicial')
                 Company.objects.get_or_create(pk=2, defaults={'name': 'Agro'})
                 state = Transition.objects.create(source_database=src.info.dbname, checkpoint=pos)
@@ -365,7 +376,9 @@ class CatalogStream(TestCase):
                     INSERT INTO products_product VALUES
                     (98003,'00090','Item','UN','SIMPLE',2,true,3,30.000003,10.000001,98001,98002,20,NULL),
                     (98004,'KIT90','Kit','UN','KIT',0,true,0,0,0,NULL,NULL,NULL,45);
-                    INSERT INTO products_productcomposition VALUES(98005,2,98003,98004)""")
+                    INSERT INTO products_productcomposition VALUES(98005,2,98003,98004);
+                    INSERT INTO inventory_stockbalance VALUES(97003,2,98003,97001,10.000001,20.000002),
+                    (97004,1,98003,97002,10.000001,10.000001)""")
                 with transaction.atomic():
                     local = Product.objects.create(pk=98999, sku='00090', name='Exclusivo do destino')
                     self.assertFalse(run())
@@ -377,7 +390,7 @@ class CatalogStream(TestCase):
                 state.refresh_from_db()
                 self.assertTrue(run())
                 self.assertTrue(run())
-                self.assertEqual(state.inserted, 5)
+                self.assertEqual(state.inserted, 7)
                 self.assertEqual(state.updated, 1)
                 self.assertEqual(Product.objects.get(pk=98000).name, 'Revisado')
                 product = Product.objects.get(sku='00090')
@@ -400,13 +413,57 @@ class CatalogStream(TestCase):
                 self.assertEqual((agro.minimum, agro.fixed_sale_price), (8, 40))
                 self.assertFalse(Product.objects.filter(pk=98004).exists())
                 self.assertEqual(state.deleted, 2)
+                from apps.inventory.models import StockBalance, StockMovement
+                from decimal import Decimal
+                local_balance = StockBalance.objects.create(company_id=2, product=product, location_id=97001,
+                    quantity=2, value=40, average_cost=20)
+                src.execute("""UPDATE inventory_stockbalance SET quantity=3,value=36,average_cost=12 WHERE id=97003;
+                    UPDATE inventory_stockbalance SET quantity=1,value=12,average_cost=12 WHERE id=97004;
+                    UPDATE products_product SET quantity=4,value=48,average_cost=12 WHERE id=98003""")
+                self.assertTrue(run())
+                self.assertTrue(run())
+                product.refresh_from_db()
+                self.assertEqual((product.quantity,product.value,product.average_cost),(6,88,Decimal('14.666667')))
+                self.assertEqual(StockBalance.objects.get(pk=97003,company_id=1).average_cost,12)
+                local_balance.refresh_from_db()
+                self.assertEqual((local_balance.quantity,local_balance.value,local_balance.average_cost),(2,40,20))
+                with self.assertRaises(IntegrityError), transaction.atomic():
+                    StockBalance.objects.filter(pk=97003).update(quantity=55)
+                src.execute("""DELETE FROM inventory_stockbalance WHERE id=97004;
+                    UPDATE products_product SET quantity=3,value=36 WHERE id=98003""")
+                self.assertTrue(run())
+                product.refresh_from_db()
+                self.assertEqual((product.quantity,product.value,product.average_cost),(5,76,Decimal('15.200000')))
+                self.assertFalse(StockMovement.objects.filter(product=product).exists())
+                if inconsistent:
+                    previous = state.checkpoint
+                    src.execute("UPDATE inventory_stockbalance SET quantity=4,value=48 WHERE id=97003")
+                    self.assertFalse(run())
+                    self.assertEqual(previous, state.checkpoint)
+                    self.assertEqual(StockBalance.objects.get(pk=97003).quantity,3)
+                    self.assertEqual(TransitionIncident.objects.order_by('-id').first().reason, 'integrity')
+                    return
                 previous = state.checkpoint
-                src.execute("UPDATE products_brand SET name='Mudança'; DELETE FROM products_product WHERE id=98003")
+                src.execute("UPDATE products_brand SET name='Mudança'; DELETE FROM inventory_stockbalance WHERE product_id=98003; DELETE FROM products_product WHERE id=98003")
                 self.assertFalse(run())
                 self.assertEqual(state.checkpoint, previous)
+                self.assertEqual(TransitionIncident.objects.order_by('-id').first().reason, 'conflict')
+                self.assertEqual(StockBalance.objects.get(pk=97003).quantity,3)
                 product.refresh_from_db()
                 agro.refresh_from_db()
                 self.assertEqual(product.brand.name, 'Marca CDC')
                 self.assertEqual(agro.fixed_sale_price, 40)
             finally:
                 src.execute('SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=%s', (slot,))
+
+
+
+# A separate outer transaction per slot avoids waiting for a previous test's writes.
+class CatalogStream(CatalogScenario, TestCase):
+    def test_shared_catalog(self):
+        self.exercise_catalog(inconsistent=False)
+
+
+class UnbalancedStock(CatalogScenario, TestCase):
+    def test_unbalanced_stock_blocks_checkpoint(self):
+        self.exercise_catalog(inconsistent=True)

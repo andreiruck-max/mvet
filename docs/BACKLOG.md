@@ -596,3 +596,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Laboratório CDC de marcas, categorias, SKUs, políticas e kits (ADR 0144).
 - [ ] Conferir saldos por local, titularidade e livro de movimentos no mesmo ponto do catálogo.
+
+- [x] Conferir saldos capturados por titular, depósito e SKU no laboratório (ADR 0145).
+- [ ] Vincular operações, movimentos e estornos históricos aos saldos, sem repetir efeitos comerciais.
