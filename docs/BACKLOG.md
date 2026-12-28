@@ -609,3 +609,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 - [ ] Integrar revisões, custos adicionais, devoluções parciais e obrigações financeiras vinculadas.
 
 - [x] Conferir o detalhamento das taxas extras contra o total da venda em laboratório (ADR 0147).
+
+- [x] Captura de revisões fiscais, comerciais e de CMV em laboratório (ADR 0148).
+- [ ] Conferir reaberturas, trocas de depósito e efeitos das revisões nas comissões e DRE.

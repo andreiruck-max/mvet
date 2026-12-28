@@ -9,6 +9,13 @@ SALE = 'sales_sale'
 ITEM = 'sales_saleitem'
 USE = 'sales_saleconsumption'
 EXTRA = 'sales_saleextracost'
+RATE = 'sales_taxratechange'
+TAX = 'sales_saletaxrevision'
+COST = 'sales_salecostrevision'
+CORRECTION = 'sales_salecorrection'
+REVISIONS = {TAX: ('mvet.tax_revision','change_id'),
+             COST: ('mvet.sale_cost_revision','key'),
+             CORRECTION: ('mvet.sale_correction','key')}
 SALES = {
     SALE: tuple("""id key creation_fingerprint revision date invoice_number invoice_series products_amount
         discount shipping_received shipping_paid fees difal commission other_costs tax_override tax_reason
@@ -20,8 +27,12 @@ SALES = {
     ITEM: tuple('id quantity sku_snapshot name_snapshot unit_cost cmv product_id sale_id'.split()),
     USE: ('id','movement_id','item_id'),
     EXTRA: ('id','name','amount','sale_id'),
+    RATE: tuple('id effective_from rate base reason created_at actor_id rule_id'.split()),
+    TAX: tuple('id before_amount after_amount before_snapshot after_snapshot sale_id change_id'.split()),
+    COST: tuple('id key created_at reason before_revision before_adjustment after_adjustment before after actor_id sale_id'.split()),
+    CORRECTION: tuple('id key created_at reason before_revision before after actor_id sale_id'.split()),
 }
-PARENTS = {'location_id': LOCATION, 'channel_id': CHANNEL, 'commission_payee_id': PAYEE,
+PARENTS = {'change_id': RATE, 'location_id': LOCATION, 'channel_id': CHANNEL, 'commission_payee_id': PAYEE,
            'stock_operation_id': OP, 'return_operation_id': OP, 'product_id': PRODUCT,
            'sale_id': SALE, 'movement_id': MOVE, 'item_id': ITEM}
 
@@ -36,12 +47,13 @@ def prepare_sales():
 
 
 def mapped(table, row, database, position):
-    if not row or table != SALE:
+    if not row or (table != SALE and 'actor_id' not in SALES[table]):
         return row
     result = list(row)
     with connection.cursor() as cur:
-        for field in ('created_by_id','confirmed_by_id','cancelled_by_id'):
-            index = SALES[SALE].index(field)
+        actors = ('created_by_id','confirmed_by_id','cancelled_by_id') if table == SALE else ('actor_id',)
+        for field in actors:
+            index = SALES[table].index(field)
             if row[index] is not None:
                 cur.execute('SELECT target_id FROM lab_actor WHERE source_db=%s AND source_id=%s',
                             (database, row[index]))
@@ -60,7 +72,7 @@ def write_sale(table, old, new, database, position):
     new = mapped(table, new, database, position)
     key = (old or new)[0]
     conflict = TransitionFailure('conflict', position, 1)
-    if (old and table == USE) or (not new and table == SALE) or (new and new[0] != key):
+    if (old and table in (USE, RATE, *REVISIONS)) or (not new and table == SALE) or (new and new[0] != key):
         raise conflict
     with connection.cursor() as cur:
         if new:
@@ -69,7 +81,7 @@ def write_sale(table, old, new, database, position):
                     continue
                 if field in PARENTS:
                     cur.execute('SELECT 1 FROM lab_imported WHERE relation=%s AND id=%s', (PARENTS[field], value))
-                elif field == 'tax_rule_id':
+                elif field in ('tax_rule_id','rule_id'):
                     cur.execute('SELECT 1 FROM lab_tax_owner WHERE id=%s', (value,))
                 else:
                     continue
@@ -145,3 +157,31 @@ def verify_sales(cur, position):
         GROUP BY s.id HAVING s.extra_costs_total<>coalesce(sum(e.amount),0) LIMIT 1""")
     if cur.fetchone():
         raise TransitionFailure('integrity', position)
+
+
+def apply_event(cur, table, old, new, database, position, pending):
+    from django.db import ProgrammingError
+    # A revision authorizes exactly one update within this source transaction.
+    setting = None
+    if table in REVISIONS and new and not old:
+        data = dict(zip(SALES[table], new))
+        key = data['sale_id']
+        if key in pending:
+            raise TransitionFailure('integrity', position, 1)
+        name, field = REVISIONS[table]
+        pending[key] = (name, data[field])
+    elif table == SALE and old and new and old[0] in pending:
+        status = SALES[SALE].index('status')
+        if old[status] != 'CONFIRMED' or new[status] != 'CONFIRMED':
+            raise TransitionFailure('integrity', position, 1)
+        setting, value = pending.pop(old[0])
+        cur.execute("SELECT set_config(%s,%s,true)", (setting,value))
+    try:
+        action = write_sale(table, old, new, database, position)
+    except ProgrammingError as exc:
+        if getattr(exc.__cause__, 'sqlstate', None) != 'P0001':
+            raise
+        raise TransitionFailure('integrity', position, 1) from exc
+    if setting:
+        cur.execute("SELECT set_config(%s,'',true)", (setting,))
+    return action
