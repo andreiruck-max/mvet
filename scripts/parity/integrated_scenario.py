@@ -2,6 +2,7 @@
 from datetime import date
 
 import psycopg
+from .crash_probe import interrupt
 from .restart_probe import measure, restart
 from unittest.mock import Mock, patch
 
@@ -58,7 +59,22 @@ def exercise(case, src, state, slot, admin):
         case.assertEqual(before[1], after[1])
     state.refresh_from_db()
     case.assertEqual(state.checkpoint, before[1])
+    interrupt(db, slot, 'before')
+    state.refresh_from_db()
+    case.assertEqual(state.checkpoint, before[1])
+    case.assertFalse(AuditLog.objects.filter(operation='volume').exists())
+    case.assertFalse(FinancialEntry.objects.exists())
+    case.assertEqual(StockBalance.objects.get(pk=97000).quantity, 0)
+    case.assertEqual(balance(Payee.objects.get(pk=401)), 0)
+    interrupt(db, slot, 'after')
+    state.refresh_from_db()
+    case.assertNotEqual(state.checkpoint, before[1])
+    counters = state.inserted, state.updated, state.deleted
+    with psycopg.connect(dbname=db, autocommit=True) as probe:
+        case.assertEqual(measure(probe, slot, 'unacknowledged')[1], before[1])
     case.assertEqual(cycle(db, slot), 'draining')
+    state.refresh_from_db()
+    case.assertEqual((state.inserted, state.updated, state.deleted), counters)
     state.refresh_from_db()
     case.assertEqual(state.pending, 1)
     case.assertEqual(AuditLog.objects.filter(operation='volume').count(), 3000)
@@ -103,3 +119,40 @@ def exercise(case, src, state, slot, admin):
         case.assertGreater(followup[4], before[4])
         case.assertEqual(AuditLog.objects.filter(operation='retention').count(), 2)
         case.assertEqual(FinancialEntry.objects.get().amount, -5)
+        exercise_backlog(case, probe, slot, state)
+
+
+def exercise_backlog(case, src, slot, state):
+    """Keep the producer ahead of the reader, then drain and verify all IDs."""
+    from time import monotonic
+
+    def publish(batch):
+        first = 10000 + batch * 250
+        src.execute("""INSERT INTO core_auditlog
+            SELECT n,now(),'products.Product','98000','stream', '{}',jsonb_build_object('seq',n),888
+            FROM generate_series(%s::integer,%s::integer) n""", (first, first + 249))
+
+    start = monotonic()
+    inserted = state.inserted
+    peak = 0
+    publish(0)
+    with patch('scripts.parity.tax_feed.BATCH_SIZE', 100):
+        for batch in range(1, 21):
+            publish(batch)
+            case.assertEqual(cycle(src.info.dbname, slot), 'draining')
+            state.refresh_from_db()
+            case.assertEqual(state.pending, 250)
+            case.assertEqual(state.inserted, inserted + batch * 250)
+            current = measure(src, slot, f'batch-{batch}')
+            peak = max(peak, current[2])
+            case.assertEqual(current[1], state.checkpoint)
+        case.assertEqual(cycle(src.info.dbname, slot), 'idle')
+    state.refresh_from_db()
+    case.assertEqual((state.pending, state.lag_seconds), (0, 0))
+    case.assertEqual(state.inserted, inserted + 5250)
+    case.assertEqual(list(AuditLog.objects.filter(operation='stream').order_by('pk')
+                          .values_list('after__seq', flat=True)), list(range(10000, 15250)))
+    case.assertEqual(FinancialEntry.objects.get().amount, -5)
+    case.assertEqual(StockBalance.objects.get(pk=97000).quantity, 2)
+    case.assertEqual(balance(Payee.objects.get(pk=401)), -1)
+    print(f'CDC stream: 5250 events in {monotonic()-start:.2f}s, peak sampled WAL distance={peak}', flush=True)
