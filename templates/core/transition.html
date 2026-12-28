@@ -7,9 +7,16 @@
 <p><strong>{{ status }}</strong> · Origem {{ state.source_database|default:"não configurada" }} · Destino {{ destination }}</p>
 <a href="{% url 'transition' %}">Atualizar painel</a>
 {% if state %}
-<p>Último sucesso {{ state.last_success|date:"d/m/Y H:i:s"|default:"—" }} · Atraso em segundos {{ state.lag_seconds|default_if_none:"—" }} · Posição {{ state.checkpoint|default:"—" }}</p>
+<p>Último sucesso {{ state.last_success|date:"d/m/Y H:i:s"|default:"—" }} · Posição {{ state.checkpoint|default:"—" }}</p>
 <table><thead><tr><th>Inclusões</th><th>Alterações</th><th>Exclusões</th><th>Pendentes</th><th>Rejeitados acumulados</th></tr></thead>
 <tbody><tr><td>{{ state.inserted }}</td><td>{{ state.updated }}</td><td>{{ state.deleted }}</td><td>{{ state.pending|default_if_none:"—" }}</td><td>{{ state.rejected }}</td></tr></tbody></table>
+{% if state.pending == None %}
+<p>Fila sem medição disponível.</p>
+{% elif state.pending %}
+<p>Evento pendente mais antigo · {{ state.lag_seconds|default_if_none:"—" }}{% if state.lag_seconds != None %} s{% endif %} na última medição.</p>
+{% else %}
+<p>Fila sem eventos pendentes na última medição · atraso {{ state.lag_seconds|default_if_none:"—" }}{% if state.lag_seconds != None %} s{% endif %}.</p>
+{% endif %}
 <p>Integridade · {{ state.integrity|yesno:"Conferida,Divergente,Não verificada" }}</p>
 {% if state.command %}<p>Solicitação aguardando processamento · {{ state.command }}</p>
 {% elif not state.closed_at %}

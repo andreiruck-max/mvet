@@ -147,6 +147,8 @@ class DurableTaxFeed(TransactionTestCase):
                 self.assertFalse(process_tax_request(src, slot))
                 state.refresh_from_db()
                 self.assertTrue(state.failed)
+                self.assertIsNone(state.pending)
+                self.assertIsNone(state.lag_seconds)
                 self.assertEqual(TransitionIncident.objects.get().reason, 'integrity')
                 self.assertFalse(TaxRule.objects.filter(pk=92003).exists())
                 self.assertEqual(confirmed(), previous)
@@ -160,6 +162,28 @@ class DurableTaxFeed(TransactionTestCase):
                 self.assertEqual(state.inserted, 3)
                 self.assertEqual(confirmed(), state.checkpoint)
                 self.assertIsNone(state.integrity)
+                self.assertEqual((state.pending, state.lag_seconds), (0, 0))
+                from unittest.mock import patch
+                src.execute("UPDATE sales_taxrule SET rate=3 WHERE id=92003")
+                src.execute("UPDATE sales_taxrule SET rate=6 WHERE id IN (92001,92002)")
+                src.execute("DELETE FROM sales_taxrule WHERE id=92003")
+                Transition.objects.update(command='refresh')
+                src.execute("SELECT pg_sleep(1.05)")  # exercise the real source commit clock
+                with patch('scripts.parity.tax_feed.BATCH_SIZE', 1):
+                    self.assertTrue(process_tax_request(src, slot))
+                state.refresh_from_db()
+                self.assertEqual(state.pending, 3)
+                self.assertGreaterEqual(state.lag_seconds, 1)
+                self.assertLess(state.lag_seconds, 300)
+                self.assertEqual(TaxRule.objects.get(pk=92003).rate, 3)
+                self.assertEqual(confirmed(), state.checkpoint)
+                Transition.objects.update(command='refresh')
+                self.assertTrue(process_tax_request(src, slot))
+                state.refresh_from_db()
+                self.assertEqual((state.pending, state.lag_seconds), (0, 0))
+                self.assertIsNone(state.integrity)
+                self.assertFalse(TaxRule.objects.filter(pk=92003).exists())
+                self.assertEqual(TaxRule.objects.filter(pk__in=[92001,92002], rate=6).count(), 2)
             finally:
                 src.execute('SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name=%s', (slot,))
                 with connection.cursor() as cur:

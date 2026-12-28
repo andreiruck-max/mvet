@@ -15,6 +15,7 @@ from .channel_feed import TABLES, apply_channel, translate
 
 COLUMNS = ('id', 'name', 'rate', 'starts_on', 'ends_on', 'base', 'active')
 CONTRACT = {'sales_taxrule': COLUMNS}
+BATCH_SIZE = 500
 
 
 def guard():
@@ -78,7 +79,7 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
         raise RuntimeError('Disposable source required')
     counts = dict(inserted=0, updated=0, deleted=0)
     rows = source.execute("""SELECT lsn::text,data FROM pg_logical_slot_peek_binary_changes(
-        %s,NULL,500,'proto_version','1','publication_names','lab_pub')""", (slot,))
+        %s,NULL,%s,'proto_version','1','publication_names','lab_pub')""", (slot, BATCH_SIZE))
     position = checkpoint
     try:
         with connection.cursor() as cur:
@@ -160,7 +161,8 @@ def process_tax_request(source, slot, *, channels=False, catalog=False, ledger=F
             raise RuntimeError('Source mismatch')
         observed = []
         result = consume(source, slot, checkpoint, observed=observed, channels=channels, catalog=catalog, ledger=ledger, sales=sales)
-        verify_tax_rules(source, slot, result["checkpoint"], channels=channels, catalog=catalog, ledger=ledger, sales=sales)
+        verify_tax_rules(source, slot, result["checkpoint"], channels=channels, catalog=catalog,
+                         ledger=ledger, sales=sales, metrics=result)
         if observed:
             position = observed[0]
 
@@ -175,7 +177,37 @@ def process_tax_request(source, slot, *, channels=False, catalog=False, ledger=F
     return process_request(batch)
 
 
-def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False, ledger=False, sales=False):
+def queue_metrics(source, slot, checkpoint):
+    """Count rows by COMMIT position, including transactions spanning a batch boundary."""
+    guard()
+    if (source.info.host != '127.0.0.1' or not source.info.dbname.startswith('test_mvet_cdc_')
+            or not source.autocommit or not slot.startswith('lab_')):
+        raise RuntimeError('Disposable source required')
+    # pgoutput v1 COMMIT: tag, flags, two LSNs, then microseconds from PostgreSQL epoch.
+    # Return only aggregates. Keep the source clock for both ends of the interval.
+    count, oldest, now, invalid = source.execute("""
+        WITH batches AS (
+            SELECT xid::text,
+                   count(*) FILTER (WHERE get_byte(data,0) IN (73,85,68)) AS changes,
+                   min(encode(substring(data from 19 for 8),'hex'))
+                       FILTER (WHERE get_byte(data,0)=67) AS stamp,
+                   bool_or(get_byte(data,0) NOT IN (66,67,82,73,85,68)
+                       OR (get_byte(data,0)=67 AND length(data)<>26)) AS invalid
+            FROM pg_logical_slot_peek_binary_changes(
+                %s,NULL,NULL,'proto_version','1','publication_names','lab_pub')
+            GROUP BY xid::text
+            HAVING bool_or(get_byte(data,0)=67 AND lsn>%s::pg_lsn)
+        )
+        SELECT coalesce(sum(changes),0)::bigint, min(stamp),
+               (extract(epoch FROM clock_timestamp()-timestamptz '2000-01-01 00:00:00+00')*1000000)::bigint,
+               bool_or(invalid)
+        FROM batches""", (slot, checkpoint)).fetchone()
+    if invalid:
+        raise TransitionFailure('schema', checkpoint)
+    return count, max(0, (now-int(oldest,16))//1000000) if oldest else 0
+
+
+def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False, ledger=False, sales=False, metrics=None):
     """Compare the imported subset only. Never certify global ERP integrity."""
     guard()
     if (not source.autocommit or source.info.host != '127.0.0.1'
@@ -200,10 +232,9 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
             LEFT JOIN sales_saleconsumption c ON c.item_id=i.id
             WHERE s.stock_operation_id IS NOT NULL GROUP BY s.stock_operation_id,i.id""").fetchall()
     # A concurrent source commit or a partial batch makes the comparison premature.
-    pending = source.execute("""SELECT EXISTS (
-        SELECT FROM pg_logical_slot_peek_binary_changes(
-            %s,NULL,NULL,'proto_version','1','publication_names','lab_pub')
-        WHERE lsn > %s::pg_lsn AND get_byte(data,0)=67)""", (slot, checkpoint)).fetchone()[0]
+    pending, lag = queue_metrics(source, slot, checkpoint)
+    if metrics is not None:
+        metrics.update(pending=pending, lag_seconds=lag)
     if pending:
         return None
     with connection.cursor() as cur:

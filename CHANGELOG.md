@@ -697,3 +697,5 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 3.0 — Importação sintética de comissões, estornos e compensações, com conferência dos títulos e dos demonstrativos (ADR 0153).
 
 3.0 — Histórico de auditoria com origem, identificação do autor, proteção de registros locais e retomada após conflito em laboratório (ADR 0154).
+
+3.0 — Painel distingue fila vazia, fila pendente e medição indisponível após falha. Ensaio de leitura parcial e drenagem (ADR 0155).
