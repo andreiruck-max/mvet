@@ -181,7 +181,7 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
     linked = {}
     extra = (TABLES if channels else {}) | (CATALOG if catalog else {}) | (LEDGER if ledger else {}) | (SALES if sales else {})
     def comparison_columns(columns):
-        return ','.join(f'{c}::text' if c in ('category_snapshot','fiscal_components','tax_snapshot','commission_installments','before','after','before_snapshot','after_snapshot') else c for c in columns)
+        return ','.join(f'{c}::text' if c in ('rule_snapshot','snapshot','category_snapshot','fiscal_components','tax_snapshot','commission_installments','before','after','before_snapshot','after_snapshot') else c for c in columns)
 
     if extra:
         for table, columns in extra.items():

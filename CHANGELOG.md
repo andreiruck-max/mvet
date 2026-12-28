@@ -689,3 +689,5 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 3.0 — Captura isolada de contas e recebíveis, principal liquidado, juros, desconto, estorno e transferência.
 
 3.0 — Ensaio de compras de estoque, parcelas, revisões de títulos, baixa parcial, estorno e cancelamento (ADR 0150).
+
+3.0 — Laboratório de despesas diretas, compras sem estoque, revisão de competência, ST e DIFAL com conferência na DRE individual (ADR 0151).
