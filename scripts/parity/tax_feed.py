@@ -5,6 +5,7 @@ from django.db import connection, IntegrityError, ProgrammingError
 
 from apps.core.transition import TransitionFailure
 from .cdc_lab import transactions
+from .audit_feed import AUDIT, verify_audit, reserve_ids
 from .commission_feed import LINK
 from .purchase_feed import SUPPLIER
 from .sales_feed import SALES, destination, apply_event, mapped, verify_sales
@@ -106,6 +107,9 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
                     continue
                 cur.execute('SET CONSTRAINTS ALL DEFERRED')
                 pending_revisions = {}
+                if sales:
+                    reserve_ids(cur, max((int(new[0]) for table, _, new in events
+                                          if table == AUDIT and new), default=None))
                 for table, old, new in events:
                     if table in SALES:
                         counts[apply_event(cur, table, old, new, source.info.dbname, position, pending_revisions)] += 1
@@ -208,6 +212,9 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
         if cur.fetchall() != expected:
             raise TransitionFailure('integrity', checkpoint)
         for table, rows in linked.items():
+            if table == AUDIT:
+                verify_audit(cur, source.info.dbname, checkpoint, rows)
+                continue
             rows = [translate(table, row, checkpoint, source.info.dbname) for row in rows]
             if table in SALES:
                 rows = [mapped(table, row, source.info.dbname, checkpoint) for row in rows]

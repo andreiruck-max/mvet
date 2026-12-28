@@ -621,3 +621,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Capturar o livro de comissões, conferir compensações e exportar demonstrativos sintéticos (ADR 0153).
 - [ ] Comparar o livro integral de comissões, títulos vinculados e DRE no mesmo ponto de captura.
+
+- [x] Importar trilha de auditoria e preservar eventos locais em caso de colisão no laboratório (ADR 0154).
+- [ ] Validar volumetria e vínculos dos autores em restauração isolada autorizada.
