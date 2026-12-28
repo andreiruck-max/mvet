@@ -1,7 +1,7 @@
 """PostgreSQL laboratory adapter. No production provisioning or source writes."""
 import os
 
-from django.db import connection, IntegrityError
+from django.db import connection, IntegrityError, ProgrammingError
 
 from apps.core.transition import TransitionFailure
 from .cdc_lab import transactions
@@ -102,6 +102,7 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
                 cur.execute('SELECT %s::pg_lsn <= %s::pg_lsn', (position, checkpoint))
                 if cur.fetchone()[0]:
                     continue
+                cur.execute('SET CONSTRAINTS ALL DEFERRED')
                 pending_revisions = {}
                 for table, old, new in events:
                     if table in SALES:
@@ -124,8 +125,15 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
                     verify_ledger(cur, position)
                 if sales:
                     verify_sales(cur, position)
+                try:
+                    cur.execute('SET CONSTRAINTS ALL IMMEDIATE')
+                except ProgrammingError as exc:
+                    if getattr(exc.__cause__, 'sqlstate', None) != 'P0001':
+                        raise
+                    raise TransitionFailure('integrity', position, 1) from exc
                 checkpoint = position
             cur.execute('SET CONSTRAINTS ALL IMMEDIATE')
+            cur.execute('SET CONSTRAINTS ALL DEFERRED')
     except IntegrityError as exc:
         raise TransitionFailure('integrity', position, 1) from exc
     except ValueError as exc:

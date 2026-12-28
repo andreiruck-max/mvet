@@ -16,6 +16,10 @@ CORRECTION = 'sales_salecorrection'
 REVISIONS = {TAX: ('mvet.tax_revision','change_id'),
              COST: ('mvet.sale_cost_revision','key'),
              CORRECTION: ('mvet.sale_correction','key')}
+ACCOUNT = 'finance_financialaccount'
+TITLE = 'finance_financialtitle'
+OPERATION = 'finance_financialoperation'
+ENTRY = 'finance_financialentry'
 SALES = {
     SALE: tuple("""id key creation_fingerprint revision date invoice_number invoice_series products_amount
         discount shipping_received shipping_paid fees difal commission other_costs tax_override tax_reason
@@ -30,9 +34,16 @@ SALES = {
     RATE: tuple('id effective_from rate base reason created_at actor_id rule_id'.split()),
     TAX: tuple('id before_amount after_amount before_snapshot after_snapshot sale_id change_id'.split()),
     COST: tuple('id key created_at reason before_revision before_adjustment after_adjustment before after actor_id sale_id'.split()),
+    ACCOUNT: tuple('id name institution kind opening_balance opening_date active created_at'.split()),
+    TITLE: tuple('''id key fingerprint direction description counterparty date due_date amount settled category
+        opening notes status created_at revision source external_id account_id actor_id purchase_installment_id sale_id'''.split()),
+    OPERATION: tuple('''id key fingerprint kind status date description principal interest discount actual created_at
+        actor_id reversal_of_id title_id'''.split()),
+    ENTRY: ('id','amount','account_id','operation_id'),
     CORRECTION: tuple('id key created_at reason before_revision before after actor_id sale_id'.split()),
 }
-PARENTS = {'change_id': RATE, 'location_id': LOCATION, 'channel_id': CHANNEL, 'commission_payee_id': PAYEE,
+PARENTS = {'account_id': ACCOUNT, 'title_id': TITLE, 'operation_id': OPERATION, 'reversal_of_id': OPERATION,
+           'change_id': RATE, 'location_id': LOCATION, 'channel_id': CHANNEL, 'commission_payee_id': PAYEE,
            'stock_operation_id': OP, 'return_operation_id': OP, 'product_id': PRODUCT,
            'sale_id': SALE, 'movement_id': MOVE, 'item_id': ITEM}
 
@@ -41,7 +52,7 @@ def prepare_sales():
     from .tax_feed import guard
     guard()
     with connection.cursor() as cur:
-        for table in (SALE, ITEM, EXTRA):
+        for table in (SALE, ITEM, EXTRA, ACCOUNT, TITLE, OPERATION):
             cur.execute(f"""CREATE TRIGGER lab_sale_lock BEFORE UPDATE OR DELETE ON {table}
                             FOR EACH ROW EXECUTE FUNCTION lab_channel_guard()""")
 
@@ -72,13 +83,15 @@ def write_sale(table, old, new, database, position):
     new = mapped(table, new, database, position)
     key = (old or new)[0]
     conflict = TransitionFailure('conflict', position, 1)
-    if (old and table in (USE, RATE, *REVISIONS)) or (not new and table == SALE) or (new and new[0] != key):
+    if (old and table in (USE, RATE, ENTRY, *REVISIONS)) or (not new and table in (SALE, TITLE, OPERATION, ACCOUNT)) or (new and new[0] != key):
         raise conflict
     with connection.cursor() as cur:
         if new:
             for field, value in zip(fields, new):
                 if value is None:
                     continue
+                if field == 'purchase_installment_id':
+                    raise conflict
                 if field in PARENTS:
                     cur.execute('SELECT 1 FROM lab_imported WHERE relation=%s AND id=%s', (PARENTS[field], value))
                 elif field in ('tax_rule_id','rule_id'):
@@ -96,6 +109,9 @@ def write_sale(table, old, new, database, position):
                 raise conflict
         cur.execute("SET LOCAL mvet.lab_apply='on'")
         if not old:
+            if table == TITLE:
+                fields = (*fields, 'receipt_plan')
+                new = (*new, '[]')
             cur.execute(f"INSERT INTO {table} ({','.join(fields)},company_id) "
                         f"VALUES ({','.join(['%s']*len(fields))},1) ON CONFLICT DO NOTHING", new)
             if not cur.rowcount:
@@ -138,6 +154,16 @@ def snapshot_sales(copy, position):
 
 
 def verify_sales(cur, position):
+    cur.execute("""SELECT t.id FROM finance_financialtitle t
+        LEFT JOIN finance_financialoperation o ON o.title_id=t.id AND o.company_id=1
+            AND o.kind='SETTLEMENT' AND o.status='POSTED'
+        LEFT JOIN finance_financialoperation r ON r.reversal_of_id=o.id AND r.company_id=1
+        WHERE t.company_id=1 AND t.id IN (SELECT id FROM lab_imported WHERE relation='finance_financialtitle')
+        GROUP BY t.id HAVING t.settled<>coalesce(sum(o.principal) FILTER(WHERE r.id IS NULL),0)
+            OR (t.status='CANCELLED' AND t.settled<>0) LIMIT 1""")
+    if cur.fetchone():
+        raise TransitionFailure('integrity', position)
+
     cur.execute("""SELECT s.id FROM sales_sale s
         LEFT JOIN inventory_stockoperation issue ON issue.id=s.stock_operation_id
         LEFT JOIN inventory_stockoperation ret ON ret.id=s.return_operation_id
