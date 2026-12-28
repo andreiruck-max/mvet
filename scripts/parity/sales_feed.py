@@ -8,6 +8,7 @@ from .ledger_feed import OP, MOVE
 SALE = 'sales_sale'
 ITEM = 'sales_saleitem'
 USE = 'sales_saleconsumption'
+EXTRA = 'sales_saleextracost'
 SALES = {
     SALE: tuple("""id key creation_fingerprint revision date invoice_number invoice_series products_amount
         discount shipping_received shipping_paid fees difal commission other_costs tax_override tax_reason
@@ -18,6 +19,7 @@ SALES = {
         commission_installments""".split()),
     ITEM: tuple('id quantity sku_snapshot name_snapshot unit_cost cmv product_id sale_id'.split()),
     USE: ('id','movement_id','item_id'),
+    EXTRA: ('id','name','amount','sale_id'),
 }
 PARENTS = {'location_id': LOCATION, 'channel_id': CHANNEL, 'commission_payee_id': PAYEE,
            'stock_operation_id': OP, 'return_operation_id': OP, 'product_id': PRODUCT,
@@ -28,7 +30,7 @@ def prepare_sales():
     from .tax_feed import guard
     guard()
     with connection.cursor() as cur:
-        for table in (SALE, ITEM):
+        for table in (SALE, ITEM, EXTRA):
             cur.execute(f"""CREATE TRIGGER lab_sale_lock BEFORE UPDATE OR DELETE ON {table}
                             FOR EACH ROW EXECUTE FUNCTION lab_channel_guard()""")
 
@@ -119,6 +121,8 @@ def snapshot_sales(copy, position):
             write_sale(table, None, values, copy.info.dbname, position)
     for draft, values in final:
         write_sale(SALE, draft, values, copy.info.dbname, position)
+    with connection.cursor() as cur:
+        verify_sales(cur, position)
 
 
 def verify_sales(cur, position):
@@ -132,5 +136,12 @@ def verify_sales(cur, position):
             OR (ret.id IS NOT NULL AND (s.status<>'CANCELLED' OR issue.id IS NULL
                 OR ret.kind<>'SALE_RETURN' OR ret.reversal_of_id IS DISTINCT FROM issue.id)))
         LIMIT 1""")
+    if cur.fetchone():
+        raise TransitionFailure('integrity', position)
+
+    cur.execute("""SELECT s.id FROM sales_sale s
+        LEFT JOIN sales_saleextracost e ON e.sale_id=s.id AND e.company_id=s.company_id
+        WHERE s.company_id=1 AND s.id IN (SELECT id FROM lab_imported WHERE relation='sales_sale')
+        GROUP BY s.id HAVING s.extra_costs_total<>coalesce(sum(e.amount),0) LIMIT 1""")
     if cur.fetchone():
         raise TransitionFailure('integrity', position)

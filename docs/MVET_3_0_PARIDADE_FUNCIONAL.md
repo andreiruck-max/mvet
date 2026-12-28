@@ -210,3 +210,5 @@ Complemento da ADR 0146 após #240 — validação de CMV por item e consumo ori
 
 ### ADR 0147 — Vendas
 Após #241, o laboratório cobre snapshot e eventos das três tabelas de venda, itens e consumos. O teste verifica CMV, contribuição, vínculos e ausência de criação autônoma de títulos. Homologação dos demais efeitos contábeis e financeiros pendente.
+
+Complemento do #242 — captura de taxas extras e conferência exata do total da venda, incluindo rejeição de um centavo de divergência.

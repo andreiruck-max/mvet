@@ -382,6 +382,8 @@ class CatalogScenario:
                     return result
 
                 if sales:
+                    if invalid:
+                        return sales_scenario.inconsistent_cost(self, src, state, run)
                     return sales_scenario.exercise(self, src, state, run)
                 if ledger:
                     return ledger_scenario.exercise(self, src, state, run, invalid=invalid)
@@ -496,3 +498,8 @@ class InvalidReversal(CatalogScenario, TestCase):
 class SalesStream(CatalogScenario, TestCase):
     def test_sale_snapshot_cancel_and_confirm(self):
         self.exercise_catalog(inconsistent=False, ledger=True, sales=True)
+
+
+class InconsistentSaleCost(CatalogScenario, TestCase):
+    def test_cent_difference_blocks_whole_sale(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, invalid=True)
