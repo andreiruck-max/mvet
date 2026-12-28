@@ -627,3 +627,6 @@ Implementada a conferência de extrato da Agro por conexão, com atualização e
 
 - [x] Medir pendências e atraso de transações confirmadas no laboratório (ADR 0155).
 - [ ] Medir o custo da leitura da fila em grande volume e validar a supervisão contínua.
+
+- [x] Ensaiar leitura periódica, drenagem e retomada após perda da confirmação (ADR 0156).
+- [ ] Validar o leitor contínuo com todos os domínios reunidos e supervisionar reinícios e retenção do WAL.

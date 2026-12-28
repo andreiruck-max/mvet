@@ -236,3 +236,6 @@ Origem 1f5bdaa. AuditStream preserva os eventos da origem e os registros locais 
 
 ### ADR 0155 — Monitoramento após #250
 Recurso do 3.0 para a transição. DurableTaxFeed confere contagem de eventos, atraso por confirmação da origem e drenagem. Sem alteração no 2.0. A verificação global continua independente.
+
+### ADR 0156 — Leitura periódica após #251
+Recurso exclusivo do laboratório 3.0. DurableTaxFeed verificou drenagem automática, falha de conexão, reprocessamento e confirmação perdida sem duplicar atualizações. Sem alteração na origem 1f5bdaa. Ensaio contínuo integrado pendente.
