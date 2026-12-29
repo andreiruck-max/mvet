@@ -275,3 +275,39 @@ class AgroExpenseTests(Fixture, TestCase):
     def test_no_access_without_multi_company_feature(self):
         for path in [self.new, self.flow, reverse('group_cash'), reverse('agro_expenses')]:
             self.assertEqual(self.client.get(path).status_code, 403)
+
+    def test_pay_remaining_on_due_date_without_duplicate(self):
+        due = self.today + timedelta(days=5)
+        expense = self.create(due_date=due)
+        self.settle(expense)
+        title = expense.title
+        url = reverse('agro_payment', args=[title.pk])
+        self.assertContains(self.client.get(url), 'Pagar no vencimento')
+        data = dict(company='2', action='pay', account=self.bank.pk, revision=title.revision)
+        self.assertRedirects(self.client.post(url, data), url)
+        self.assertContains(self.client.post(url, data), 'Pagamento não registrado')
+        title.refresh_from_db()
+        self.assertEqual(title.remaining, 0)
+        self.assertEqual(title.operations.count(), 2)
+        op = title.operations.get(date=due)
+        self.assertEqual((op.company_id, op.actual), (2, 60))
+        self.assertEqual(op.entries.get().account_id, self.bank.pk)
+        self.assertFalse(FinancialEntry.objects.filter(company_id=1).exists())
+        self.assertFalse(hasattr(title, 'due_payment'))
+
+    def test_due_refuses_wrong_owner_old_revision_and_overdue(self):
+        title = self.create().title
+        url = reverse('agro_payment', args=[title.pk])
+        data = dict(company='2', action='pay', account=self.bank.pk, revision=title.revision)
+        self.assertEqual(self.client.post(url, dict(data, company='1')).status_code, 409)
+        for change in [dict(action='cancel'), dict(key=uuid4()), dict(action=['pay','pay'])]:
+            self.assertEqual(self.client.post(url, dict(data, **change)).status_code, 409)
+        for change in [dict(account=self.account.pk), dict(revision=99)]:
+            self.assertContains(self.client.post(url, dict(data, **change)), 'Pagamento não registrado')
+        from unittest.mock import patch
+        with patch('django.utils.timezone.localdate', return_value=self.today + timedelta(days=1)):
+            self.assertNotContains(self.client.get(url), 'Pagar no vencimento')
+            self.assertContains(self.client.post(url, data), 'Pagamento não registrado')
+        self.select('1')
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.assertFalse(title.operations.exists())

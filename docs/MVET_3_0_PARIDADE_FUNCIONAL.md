@@ -275,3 +275,9 @@ Referência consultada em 28/12/2026 `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`.
 ### 28/12/2026 — Cobertura do histórico de inventário
 
 Origem 2.0 em 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. ADR 0166. InventoryHistoryStream passou em PostgreSQL sintético e os dois testes de classificação e ordem de colunas passaram. Dos 79 modelos tabulares da aplicação, 54 têm contrato no laboratório, incluindo quatro arquivados. A verificação da referência e das colunas complementa a revisão funcional dos PRs.
+
+### 28/12/2026 — Pagamento no vencimento da Agro
+
+Referência da main em 1f5bdaacc3941f3f66323458bb2a3999cedca4dd, apps/finance/due_payments.py. ADR 0167. Liquidação do saldo na data do vencimento com conta e contexto da Agro. Passaram 21 testes locais de despesas da Agro e pagamento no vencimento. Sem reativar a fila legada no laboratório.
+
+O PR #262 integrou a cobertura de inventário (ADR 0166) em 8ff031c837154e6a208eced7953ec9beac43f2cd. Regressão de 1.209 testes, dos quais 71 executados separadamente, e três origens históricas aprovadas.

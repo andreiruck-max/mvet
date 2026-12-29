@@ -723,3 +723,7 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 ### 28/12/2026 — Laboratório 3.0
 
 Leitura por nome das colunas replicadas, controle da cobertura do esquema e preservação do histórico de abertura e conciliação sem recalcular saldos (ADR 0166).
+
+### 28/12/2026 — Financeiro da Agro
+
+A opção Pagar no vencimento registra o saldo restante na data do vencimento sem enviar ordem ao banco (ADR 0167).
