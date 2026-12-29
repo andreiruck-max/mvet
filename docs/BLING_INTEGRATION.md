@@ -184,3 +184,10 @@ Financeiro → Atualizar todas as contas Bling solicita nova leitura, reutilizan
 O saldo Bling usa a abertura informada mais os movimentos publicados. Diferença positiva significa saldo MVet maior. A marca verde exige cobertura contínua, abertura e consulta de hoje com menos de uma hora. Igualdade anterior aparece separadamente. Uma consulta histórica bem-sucedida não renova a cobertura de hoje. Saldo conferido não comprova conciliação individual. As telas distinguem fila, histórico incompleto, falha e divergência. Valores de títulos, despesas, caixa e saldos de abertura não são ajustados pela consulta.
 
 Mercado Pago e carteiras de maior volume entram primeiro na fila. O processamento alterna páginas, respeita o intervalo do cliente Bling e pausa as consultas bancárias da mesma conexão em HTTP 429 por pelo menos cinco minutos, considerando Retry-After em segundos. Três falhas consecutivas na página encerram a tentativa. O ciclo horário tenta novamente. A publicação em lotes é atômica e mantém o último extrato válido durante falhas.
+
+## Cópia histórica do MVet 3.0
+
+No ensaio, a conexão mantém sua identidade para preservar os vínculos da Mercadovet.
+A autorização não acompanha a identidade. O cache é descartável e consultas
+incompletas bloqueiam a preparação. O histórico publicado de conferência permanece
+separado das páginas temporárias. Ver ADR 0175.

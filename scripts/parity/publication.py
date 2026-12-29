@@ -1,11 +1,9 @@
 """Read only catalog metadata before opening a synthetic replication batch."""
 from apps.core.transition import TransitionFailure
 
-EXCLUDED = frozenset({
-    'integrations_blingconnection',
-    'integrations_blingbankstaging',
-    'integrations_blingcomparisoncache',
-})
+from .bling_copy import COPY_ONLY
+
+EXCLUDED = frozenset(COPY_ONLY)
 
 
 def check_publication(source, expected, position):

@@ -318,3 +318,13 @@ Referência 1f5bdaacc3941f3f66323458bb2a3999cedca4dd, sobre o PR #269. ADR 0174.
 A fila pendente adia a leitura integral de comparação. Passaram os 33 testes locais,
 incluindo uma gravação concorrente durante a conferência e o ensaio de 5.250 eventos.
 Mantidos os 76 contratos de laboratório e as três exclusões do Bling.
+
+### 29/12/2026 — Tratamento das três tabelas Bling
+
+Origem 1f5bdaacc3941f3f66323458bb2a3999cedca4dd, após os PRs #268, #269 e #270.
+ADR 0175. Classificação das 79 tabelas em 51 destinos diretos, 25 arquivos e
+três tratamentos restritos à cópia, sem pendências de classificação. Permanecem
+76 contratos de captura. O ensaio PostgreSQL local confirmou recusa de fila ativa,
+limpeza idempotente, preservação da identidade e bloqueio do esquema multiempresa.
+A regressão histórica confere as três exceções antes e depois das migrations.
+A homologação operacional e o acesso aos arquivos continuam pendentes.

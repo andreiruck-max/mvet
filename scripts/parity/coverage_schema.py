@@ -26,9 +26,12 @@ def contracts():
     return CONTRACT | TABLES | CATALOG | LEDGER | SALES
 
 
-def review(schema, mapped, pending):
+def review(schema, mapped, pending, *, copy_only=None):
+    copy_only = copy_only or {}
+    if copy_only.keys() & (mapped.keys() | pending.keys()):
+        raise ValueError('Tabela de tratamento exclusivo da cópia também classificada para captura ou pendência.')
     overlap = mapped.keys() & pending.keys()
-    expected = pending | mapped
+    expected = pending | mapped | copy_only
     changed = [name for name in schema.keys() & expected.keys()
                if sorted(schema[name]) != sorted(expected[name])]
     problems = {
@@ -46,11 +49,14 @@ def check(schema):
     from .sales_feed import destination
     mapped = contracts()
     pending = json.loads(Path(__file__).with_name('pending_tables.json').read_text())
-    review(schema, mapped, pending)
+    from .bling_copy import COPY_ONLY
+    review(schema, mapped, pending, copy_only=COPY_ONLY)
     archived = sorted(name for name in mapped if destination(name) != name)
     reordered = sorted(name for name in mapped if list(mapped[name]) != schema[name])
     print(f'CDC de laboratório: {len(schema)} tabelas, {len(mapped)} contratos, '
-          f'{len(archived)} destinos de arquivo, {len(pending)} pendentes.')
+          f'{len(archived)} destinos de arquivo, {len(COPY_ONLY)} tratamentos fora da captura, {len(pending)} pendentes.')
     print('Arquivos isolados:', ', '.join(archived))
     print('Ordem física diferente:', ', '.join(reordered) or 'nenhuma')
-    print('Sem contrato:', ', '.join(sorted(pending)))
+    print('Somente na cópia:', ', '.join(sorted(COPY_ONLY)))
+    if pending:
+        raise ValueError('Tabelas pendentes: ' + ', '.join(sorted(pending)))
