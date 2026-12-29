@@ -1,6 +1,7 @@
 ID,Contexto,Situação,PR,Teste,Resultado
-rota.dashboard,Grupo,Ausente,#272,ContextMatrixTests,Middleware bloqueia a tela original
+rota.dashboard,Grupo,Parcialmente implementada,#274,IntercompanyTests.test_group_dashboard_eliminations,Consolidação com suspensão por pendências
 rota.dashboard,Agro 3.0,"Implementada, pendente de homologação",#273,ManualAgroTests.test_dashboard_company,Indicadores segregados
 rota.dashboard_order,Agro 3.0,"Implementada, pendente de homologação",#273,ManualAgroTests.test_dashboard_company,Preferências por usuário e titular
 rota.report_evolution,Agro 3.0,"Implementada, pendente de homologação",#273,ManualAgroTests.test_dashboard_company,Canal e data de corte do titular
 rota.dashboard_api,Agro 3.0,"Implementada, pendente de homologação",#273,ManualAgroTests.test_dashboard_company,Separação de canais
+rota.dashboard_api,Grupo,Parcialmente implementada,#274,IntercompanyTests.test_group_dashboard_requires_both_grants,API independente com permissões por CNPJ

@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Indicadores · Grupo MVet{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><h1>Indicadores do Grupo MVet</h1><p class="muted">Consulta gerencial · Todos os canais</p></div>
+  {% if show_group_dre and start %}<a class="button" href="{% url 'group_dre' %}?start={{ start|date:'Y-m-d' }}&amp;end={{ end|date:'Y-m-d' }}">Conferir DRE e eliminações</a>{% endif %}
+</header>
+{% include 'reporting/filter.html' %}
+{% if rows %}
+  {% if not consolidated %}<p class="notice">Consolidação econômica suspensa. Confira as pendências interempresas na DRE.</p>
+  {% elif provisional %}<p class="notice">Resultado parcial. Há pendências na DRE.</p>{% endif %}
+  <section class="panel table-wrap">
+    <table>
+      <caption>{{ start|date:'d/m/Y' }} a {{ end|date:'d/m/Y' }} · Valores em reais, exceto margem percentual</caption>
+      <thead><tr><th>Indicador</th><th class="numeric">Mercadovet</th><th class="numeric">MVet Agro</th><th class="numeric">Grupo MVet</th></tr></thead>
+      <tbody>{% for row in rows %}
+        <tr><th scope="row">{{ row.label }}</th><td class="numeric">{% if row.primary != None %}{{ row.primary|floatformat:'2g' }}{% else %}—{% endif %}</td>
+          <td class="numeric">{% if row.agro != None %}{{ row.agro|floatformat:'2g' }}{% else %}—{% endif %}</td>
+          <td class="numeric"><strong>{% if row.total != None %}{{ row.total|floatformat:'2g' }}{% else %}—{% endif %}</strong></td></tr>
+      {% endfor %}</tbody>
+    </table>
+    <p class="muted">O resultado e o estoque do Grupo descontam efeitos internos. Compras e obrigações aparecem por titular, sem compensação. Os vencimentos seguem o período selecionado, exceto os atrasados de hoje.</p>
+  </section>
+{% endif %}
+{% endblock %}

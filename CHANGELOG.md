@@ -772,3 +772,8 @@ registro de evidências separado por empresa e Grupo (ADR 0176).
 Indicadores individuais, API, evolução e exportação por canal utilizam o titular
 selecionado. Ordem dos cartões por usuário e empresa com proteção contra troca
 de contexto em outra aba (core.0020, ADR 0177).
+
+### 29/12/2026 — Indicadores do Grupo
+
+Dashboard gerencial e API de consulta do Grupo com eliminação de efeitos
+internos, controle de permissões e suspensão de totais sob pendência (ADR 0178).

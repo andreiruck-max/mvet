@@ -718,5 +718,10 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 ### 29/12/2026 — Dashboard individual (ADR 0177)
 
 - [x] Separar indicadores, API, evolução, exportação por canal e preferências dos dois CNPJs.
-- [ ] Consolidar o Dashboard do Grupo com as eliminações da DRE.
+- [x] Consolidar o Dashboard do Grupo com as eliminações da DRE (ADR 0178).
 - [ ] Conferir navegação e detalhamento de compras externas e obrigações da Agro.
+
+### 29/12/2026 — Painel do Grupo (ADR 0178)
+
+- [x] Exibir valores por titular e consolidar indicadores econômicos com a DRE.
+- [ ] Revisar evolução comercial, canais e personalização da consulta gerencial.

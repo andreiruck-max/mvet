@@ -352,3 +352,11 @@ PDF e Excel por canal segregados por empresa. Testes locais em PostgreSQL com
 saldos diferentes, prejuízo, canais cruzados, aba antiga e revogação. A rota
 genérica de exportação continua restrita na Agro aos indicadores. A consulta
 de compras da Agro e o painel consolidado requerem entregas próprias.
+
+### 29/12/2026 — Etapa 2, Grupo MVet (ADR 0178)
+
+Sobre o PR #273, a tela e a API do Grupo compartilham os cálculos da DRE e
+exigem acesso às duas empresas. No PostgreSQL sintético, 21 testes passaram,
+incluindo pendência fiscal, eliminação de receita, imposto externo, estorno,
+saldo por titular, falta de permissão e bloqueio de POST. O consolidado
+comercial por canal e a evolução do Grupo permanecem em revisão.
