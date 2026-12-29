@@ -1,5 +1,1 @@
-{
-  "integrations_blingbankstaging": ["data", "external_id", "id", "run_id"],
-  "integrations_blingcomparisoncache": ["actor_id", "id", "payload"],
-  "integrations_blingconnection": ["expires_at", "id", "issuer", "last_request_at", "last_sync_at", "tokens"]
-}
+{}

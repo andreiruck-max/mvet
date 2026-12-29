@@ -48,6 +48,9 @@ def seed():
     fixture.pay(tax)
     correct(actor=fixture.actor,item_id=purchase.items.get().pk,category=fixture.fin_category,
             competence=DAY,revision=0,reason='Correção sintética')
+    if os.environ.get('CHECK_CDC_SCHEMA') == '1':
+        from bling_copy_scenario import exercise_copy
+        exercise_copy(fixture)
 
 
 def metrics():
@@ -114,6 +117,8 @@ def run():
             if os.environ.get('CHECK_CDC_SCHEMA') == '1':
                 from scripts.parity.coverage_schema import check
                 check(json.loads((args.evidence / 'schema.json').read_text()))
+                from bling_copy_scenario import verify_upgrade
+                verify_upgrade()
             call_command('check_company_history',compare=baseline)
             actual = json.loads(json.dumps(metrics(),default=str))
             expected = json.loads(output.read_text())

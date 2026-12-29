@@ -698,7 +698,8 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 ### 29/12/2026 — Configurações da origem (ADR 0173)
 
 - [x] Preservar cinco históricos sem aplicar permissões ou agendamentos e validar a publicação antes do consumo.
-- [ ] Definir tratamento das três tabelas excluídas do Bling e homologar o acesso aos 25 arquivos isolados.
+- [x] Tratar as três tabelas do Bling fora da publicação no ensaio de migração (ADR 0175).
+- [ ] Homologar o acesso aos 25 arquivos isolados.
 
 ### 29/12/2026 — Conferência da fila (ADR 0174)
 

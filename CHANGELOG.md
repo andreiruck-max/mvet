@@ -755,3 +755,9 @@ O ensaio de migração preserva cinco históricos de configuração e execução
 ### 29/12/2026 — Conferência da fila
 
 O laboratório adia a leitura integral de comparação enquanto houver eventos pendentes e mede novamente a fila após a leitura (ADR 0174).
+
+### 29/12/2026 — Preparação da cópia Bling
+
+O ensaio preserva a identidade da conexão sem credenciais, descarta cache e páginas
+de consultas falhas encerradas e recusa consultas em andamento. O controle de
+paridade exige tratamento para todas as tabelas inventariadas (ADR 0175).

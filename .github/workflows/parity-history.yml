@@ -54,6 +54,9 @@ jobs:
         run: |
           python manage.py migrate --noinput
           mkdir "$RUNNER_TEMP/history"
+          if [ "$(git rev-parse HEAD)" = "$(git -C ../target rev-parse origin/main)" ]; then
+            export CHECK_CDC_SCHEMA=1
+          fi
           python ../target/scripts/parity/rehearse.py source "$RUNNER_TEMP/history"
       - name: Upgrade the copy and compare original rows and reports
         working-directory: target
