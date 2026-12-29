@@ -735,3 +735,7 @@ Central de notificações e preferências por titular para estoque mínimo, marg
 ### 28/12/2026 — Títulos manuais da Agro
 
 Classificações, edição auditada, liquidações e estornos de títulos próprios da Agro. Migração finance.0022 (ADR 0169).
+
+### 29/12/2026 — Transferências e retiradas (ADR 0170)
+
+Transferências internas previstas ou realizadas e relatório de retiradas da Agro. Migração finance.0023. O extrato da Agro exibe o realizado.

@@ -682,4 +682,4 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 ### 28/12/2026 — Títulos manuais da Agro (ADR 0169)
 
 - [x] Criação, classificação, edição auditada, pagamento, recebimento, cancelamento e estorno de títulos avulsos.
-- [ ] Revisar transferências entre contas bancárias da Agro e a paridade dos relatórios de retiradas.
+- [x] Revisar transferências entre contas bancárias da Agro e a paridade dos relatórios de retiradas (ADR 0170).

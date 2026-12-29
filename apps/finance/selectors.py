@@ -202,10 +202,10 @@ def account_statement(account, start, end, *, category=None):
     return rows, initial
 
 
-def withdrawals(start, end, account_id=None):
+def withdrawals(start, end, account_id=None, *, company_id=1):
     from django.db.models import Q
     from .models import FinancialEntry
-    rows=FinancialEntry.objects.filter(company_id=1,operation__status='POSTED',operation__date__range=(start,end)).filter(
+    rows=FinancialEntry.objects.filter(company_id=company_id,operation__status='POSTED',operation__date__range=(start,end)).filter(
         Q(operation__title__category='WITHDRAWAL') | Q(operation__reversal_of__title__category='WITHDRAWAL'))
     if account_id: rows=rows.filter(account_id=account_id)
     rows=rows.select_related('account','operation__title','operation__reversal_of__title').order_by('-operation__date','-pk')
