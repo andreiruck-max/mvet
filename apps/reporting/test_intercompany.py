@@ -48,6 +48,52 @@ class IntercompanyTests(Fixture, TestCase):
         self.select('group')
         return self.client.get(reverse('group_dre'), self.period)
 
+    def test_group_dashboard_eliminations(self):
+        from apps.finance.models import FinancialAccount
+        url = reverse('group_dashboard')
+        api = reverse('group_dashboard_api')
+        self.assertEqual(self.client.get(url).status_code,403)
+        self.select('group')
+        self.assertContains(self.client.get(url,self.period),'Consolidação econômica suspensa')
+        rows = self.client.get(api,self.period).json()['rows']
+        self.assertIsNone(next(r['total'] for r in rows if r['label']=='Resultado gerencial'))
+        self.select('1')
+        self.assertEqual(self.client.post(self.url,self.tax_data).status_code,302)
+        for pk, amount in ((1,100),(2,30)):
+            FinancialAccount.objects.create(company_id=pk,name='Caixa',kind='BANK',
+                opening_date=timezone.localdate(),opening_balance=amount)
+        self.select('group')
+        before = (FinancialTitle.objects.count(), StockMovement.objects.count())
+        page = self.client.get(url,self.period)
+        self.assertTrue(page.context['consolidated'])
+        rows = {r['label']:r for r in page.context['rows']}
+        self.assertEqual(rows['Resultado gerencial']['total'],D('-2.50'))
+        self.assertEqual(rows['Receita operacional']['total'],0)
+        self.assertIsNone(rows['Margem de contribuição (%)']['total'])
+        self.assertEqual(rows['Estoque atual']['total'],50)
+        self.assertEqual(rows['Caixa realizado hoje · contas ativas']['total'],130)
+        self.assertIsNone(rows['A pagar']['total'])
+        self.assertEqual(self.client.post(url,self.period).status_code,405)
+        self.assertEqual(self.client.get(api,dict(self.period,channel=1)).status_code,400)
+        self.assertEqual(before,(FinancialTitle.objects.count(), StockMovement.objects.count()))
+        transfer(self.actor,self.doc.pk,reverse=True,reason='Estorno integral')
+        restored = self.client.get(url,self.period).context['rows']
+        self.assertEqual(next(r['total'] for r in restored if r['label']=='Resultado gerencial'),0)
+
+    def test_group_dashboard_requires_both_grants(self):
+        from apps.accounts.models import UserCompanyAccess
+        self.client.force_login(self.operator)
+        self.select('group')
+        api = reverse('group_dashboard_api')
+        for pk in (1,2):
+            self.assertEqual(self.client.get(api).status_code,403)
+            grant = UserCompanyAccess.objects.create(user=self.operator,company_id=pk,can_view_group=True,
+                rules={'core.view_dashboard':True,'core.view_finance':pk==1})
+        self.assertEqual([row['label'] for row in self.client.get(api).json()['rows']], ['Receita operacional'])
+        grant.can_view_group=False
+        grant.save()
+        self.assertEqual(self.client.get(api).status_code,403)
+
     def test_tax_elimination_and_undo(self):
         self.assertContains(self.group(), 'Consolidação suspensa')
         self.select('1')

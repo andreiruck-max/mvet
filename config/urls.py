@@ -3,7 +3,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import path, include
 from apps.core import views
-from apps.reporting import views as reports
+from apps.reporting import views as reports, group_dashboard
 from apps.reporting.exports import export
 from apps.notifications import views as notifications
 from apps.accounts.views import AuditedPasswordChangeView
@@ -66,5 +66,7 @@ urlpatterns = [
     path("financeiro/", include("apps.finance.urls")),
     path("api/v1/financeiro/diario/", cash_api, name="cash_api"),
     path("api/v1/indicadores/", reports.dashboard_api, name="dashboard_api"),
+    path("grupo/indicadores/", group_dashboard.dashboard, name="group_dashboard"),
+    path("api/v1/grupo/indicadores/", group_dashboard.dashboard, {'api':True}, name="group_dashboard_api"),
     path("admin/", admin.site.urls),
 ]

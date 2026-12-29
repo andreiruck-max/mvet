@@ -85,7 +85,7 @@ bling_alias bling_agro_review
 bling_decision bling_agro_review
 bling_purchase_decision bling_agro_review
 """.strip().splitlines())
-GROUP = dict(dre='group_dre', finance='group_cash', commissions='group_commissions',
+GROUP = dict(dashboard='group_dashboard', dashboard_api='group_dashboard_api', dre='group_dre', finance='group_cash', commissions='group_commissions',
              products='group_stock', bling_bank_overview='group_bank_status')
 GLOBAL = set('login logout user_access_list employee_new employee_password user_access'.split())
 DASH = {'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
@@ -153,8 +153,9 @@ def route_rows(source, target, tests):
             issue = 'Rota compartilhada apenas para exportar o Dashboard'
             action = 'Validar outros relatórios separadamente'
         if name in DASH:
-            issue = 'Consolidação do Grupo pendente'
-            group = 'Ausente' if name != 'dashboard_order' else 'Sem ordem de cartões do Grupo'
+            issue = 'Grupo em consulta gerencial' if name in GROUP else 'Sem equivalente no Grupo'
+            if name not in GROUP:
+                group = 'Ausente' if name != 'dashboard_order' else 'Sem ordem de cartões do Grupo'
             action = 'Etapa 2. Segregar dados e validar totais e permissões'
         if name in GLOBAL or name == 'django-admin':
             group = 'Global, fora da consolidação'

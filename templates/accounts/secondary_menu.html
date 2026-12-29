@@ -1,4 +1,6 @@
 <a href="{% url 'company_context' %}">Empresas</a>
+{% if show_group_dashboard %}<a href="{% url 'group_dashboard' %}">Indicadores do grupo</a>{% endif %}
+{% if show_agro_dashboard %}<a href="{% url 'dashboard' %}">Indicadores da Agro</a>{% endif %}
 {% if show_agro_dre %}<a href="{% url 'agro_dre' %}">DRE da Agro</a>{% endif %}
 {% if show_group_dre %}<a href="{% url 'group_dre' %}">DRE do grupo</a>{% endif %}
 {% if show_group_commissions %}<a href="{% url 'group_commissions' %}">Comissões do grupo</a>{% endif %}

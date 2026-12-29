@@ -100,3 +100,10 @@ Na seleção de contexto da Agro, abra **Dashboard da MVet Agro**. As consultas 
 ordem dos cartões pertencem ao contexto atual. Reabra a página se outra aba tiver
 mudado a seleção. O canal só filtra indicadores de vendas. A evolução usa a data
 de corte da empresa. Aplique core.0020 na cópia de desenvolvimento (ADR 0177).
+
+## Indicadores do Grupo
+
+Selecione Grupo e abra **Indicadores do grupo**. Confira o resultado pela DRE
+do mesmo período. O caixa considera contas ativas. As obrigações pertencem a
+cada CNPJ. A API de consulta em /api/v1/grupo/indicadores/ segue as mesmas
+permissões e não aceita gravações. Consulte a ADR 0178.

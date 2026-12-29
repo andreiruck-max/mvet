@@ -103,7 +103,7 @@ class CompanyContextMiddleware:
         elif name == 'group_review':
             if scope.group or not request.user.is_superuser or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied
-        elif name in {'group_stock', 'group_dre', 'group_commissions', 'group_bank_status', 'group_cash'}:
+        elif name in {'group_dashboard', 'group_dashboard_api', 'group_stock', 'group_dre', 'group_commissions', 'group_bank_status', 'group_cash'}:
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
         elif name in {'agro_bank_transfers', 'agro_bank_action', 'agro_withdrawals', 'agro_titles', 'agro_title_new', 'agro_title_edit', 'agro_title_cancel', 'agro_purchase_planning', 'agro_commission_closing', 'agro_return', 'agro_commissions', 'agro_commission_channel', 'agro_commission_partner', 'agro_receivables', 'agro_receivable', 'agro_batch_receipts', 'agro_reschedule', 'agro_receive_reverse', 'agro_manual', 'agro_manual_new', 'agro_manual_edit', 'agro_manual_detail',
@@ -185,7 +185,9 @@ def secondary_menu(request, selection):
     if scope.group:
         from apps.inventory.group_stock import stock_columns
         from apps.reporting.company_dre import allowed as can_read_dre
-        return {'show_group_commissions': can_read_group_commissions(request.user, scope),
+        from apps.reporting.group_dashboard import grants
+        return {'show_group_dashboard': 'dashboard' in grants(request.user, scope, menu=True),
+                'show_group_commissions': can_read_group_commissions(request.user, scope),
                 'show_group_cash': can_read_group_cash(request.user, scope),
                 'show_group_stock': bool(stock_columns(request.user, scope)),
                 'show_group_dre': can_read_dre(request.user, scope)}

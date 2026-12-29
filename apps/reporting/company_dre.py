@@ -105,6 +105,7 @@ def project(data, scope):
             amounts = amounts + [adjustment, amounts[-1] + adjustment]
         display.append((label, amounts, subtotal))
     return dict(columns=columns, rows=rows, display=display, combine=combine, conflicts=conflicts,
+                stock_spread=sum(ledger.balances.values(), ZERO) if scope.group else None,
                 consolidated=consolidated, warnings=sorted(warnings), pending=pending, internal=internal,
                 realized=realized, eliminated_revenue=revenue, eliminated_cost=cost,
                 provisional=bool(warnings or conflicts) or any(report['provisional'] for _, report in columns))
