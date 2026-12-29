@@ -673,3 +673,8 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 
 - [x] Confirmar o saldo restante no vencimento de despesas, parcelas Bling e NF interempresa atendidas pela tela de pagamento.
 - [ ] Revisar títulos avulsos e notificações da Agro separadamente.
+
+### 28/12/2026 — Notificações (ADR 0168)
+
+- [x] Central, API, leituras e preferências de alertas operacionais da Agro.
+- [ ] Definir o tratamento das cinco tabelas históricas de notificações na captura, preservando os registros locais.

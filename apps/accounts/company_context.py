@@ -70,6 +70,12 @@ class CompanyContextMiddleware:
                 if request.headers.get('Accept') == 'application/json':
                     return JsonResponse({'message': message}, status=409)
                 return HttpResponse(message, content_type='text/plain; charset=utf-8', status=409)
+        elif name in {'notifications', 'notifications_api', 'notification_read', 'notification_preferences'}:
+            if scope.group or scope.company_ids not in ((1,), (2,)):
+                raise PermissionDenied
+            if request.method == 'POST' and request.POST.getlist('alert_company') != [str(scope.company_ids[0])]:
+                from django.http import HttpResponse
+                return HttpResponse('Empresa alterada. Reabra as notificações.', status=409)
         elif name in {'inventory_reconcile', 'inventory_template', 'stock_pricing', 'product_pricing',
                       'bling_stock_comparison', 'bling_product_catalog', 'product_count', 'agro_inventory'}:
             if scope.group or scope.company_ids not in ((1,), (2,)):
@@ -186,6 +192,7 @@ def secondary_menu(request, selection):
         return request.user.is_superuser or rules.get('core.' + code) is True
 
     return {
+        'show_agro_alerts': allowed('view_stock') or allowed('view_finance') or (allowed('view_sales_report') and allowed('view_margins')),
         'show_agro_dre': allowed('view_dre'),
         'show_agro_bling': allowed('review_bling'),
         'show_agro_accounts': allowed('view_finance'),

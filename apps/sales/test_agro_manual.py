@@ -64,6 +64,20 @@ class ManualAgroTests(Fixture, TestCase):
         self.select('1')
         self.assertEqual(self.client.get(url, params).status_code, 403)
 
+    def test_agro_negative_margin_notification(self):
+        from apps.notifications.services import refresh
+        self.data['products_amount'] = '15'
+        self.create()
+        self.assertRedirects(self.client.post(self.detail, self.post), self.detail)
+        refresh()
+        api = reverse('notifications_api')
+        results = self.client.get(api, {'kind':'MARGIN'}).json()['results']
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]['severity'], 'CRITICAL')
+        self.assertEqual(results[0]['url'], reverse('agro_sales_report'))
+        self.select('1')
+        self.assertEqual(self.client.get(api, {'kind':'MARGIN'}).json()['count'], 0)
+
     def test_lifecycle(self):
         form = self.client.get(self.url).context['form']
         self.assertEqual(form['channel'].value(), self.data['channel'])

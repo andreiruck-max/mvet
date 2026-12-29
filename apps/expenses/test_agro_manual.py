@@ -311,3 +311,16 @@ class AgroExpenseTests(Fixture, TestCase):
         self.select('1')
         self.assertEqual(self.client.post(url, data).status_code, 403)
         self.assertFalse(title.operations.exists())
+
+    def test_agro_due_alert_resolves_on_payment(self):
+        from apps.notifications.services import refresh
+        expense = self.create()
+        self.title_url = reverse('agro_payment', args=[expense.title_id])
+        api = reverse('notifications_api')
+        refresh()
+        results = self.client.get(api, {'kind':'DUE'}).json()['results']
+        self.assertEqual([row['url'] for row in results], [self.title_url])
+        self.settle(expense, principal=100)
+        refresh()
+        self.assertEqual(self.client.get(api, {'kind':'DUE'}).json()['count'], 0)
+        self.assertEqual(self.client.get(api, {'kind':'DUE','state':'resolved'}).json()['count'], 1)
