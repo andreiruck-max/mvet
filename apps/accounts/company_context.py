@@ -85,7 +85,7 @@ class CompanyContextMiddleware:
         elif name in {'group_stock', 'group_dre', 'group_commissions', 'group_bank_status', 'group_cash'}:
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
-        elif name in {'agro_commission_closing', 'agro_return', 'agro_commissions', 'agro_commission_channel', 'agro_commission_partner', 'agro_receivables', 'agro_receivable', 'agro_batch_receipts', 'agro_reschedule', 'agro_receive_reverse', 'agro_manual', 'agro_manual_new', 'agro_manual_edit', 'agro_manual_detail',
+        elif name in {'agro_purchase_planning', 'agro_commission_closing', 'agro_return', 'agro_commissions', 'agro_commission_channel', 'agro_commission_partner', 'agro_receivables', 'agro_receivable', 'agro_batch_receipts', 'agro_reschedule', 'agro_receive_reverse', 'agro_manual', 'agro_manual_new', 'agro_manual_edit', 'agro_manual_detail',
                        'agro_manual_products', 'agro_manual_cost', 'agro_dre', 'agro_needs', 'agro_sales_report', 'agro_sales_configuration', 'agro_sales_configuration_edit', 'agro_tax_change',
                        'agro_expense_new', 'agro_expense_rule_new', 'agro_expense_rule_edit', 'agro_expense_detail',
                        'agro_expense_update', 'agro_expense_classify', 'agro_expense_cancel', 'agro_expense_recurrence',
@@ -186,6 +186,7 @@ def secondary_menu(request, selection):
         'show_agro_channels': allowed('manage_channels'),
         'show_agro_taxes': allowed('manage_taxes'),
         'show_agro_chart': allowed('manage_expense_rules'),
+        'show_agro_planning': allowed('view_stock') and (allowed('operate_purchases') or allowed('view_purchase_reports')),
         'show_agro_intake': allowed('operate_purchases'),
         'show_agro_connection': request.user.is_superuser,
     }
@@ -197,7 +198,10 @@ def template_context(request):
     selection = request.session.get('company_selection', '1') if enabled else '1'
     names = {'1': 'Mercadovet', '2': 'MVet Agro', 'group': 'Grupo MVet'}
     from apps.crm.access import can_operate
-    return {'show_agro_crm': selection == '2' and can_operate(request.user, 2),
+    from apps.inventory.planning import planning_access
+    primary_plan = selection == '1' and getattr(request.user, 'is_active', False) and planning_access(request.user, 1)
+    return {'show_primary_planning': primary_plan,
+            'show_agro_crm': selection == '2' and can_operate(request.user, 2),
             'show_primary_crm': selection == '1' and can_operate(request.user),
             **secondary_menu(request, selection), 'secondary_context': selection != '1',
             'company_context_enabled': enabled, 'company_context_selection': selection,

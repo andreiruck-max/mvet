@@ -654,3 +654,7 @@ Permissões empresariais e filtros históricos implementados. Pendentes titulari
 ## CRM por empresa — ADR 0163
 
 Carteira, distribuição, importação, interação, aprovação e relatórios disponíveis em laboratório nos dois CNPJs. Pendentes homologação de uso e conferência de permissões com usuários autorizados após migração.
+
+## Planejamento de compras — ADR 0164
+
+Planejamento e cotações da Agro disponíveis no laboratório. Pendentes a conciliação de inventário da Agro e a validação da conferência de estoque e preços por empresa.

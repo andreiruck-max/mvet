@@ -6,8 +6,26 @@ from django.db.models import Max, Sum
 from django.utils import timezone
 from apps.purchases.models import PurchaseItem, Supplier
 from .models import StockMovement, StockLocation
-from .selectors import catalog
+from .selectors import _catalog_rows
 from .services import _require_owner
+
+
+def planning_access(actor, company_id, *, export=False):
+    from apps.accounts.company_access import has_company_permission
+    scope = getattr(actor, '_mvet_company_scope', None)
+    if scope is None:
+        from django.conf import settings
+        if company_id != 1 or getattr(settings, 'COMPANY_CONTEXT_ENABLED', False):
+            return False
+        allowed = actor.has_perm
+    else:
+        if scope.group or scope.company_ids != (company_id,):
+            return False
+        def allowed(code):
+            return has_company_permission(actor, company_id, code)
+    return (allowed('core.view_stock') and
+            (allowed('core.operate_purchases') or allowed('core.view_purchase_reports')) and
+            (not export or allowed('core.export_purchases')))
 
 
 class PlanningForm(forms.Form):
@@ -21,20 +39,28 @@ class PlanningForm(forms.Form):
     supplier = forms.ChoiceField(label='Fornecedor da última compra', required=False)
     grouping = forms.ChoiceField(label='Organizar por', choices=[('sku', 'SKU'), ('supplier', 'Fornecedor')], required=False)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, company_id=1, **kwargs):
         super().__init__(*args, **kwargs)
+        suppliers = Supplier.objects.all()
+        if company_id == 2:
+            suppliers = suppliers.filter(purchases__company_id=2, purchases__status='RECEIVED',
+                                         purchases__acquisition_kind='NORMAL').distinct()
         self.fields['supplier'].choices = [('', 'Todos os fornecedores'), ('unknown', 'Sem histórico de fornecedor')] + [
-            (str(s.pk), str(s)) for s in Supplier.objects.all()]
+            (str(s.pk), str(s)) for s in suppliers]
 
     show_excluded = forms.BooleanField(label='Mostrar fora de linha', required=False)
 
 
-def purchase_plan(*, location, zero_days, history_days, coverage_days, q='', show_excluded=False, need='all', supplier='', grouping='sku', today=None, company_id=1):
-    _require_owner(company_id)
+def purchase_plan(*, location, zero_days, history_days, coverage_days, q='', show_excluded=False, need='all', supplier='', grouping='sku', today=None, company_id=1, actor=None):
+    if company_id == 1:
+        _require_owner(company_id, actor)
+    elif company_id != 2 or not planning_access(actor, company_id):
+        from django.core.exceptions import PermissionDenied
+        raise PermissionDenied
     today = today or timezone.localdate()
-    products = list(catalog({'positive': '0', 'q': q}, location,company_id=company_id).filter(kind='SIMPLE'))
+    products = list(_catalog_rows({'positive': '0', 'q': q}, location,company_id=company_id).filter(kind='SIMPLE'))
     ids = [p.pk for p in products]
-    moves = StockMovement.objects.filter(company_id=company_id,location=location, product_id__in=ids)
+    moves = StockMovement.objects.filter(company_id=company_id,operation__company_id=company_id,location=location, product_id__in=ids)
     # Actual recording time is intentional: a backdated adjustment happened now.
     latest = dict(moves.exclude(quantity=0).values('product_id').annotate(last=Max('operation__created_at')).values_list('product_id', 'last'))
     sales = dict(moves.filter(operation__kind='SALE_OUT', operation__reversal__isnull=True,

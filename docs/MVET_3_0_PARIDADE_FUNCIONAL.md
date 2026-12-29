@@ -263,3 +263,7 @@ A Mercadovet preserva a carteira e a herança opcional. O modo multiempresa exig
 ## CRM por empresa — ADR 0163
 
 Referência da main consultada em 28/12/2026 `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`. A migração 0008 preserva o histórico e separa carteiras por titular. Ver apps.crm.test_company_operations para os fluxos por empresa. A consulta deste módulo não altera o marco da auditoria geral.
+
+## Planejamento de compras — ADR 0164
+
+Referência da main consultada em 28/12/2026 `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`. A Agro reutiliza o cálculo de reposição e separa filtros, saldo, mínimo comercial, fornecedores e exportações. Testes em apps.inventory.test_agro_planning e apps.integrations.test_agro_review. O marco da auditoria geral permanece inalterado.

@@ -3,13 +3,16 @@ from django.core.exceptions import ValidationError
 from django.http import HttpResponse
 from django.utils import timezone
 from apps.core.models import Company
-from apps.core.services import require, audit
+from apps.core.services import audit
 from apps.reporting.datasets import Dataset
 from apps.reporting.files import xlsx, pdf
 
 
-def export_plan(request, rows, values):
-    require(request.user, 'core.export_purchases')
+def export_plan(request, rows, values, *, company_id=1):
+    from django.core.exceptions import PermissionDenied
+    from .planning import planning_access
+    if not planning_access(request.user, company_id, export=True):
+        raise PermissionDenied
     file_format = request.GET.get('export')
     if file_format not in ('xlsx', 'pdf'):
         raise ValidationError('Formato de exportação inválido.')
@@ -48,18 +51,20 @@ def export_plan(request, rows, values):
         dataset.headers.append('Fornecedor da última compra')
         for line, row in zip(dataset.rows, rows):
             line.append(str(row['last_purchase'].purchase.supplier) if row['last_purchase'] else 'Sem histórico')
-    company = Company.objects.get(pk=1)
+    company = Company.objects.get(pk=company_id)
     if file_format == 'pdf':
         # Suggested quantities are whole purchase units.
         for row in dataset.rows:
             row[3] = f'{row[3]:,.0f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
-    content = xlsx(dataset, company.name) if file_format == 'xlsx' else pdf(dataset, company.name)
+    issuer = f"{company.name} · CNPJ {company.cnpj}" if company.cnpj else company.name
+    render = xlsx if file_format == 'xlsx' else pdf
+    content = render(dataset, issuer, brand='#14532D' if company_id == 2 else '#1B1C4A')
     audit(request.user, company, 'export_report', after={
         'report': 'purchase_planning', 'format': file_format, 'rows': len(rows),
         'filters': dict(request.GET.lists()), 'scope': scope})
     response = HttpResponse(content, content_type='application/pdf' if file_format == 'pdf'
                             else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = f'attachment; filename="mvet-cotacao-{today.isoformat()}.{file_format}"'
+    response['Content-Disposition'] = f'attachment; filename="mvet-{"agro-" if company_id == 2 else ""}cotacao-{today.isoformat()}.{file_format}"'
     response['Cache-Control'] = 'private, no-store'
     response['X-Content-Type-Options'] = 'nosniff'
     return response
