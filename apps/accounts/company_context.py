@@ -102,7 +102,7 @@ class CompanyContextMiddleware:
         elif name in {'group_stock', 'group_dre', 'group_commissions', 'group_bank_status', 'group_cash'}:
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
-        elif name in {'agro_purchase_planning', 'agro_commission_closing', 'agro_return', 'agro_commissions', 'agro_commission_channel', 'agro_commission_partner', 'agro_receivables', 'agro_receivable', 'agro_batch_receipts', 'agro_reschedule', 'agro_receive_reverse', 'agro_manual', 'agro_manual_new', 'agro_manual_edit', 'agro_manual_detail',
+        elif name in {'agro_titles', 'agro_title_new', 'agro_title_edit', 'agro_title_cancel', 'agro_purchase_planning', 'agro_commission_closing', 'agro_return', 'agro_commissions', 'agro_commission_channel', 'agro_commission_partner', 'agro_receivables', 'agro_receivable', 'agro_batch_receipts', 'agro_reschedule', 'agro_receive_reverse', 'agro_manual', 'agro_manual_new', 'agro_manual_edit', 'agro_manual_detail',
                        'agro_manual_products', 'agro_manual_cost', 'agro_dre', 'agro_needs', 'agro_sales_report', 'agro_sales_configuration', 'agro_sales_configuration_edit', 'agro_tax_change',
                        'agro_expense_new', 'agro_expense_rule_new', 'agro_expense_rule_edit', 'agro_expense_detail',
                        'agro_expense_update', 'agro_expense_classify', 'agro_expense_cancel', 'agro_expense_recurrence',

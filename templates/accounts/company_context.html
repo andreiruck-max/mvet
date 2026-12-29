@@ -12,7 +12,7 @@
 {% if show_agro_channels %}<p><a href="{% url 'agro_sales_configuration' 'canais' %}">Canais de venda da Agro</a></p>{% endif %}
 {% if show_agro_taxes %}<p><a href="{% url 'agro_sales_configuration' 'impostos' %}">Regras tributárias da Agro</a></p>{% endif %}
 {% if show_agro_chart %}<p><a href="{% url 'agro_chart' %}">Plano de contas da Agro</a></p>{% endif %}
-{% if show_agro_accounts %}<p><a href="{% url 'agro_cash_flow' %}">Fluxo de caixa</a>
+{% if show_agro_accounts %}<p><a href="{% url 'agro_titles' %}">Títulos manuais</a> · <a href="{% url 'agro_cash_flow' %}">Fluxo de caixa</a>
 <a href="{% url 'agro_accounts' %}">Contas bancárias da Agro</a></p>{% endif %}
 {% if show_payables or show_agro_accounts %}<p><a href="{% url 'company_payables' %}">Consultar contas a pagar da empresa</a></p>{% endif %}
 {% if show_group_commissions %}<a href="{% url 'group_commissions' %}">Comissões do grupo</a>{% endif %}

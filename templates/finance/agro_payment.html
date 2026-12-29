@@ -3,6 +3,19 @@
  · <a href="{% url 'agro_cash_flow' %}">Fluxo de caixa</a>
 {% if title.source == 'expense' %}{% if perms.core.operate_expenses or perms.core.view_expense_reports %} · <a href="{% url 'agro_expense_detail' title.expense.pk %}">Abrir despesa</a>{% endif %}{% endif %}
 <h1>{{ title.description }}</h1>
+{% if title.source == 'manual' %}
+<a href="{% url 'agro_titles' %}">Títulos manuais</a>
+<p>{{ title.get_direction_display }} · {{ title.get_category_display }} · Origem {{ title.date|date:'d/m/Y' }} · {{ title.notes }}</p>
+{% if title.status == 'OPEN' %}
+{% if user.is_superuser %}<a href="{% url 'agro_title_edit' title.pk %}">Editar ou reclassificar</a>{% endif %}
+{% if not title.settled and perms.core.cancel_financial_titles and perms.core.operate_finance %}
+<details><summary>Cancelar título</summary>
+<form method="post" action="{% url 'agro_title_cancel' title.pk %}">{% csrf_token %}
+<input type="hidden" name="company" value="2"><input type="hidden" name="revision" value="{{ title.revision }}">
+<label>Motivo <input name="reason" maxlength="500" required></label><button>Confirmar cancelamento</button></form></details>
+{% endif %}{% endif %}
+{% for edit in title.edits.all %}<p>{{ edit.created_at }} · {{ edit.actor }} · {{ edit.reason }} · {{ edit.before.category }} → {{ edit.after.category }}</p>{% endfor %}
+{% endif %}
 <p>{{ title.counterparty }} · Vencimento {{ title.due_date|date:'d/m/Y' }} · {{ title.display_status }}</p>
 <p>Valor R$ {{ title.amount }} · Liquidado R$ {{ title.settled }}{% if title.status == 'OPEN' %} · Saldo R$ {{ title.remaining }}{% endif %}</p>
 {% if due_form.errors %}<p class="notice">Pagamento não registrado. Confira o vencimento, a conta e o saldo antes de tentar novamente.</p>{% endif %}
@@ -13,12 +26,12 @@
 <form method="post">{% csrf_token %}<input type="hidden" name="company" value="2">{{ due_form.as_p }}<button>Confirmar pagamento no vencimento</button></form>
 </details>
 {% endif %}
-<h2>Registrar pagamento</h2>
-<form method="post">{% csrf_token %}<input type="hidden" name="company" value="2">{{ form.as_p }}<button>Registrar pagamento</button></form>
+<h2>{% if title.direction == 'PAY' %}Registrar pagamento{% else %}Registrar recebimento{% endif %}</h2>
+<form method="post">{% csrf_token %}<input type="hidden" name="company" value="2">{{ form.as_p }}<button>{% if title.direction == 'PAY' %}Registrar pagamento{% else %}Registrar recebimento{% endif %}</button></form>
 {% endif %}
-<h2>Histórico de pagamentos</h2>
+<h2>{% if title.direction == 'PAY' %}Histórico de pagamentos{% else %}Histórico de recebimentos{% endif %}</h2>
 {% for op in operations %}<article><p>{{ op.date|date:'d/m/Y' }} · R$ {{ op.actual }} · {{ op.actor }}{% for entry in op.entries.all %} · {{ entry.account }}{% endfor %}</p>
 {% if op.reversal %}<p>Estornado em {{ op.reversal.date|date:'d/m/Y' }} · {{ op.reversal.description }}</p>
-{% elif can_reverse %}<form method="post" action="{% url 'agro_payment_reverse' title.pk op.pk %}">{% csrf_token %}<input type="hidden" name="company" value="2">{{ reverse_form.as_p }}<button>Estornar pagamento</button></form>{% endif %}
+{% elif can_reverse %}<form method="post" action="{% url 'agro_payment_reverse' title.pk op.pk %}">{% csrf_token %}<input type="hidden" name="company" value="2">{{ reverse_form.as_p }}<button>{% if title.direction == 'PAY' %}Estornar pagamento{% else %}Estornar recebimento{% endif %}</button></form>{% endif %}
 </article>{% empty %}<p>Nenhum pagamento registrado.</p>{% endfor %}
 {% endblock %}

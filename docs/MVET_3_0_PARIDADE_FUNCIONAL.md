@@ -287,3 +287,7 @@ O PR #262 integrou a cobertura de inventário (ADR 0166) em 8ff031c837154e6a208e
 Referência da main em 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. ADR 0168. Estoque mínimo, margem e vencimentos com titulares independentes, permissões, leituras e preferências por empresa. Em PostgreSQL de laboratório, 31 testes aprovados e um teste de navegador separado. A configuração geral permanece única. A migração histórica das notificações por CDC continua pendente.
 
 PR #263 integrado em 9aa2d3c063fa13889d403b5a6da4ce2a52fa79b0. A regressão do pagamento no vencimento foi aprovada antes da integração.
+
+### 28/12/2026 — Títulos manuais da Agro
+
+Main 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. Serviços de títulos manuais, classificações e edição do Financeiro adaptados para o segundo CNPJ. ADR 0169. Integração com o PR #264 para alertas dos títulos a receber. Regressão local em PostgreSQL com 129 aprovados e oito testes de navegador separados. Seis cenários específicos passaram, incluindo o encaminhamento de alertas. Não habilita migração real.

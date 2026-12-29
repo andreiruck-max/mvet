@@ -53,7 +53,7 @@ def destination(notification, titles=None):
         from apps.finance.models import FinancialTitle
         title = (titles.get(notification.entity_id) if titles is not None else
                  FinancialTitle.objects.filter(company_id=2, pk=notification.entity_id).first())
-        if title and title.direction == 'PAY':
+        if title and (title.direction == 'PAY' or title.source == 'manual'):
             return reverse('agro_payment', args=[title.pk])
         if title and title.sale_id:
             return reverse('agro_receivable', args=[title.sale_id])

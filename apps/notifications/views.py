@@ -28,7 +28,7 @@ def listing(request):
     titles = {}
     if due_ids:
         from apps.finance.models import FinancialTitle
-        titles = FinancialTitle.objects.filter(company_id=2).only('direction', 'sale_id').in_bulk(due_ids)
+        titles = FinancialTitle.objects.filter(company_id=2).only('direction', 'sale_id', 'source').in_bulk(due_ids)
     for obj in page:
         obj.destination = destination(obj, titles)
     return page
