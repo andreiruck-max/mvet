@@ -443,7 +443,7 @@ def agro_accounts(request, pk=None):
 
 def agro_payment_title(request, pk):
     services.require_payment_context(request.user, 2)
-    return get_object_or_404(Title, Q(source='group_invoice') | Q(source='expense', expense__company_id=2) | Q(
+    return get_object_or_404(Title, Q(source='manual') | Q(source='group_invoice') | Q(source='expense', expense__company_id=2) | Q(
         source='purchase', purchase_installment__purchase__status__in=('ORDERED', 'RECEIVED'),
         purchase_installment__purchase__source='bling'), company_id=2, pk=pk)
 
@@ -459,7 +459,7 @@ def agro_payment(request, pk):
     due = post is not None and 'action' in post
     if due and (post.getlist('action') != ['pay'] or 'key' in post or 'principal' in post):
         return HttpResponse('Ação inválida. Reabra o título.', status=409)
-    if post is not None and (due or title.source == 'expense') and post.getlist('company') != ['2']:
+    if post is not None and (due or title.source in ('expense', 'manual')) and post.getlist('company') != ['2']:
         return HttpResponse('Confira a empresa e reabra o título.', status=409)
     initial = {'revision': title.revision,
                'account': title.account_id if title.account_id and title.account.active else None}
@@ -469,9 +469,10 @@ def agro_payment(request, pk):
     accounts = Account.objects.filter(company_id=2, active=True)
     form.fields['account'].queryset = accounts
     due_form.fields['account'].queryset = accounts
-    permissions = ['core.operate_finance', 'core.pay_titles']
+    payment = title.direction == 'PAY'
+    permissions = ['core.operate_finance', 'core.pay_titles' if payment else 'core.receive_titles']
     can_pay = request.user.has_perms(permissions)
-    can_due = can_pay and all(has_company_permission(request.user, 2, perm) for perm in permissions)
+    can_due = payment and can_pay and all(has_company_permission(request.user, 2, perm) for perm in permissions)
     if post is not None:
         if not can_pay or (due and not can_due):
             raise PermissionDenied
@@ -488,7 +489,7 @@ def agro_payment(request, pk):
                 error(active, exc)
             else:
                 messages.success(request, f'Pagamento registrado na Agro em {title.due_date:%d/%m/%Y}.'
-                                 if due else 'Pagamento registrado na Agro.')
+                                 if due else ('Pagamento registrado na Agro.' if payment else 'Recebimento registrado na Agro.'))
                 return redirect('agro_payment', pk=pk)
     operations = title.operations.select_related('reversal').prefetch_related('entries__account')
     return render(request, 'finance/agro_payment.html', {'title': title, 'form': form,
@@ -501,7 +502,7 @@ def agro_payment(request, pk):
 @require_POST
 def agro_payment_reverse(request, pk, operation_id):
     title = agro_payment_title(request, pk)
-    if title.source == 'expense' and request.method == 'POST' and request.POST.getlist('company') != ['2']:
+    if title.source in ('expense', 'manual') and request.method == 'POST' and request.POST.getlist('company') != ['2']:
         return HttpResponse('Confira a empresa e reabra o título.', status=409)
     if not request.user.has_perms(['core.operate_finance', 'core.reverse_finance']):
         raise PermissionDenied
@@ -513,7 +514,7 @@ def agro_payment_reverse(request, pk, operation_id):
         except ValidationError as exc:
             messages.error(request, ' '.join(exc.messages))
         else:
-            messages.success(request, 'Pagamento estornado na Agro.')
+            messages.success(request, 'Pagamento estornado na Agro.' if title.direction == 'PAY' else 'Recebimento estornado na Agro.')
     else:
         messages.error(request, 'Informe a data e o motivo do estorno.')
     return redirect('agro_payment', pk=pk)
@@ -663,3 +664,60 @@ def _export_agro_cash(request, data, days, fmt):
     response['Content-Disposition'] = f'attachment; filename="agro-fluxo-{mode}-{days[-1]["date"]}.{fmt}"'
     response['X-Content-Type-Options'] = 'nosniff'
     return response
+
+
+@login_required
+@require_GET
+def agro_titles(request):
+    services.require_payment_context(request.user, 2)
+    form = forms.FilterForm(request.GET or {'status': 'pending'})
+    form.fields['account'].queryset = Account.objects.filter(company_id=2)
+    rows = selectors.titles(form.cleaned_data, company_id=2).filter(source='manual') if form.is_valid() else Title.objects.none()
+    return render(request, 'finance/agro_titles.html', {'form': form, 'page': Paginator(rows, 30).get_page(request.GET.get('page'))})
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def agro_title_form(request, pk=None):
+    from . import editing
+    services.require_payment_context(request.user, 2)
+    if pk is not None:
+        editing.master(request.user)
+    elif not request.user.has_perms(['core.operate_finance', 'core.create_financial_titles']):
+        raise PermissionDenied
+    post = request.POST if request.method == 'POST' else None
+    if post is not None and post.getlist('company') != ['2']:
+        return HttpResponse('Empresa alterada. Reabra o título.', status=409)
+    title = get_object_or_404(Title, pk=pk, company_id=2, source='manual', status='OPEN') if pk is not None else Title(company_id=2)
+    form = (forms.TitleEditForm if pk is not None else forms.TitleForm)(post, instance=title)
+    form.fields['account'].queryset = Account.objects.filter(Q(active=True) | Q(pk=title.account_id), company_id=2)
+    if post is not None and form.is_valid():
+        data = dict(form.cleaned_data)
+        try:
+            if pk is None:
+                title = services.create_title(actor=request.user, key=data.pop('key'), data=data, company_id=2)
+            else:
+                title = editing.edit_title(actor=request.user, pk=pk, revision=data.pop('revision'),
+                    reason=data.pop('reason'), data=data, company_id=2)
+        except (ValidationError, IntegrityError) as exc:
+            error(form, exc)
+        else:
+            return redirect('agro_payment', pk=title.pk)
+    return render(request, 'finance/agro_titles.html', {'form':form, 'editing':True, 'pk':pk})
+
+
+@login_required
+@require_POST
+def agro_title_cancel(request, pk):
+    services.require_payment_context(request.user, 2)
+    if request.POST.getlist('company') != ['2']:
+        return HttpResponse('Empresa alterada. Reabra o título.', status=409)
+    title = get_object_or_404(Title, pk=pk, company_id=2, source='manual')
+    if request.POST.getlist('revision') != [str(title.revision)]:
+        return HttpResponse('Reabra o título atualizado.', status=409)
+    try:
+        services.cancel_title(actor=request.user, pk=pk, reason=request.POST.get('reason', ''),
+                              company_id=2, revision=title.revision)
+    except ValidationError as exc:
+        messages.error(request, ' '.join(exc.messages))
+    return redirect('agro_payment', pk=pk)

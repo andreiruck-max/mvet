@@ -672,9 +672,14 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 ### 28/12/2026 — Financeiro da Agro (ADR 0167)
 
 - [x] Confirmar o saldo restante no vencimento de despesas, parcelas Bling e NF interempresa atendidas pela tela de pagamento.
-- [ ] Revisar títulos avulsos e notificações da Agro separadamente.
+- [x] Revisar títulos avulsos e notificações da Agro separadamente (ADRs 0168 e 0169).
 
 ### 28/12/2026 — Notificações (ADR 0168)
 
 - [x] Central, API, leituras e preferências de alertas operacionais da Agro.
 - [ ] Definir o tratamento das cinco tabelas históricas de notificações na captura, preservando os registros locais.
+
+### 28/12/2026 — Títulos manuais da Agro (ADR 0169)
+
+- [x] Criação, classificação, edição auditada, pagamento, recebimento, cancelamento e estorno de títulos avulsos.
+- [ ] Revisar transferências entre contas bancárias da Agro e a paridade dos relatórios de retiradas.

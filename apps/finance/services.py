@@ -77,13 +77,17 @@ def delete_account(*, actor, pk):
 
 
 @transaction.atomic
-def create_title(*, actor, key, data):
-    return _create_title(actor=actor,key=key,data=data,source='manual',company_id=1)
+def create_title(*, actor, key, data, company_id=1):
+    return _create_title(actor=actor,key=key,data=data,source='manual',company_id=company_id)
 
 
 def _create_title(*, actor, key, data, source, company_id):
     from apps.inventory.services import _require_owner
-    _require_owner(company_id,actor)
+    if company_id == 2 and source == 'manual':
+        from apps.sales.tax_access import require_agro_configuration
+        require_agro_configuration(actor, 'core.view_finance', 'core.operate_finance', 'core.create_financial_titles')
+    else:
+        _require_owner(company_id,actor)
     require(actor,'core.create_financial_titles')
     require(actor,'core.operate_finance'); domain_lock()
     if source not in {'manual','purchase_tax'}:raise ValidationError('Origem de título inválida.')
@@ -92,7 +96,7 @@ def _create_title(*, actor, key, data, source, company_id):
     data={**data,'amount':number(data['amount'],CENT)}
     identity = [actor.pk,{k:str(v.pk if hasattr(v,'pk') else v) for k,v in data.items()}]
     # Preserve the fingerprints of historical manual requests.
-    if source != 'manual': identity += [source,company_id]
+    if source != 'manual' or company_id != 1: identity += [source,company_id]
     key, fingerprint, existing = repeat(Title,key,identity)
     if existing:
         if existing.company_id != company_id or existing.source != source:
@@ -107,10 +111,12 @@ def _create_title(*, actor, key, data, source, company_id):
     cutoff = Company.objects.get(pk=company_id).cutover_date
     if title.opening:
         if title.date >= cutoff: raise ValidationError('Pendência de abertura exige origem anterior ao corte.')
-    else: validate_date(title.date, future=True)
+    else: validate_date(title.date, future=True, company_id=company_id)
     if title.due_date < title.date: raise ValidationError('Vencimento anterior à origem.')
     if title.account_id:
-        acc = account_for(title.account_id,max(cutoff,title.due_date))
+        if title.account.company_id != company_id:
+            raise ValidationError('Conta prevista de outra empresa.')
+        acc = account_for(title.account_id,max(cutoff,title.due_date),company_id=company_id)
         if acc.company_id != company_id: raise ValidationError('Conta prevista de outra empresa.')
     title.full_clean(); title.save()
     audit(actor,title,'create_financial_title',{}, {'amount':str(title.amount),'direction':title.direction,'opening':title.opening})
@@ -167,7 +173,11 @@ def settle(*, actor, key, title_id, account_id, date, principal, interest, disco
     title = Title.objects.select_for_update().get(company_id=company_id,pk=title_id)
     require(actor, 'core.pay_titles' if title.direction=='PAY' else 'core.receive_titles')
     if company_id == 2:
-        if title.source == 'sale':
+        if title.source == 'manual':
+            from apps.sales.tax_access import require_agro_configuration
+            require_agro_configuration(actor, 'core.operate_finance',
+                'core.pay_titles' if title.direction == 'PAY' else 'core.receive_titles')
+        elif title.source == 'sale':
             from apps.sales.tax_access import require_agro_configuration
             require_agro_configuration(actor, 'core.operate_finance', 'core.receive_titles')
             if (title.direction != 'RECEIVE' or title.sale.company_id != 2
@@ -308,10 +318,13 @@ def reverse(*, actor, pk, date, reason, company_id=1):
 
 
 @transaction.atomic
-def cancel_title(*, actor, pk, reason):
+def cancel_title(*, actor, pk, reason, company_id=1, revision=None):
+    require_payment_context(actor, company_id)
     require(actor,'core.cancel_financial_titles')
     require(actor,'core.operate_finance'); domain_lock()
-    title=Title.objects.select_for_update().get(company_id=1,pk=pk)
+    title=Title.objects.select_for_update().get(company_id=company_id,pk=pk)
+    if company_id == 2 and (title.source != 'manual' or title.revision != revision):
+        raise ValidationError('Confira a origem e a versão do título manual.')
     if title.sale_id or hasattr(title,'expense'): raise ValidationError('Cancele pela compra, venda ou despesa de origem, após estornar liquidações.')
     _cancel_titles(actor,Title.objects.filter(pk=pk),reason)
     if title.purchase_installment_id:

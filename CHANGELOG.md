@@ -731,3 +731,7 @@ A opção Pagar no vencimento registra o saldo restante na data do vencimento se
 ### 28/12/2026 — Alertas da Agro
 
 Central de notificações e preferências por titular para estoque mínimo, margem e vencimentos. Migração notifications.0003 (ADR 0168).
+
+### 28/12/2026 — Títulos manuais da Agro
+
+Classificações, edição auditada, liquidações e estornos de títulos próprios da Agro. Migração finance.0022 (ADR 0169).

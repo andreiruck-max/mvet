@@ -19,9 +19,13 @@ def snapshot(title):
 
 
 @transaction.atomic
-def edit_title(*, actor, pk, revision, reason, data):
+def edit_title(*, actor, pk, revision, reason, data, company_id=1):
+    from .services import require_payment_context
+    require_payment_context(actor, company_id)
     master(actor);domain_lock()
-    title=Title.objects.select_for_update().get(company_id=1,pk=pk)
+    title=Title.objects.select_for_update().get(company_id=company_id,pk=pk)
+    if company_id == 2 and title.source != 'manual':
+        raise ValidationError('Edite o documento de origem.')
     if title.status!='OPEN' or title.revision!=revision:
         raise ValidationError('Título cancelado ou alterado por outra operação. Reabra a edição.')
     if title.source=='expense' or hasattr(title,'expense'):
@@ -36,12 +40,12 @@ def edit_title(*, actor, pk, revision, reason, data):
         raise ValidationError('Título com histórico bancário não permite trocar pagar/receber ou abertura.')
     if data['category']=='OPERATING' and title.category!='OPERATING':
         raise ValidationError('Registre despesas operacionais no módulo Despesas.')
-    cutoff=Company.objects.get(pk=1).cutover_date
+    cutoff=Company.objects.get(pk=company_id).cutover_date
     if data['opening']:
         if data['date']>=cutoff:raise ValidationError('Pendência de abertura exige origem anterior ao corte.')
         data['category']='OPENING'
     else:
-        validate_date(data['date'],future=True)
+        validate_date(data['date'],future=True,company_id=company_id)
         if data['category']=='OPENING':raise ValidationError('Classificação de abertura exige pendência anterior ao corte.')
     if data['due_date']<data['date']:raise ValidationError('Vencimento anterior à origem.')
     if data['amount']<title.settled:raise ValidationError('Valor menor que o principal liquidado. Estorne a baixa incorreta antes de reduzir.')
@@ -50,7 +54,9 @@ def edit_title(*, actor, pk, revision, reason, data):
     if title.purchase_installment_id and not data['counterparty'].strip():
         data['counterparty']=str(title.purchase_installment.purchase.supplier)
     if data['account']:
-        account_for(data['account'].pk,max(cutoff,data['due_date']),active=data['account'].pk!=title.account_id)
+        if data['account'].company_id != company_id:
+            raise ValidationError('Conta prevista de outra empresa.')
+        account_for(data['account'].pk,max(cutoff,data['due_date']),active=data['account'].pk!=title.account_id,company_id=company_id)
     before=snapshot(title)
     for key,value in data.items():setattr(title,key,value)
     return save_revision(title, actor, reason, before, FIELDS)
