@@ -375,3 +375,10 @@ contexto empresarial. Pesquisa por documento, cliente, SKU e produto, filtros
 por origem, período, situação, canal e depósito. Testes de acesso direto,
 permissões e preservação de estoque e títulos com dados sintéticos.
 A recuperação e as correções comerciais permanecem em revisão.
+
+### 29/12/2026 — Recuperação de vendas da Agro (#277, ADR 0181)
+
+Em Vendas → Todas as vendas → venda cancelada → Recuperar venda, o administrador
+pode desfazer um cancelamento indevido com estorno íntegro. Só a taxa pode ser
+corrigida. Mantém competência, CMV e vínculo fiscal e recalcula a comissão de
+lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sales 0036.

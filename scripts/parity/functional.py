@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Direct access through CompanyContextMiddleware for a master. Tested separately.
 BOTH = set("""
 login logout user_access_list employee_new employee_password user_access
-dashboard dashboard_api dashboard_order report_evolution sales sale_detail sale_result
+dashboard dashboard_api dashboard_order report_evolution sales sale_detail sale_result sale_recover
 bling_bank_overview bling_bank_statement bling_bank_settings bling_bank_status bling_bank_refresh
 bling_connection bling_connect bling_callback bling_disconnect bling_schedules bling_queue
 bling_purchase_queue bling_query bling_purchase_query notifications notifications_api notification_read

@@ -1610,3 +1610,31 @@ class AgroReviewTests(Fixture, TestCase):
         for path in (listing, detail, api):
             self.assertEqual(self.client.get(path).status_code, 403)
         self.assertEqual(counts, (StockMovement.objects.count(), FinancialTitle.objects.count()))
+
+    def test_agro_bling_recovery(self):
+        from uuid import uuid4
+        url, data = self.ready_sale()
+        self.client.post(url, data)
+        sale = Sale.objects.get()
+        self.sale.refresh_from_db()
+        self.client.post(url, dict(bling_company='2', action='cancel_sale', revision=self.sale.revision,
+            sale_revision=sale.revision, reason='Cancelamento indevido'))
+        sale.refresh_from_db()
+        self.sale.refresh_from_db()
+        revision = self.sale.revision
+        recovery = reverse('sale_recover', args=[sale.pk])
+        post = dict(sales_company='2', key=uuid4(), revision=sale.revision, fees='1', reason='Restaurar NF')
+        count = StockMovement.objects.count()
+        status = self.sale.source_status
+        self.sale.source_status = '2'
+        self.sale.save(update_fields=['source_status'])
+        self.assertContains(self.client.post(recovery, post), 'Confira o Bling')
+        self.assertEqual(StockMovement.objects.count(), count)
+        self.sale.source_status = status
+        self.sale.save(update_fields=['source_status'])
+        for _ in range(2):
+            self.assertRedirects(self.client.post(recovery, post), reverse('sale_detail', args=[sale.pk]))
+        self.sale.refresh_from_db()
+        self.assertEqual((self.sale.revision, self.sale.sale_id), (revision + 1, sale.pk))
+        self.assertEqual(StockMovement.objects.count(), count + 1)
+        self.assertFalse(FinancialTitle.objects.filter(sale=sale).exists())

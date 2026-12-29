@@ -9,6 +9,8 @@
 {% if sale.source == 'manual' %}<a class="button" href="{% url 'agro_manual_detail' sale.pk %}">Abrir venda manual</a>
 {% elif invoice %}<a class="button" href="{% url 'bling_agro_review' 'venda' invoice.pk %}">Abrir nota do Bling</a>{% endif %}
 {% if show_agro_returns and sale.status == 'CONFIRMED' %}<a href="{% url 'agro_return' sale.pk %}">Devoluções</a>{% endif %}
+{% if user.is_superuser and sale.status == 'CANCELLED' and sale.return_operation_id %}
+<a class="button" href="{% url 'sale_recover' sale.pk %}">Recuperar venda</a>{% endif %}
 </nav></header>
 <section class="panel table-wrap"><table>
 <thead><tr><th>SKU</th><th>Produto</th><th>Quantidade</th><th>Saldo após devoluções</th>
@@ -29,6 +31,7 @@
 <p>Cadastro por {{ sale.created_by }} · Revisão {{ sale.revision }}</p>
 {% if sale.confirmed_at %}<p>Confirmação por {{ sale.confirmed_by }} em {{ sale.confirmed_at|date:'d/m/Y H:i' }}</p>{% endif %}
 {% if sale.cancelled_at %}<p>Cancelamento por {{ sale.cancelled_by }} em {{ sale.cancelled_at|date:'d/m/Y H:i' }} · {{ sale.cancellation_reason }}</p>{% endif %}
+{% for entry in recoveries %}<p>Recuperação por {{ entry.actor }} em {{ entry.created_at|date:'d/m/Y H:i' }} · Taxas de R$ {{ entry.before_fees }} para R$ {{ entry.after_fees }} · {{ entry.reason }} · Cancelamento anterior — {{ entry.cancellation_snapshot.reason }}</p>{% endfor %}
 {% for entry in costs %}<p>Correção de CMV em {{ entry.created_at|date:'d/m/Y H:i' }} · {{ entry.actor }} · Ajuste de {{ entry.before_adjustment }} para {{ entry.after_adjustment }} · {{ entry.reason }}</p>{% endfor %}
 {% if perms.core.view_margins %}{% for entry in taxes %}<p>Revisão tributária em {{ entry.change.created_at|date:'d/m/Y H:i' }} · {{ entry.change.actor }} · De {{ entry.before_amount }} para {{ entry.after_amount }}</p>{% endfor %}{% endif %}
 </section>

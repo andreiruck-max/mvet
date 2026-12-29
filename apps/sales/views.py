@@ -103,15 +103,22 @@ def sale_detail(request,pk):
             sale=sale,invoice=invoice,items=sale.items.filter(company_id=owner).select_related('product')
                 .prefetch_related('partial_returns__operation__reversal'),
             taxes=sale.tax_revisions.filter(company_id=owner,change__company_id=owner).select_related('change__actor'),
+            recoveries=sale.recoveries.filter(company_id=owner).select_related('actor')
+                if request.user.is_superuser else (),
             costs=sale.cost_revisions.filter(company_id=owner).select_related('actor')
                 if request.user.has_perm('core.view_costs') else ()))
     sale=get_object_or_404(Sale.objects.select_related('channel','location','created_by','confirmed_by','cancelled_by'),pk=pk,company_id=owner)
     return render(request,'sales/detail.html',{'sale':sale,'items':sale.items.select_related('product'),'cancel_form':CancelForm(),'extra_costs':sale.extra_costs.all(),'tax_revisions':sale.tax_revisions.select_related('change__actor'),'recoveries':sale.recoveries.select_related('actor'),'shortfalls':sale_shortfalls(sale, actor=request.user)})
 
 @login_required
+@never_cache
 def sale_recover(request,pk):
     if not request.user.is_active or not request.user.is_superuser: raise PermissionDenied
-    sale=get_object_or_404(Sale,company_id=1,pk=pk)
+    owner = register_owner(request)
+    if request.method == 'POST' and getattr(request, 'company_scope', None):
+        if request.POST.getlist('sales_company') != [str(owner)]:
+            raise PermissionDenied
+    sale=get_object_or_404(Sale,company_id=owner,pk=pk)
     form=RecoveryForm(request.POST or None,initial={'revision':sale.revision,'fees':sale.fees})
     if request.method=='POST' and form.is_valid():
         values=dict(form.cleaned_data)

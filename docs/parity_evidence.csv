@@ -12,3 +12,4 @@ rota.purchases,Agro 3.0,Parcialmente implementada,#275,AgroReviewTests.test_dash
 rota.sales,Agro 3.0,Implementada,#276,AgroReviewTests.test_agro_bling_register,Consulta das duas origens por empresa
 rota.sale_detail,Agro 3.0,Implementada,#276,ManualAgroTests.test_agro_register_permissions,Detalhe com permissões independentes
 rota.sale_result,Agro 3.0,Implementada,#276,ManualAgroTests.test_agro_register_permissions,Resultado sem CMV para leitura apenas de margem
+rota.sale_recover,Agro 3.0,Implementada,#277,ManualAgroTests.test_agro_recovery_commission_and_replay,Taxa e comissão com estorno histórico e proteção contra duplicidade
