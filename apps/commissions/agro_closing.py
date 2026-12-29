@@ -35,8 +35,10 @@ def as_of(partner, end, *, contracts=None):
     rows = {}
     plans = AgroPlan.objects.filter(rule__partner=partner, sale__company_id=2,
         sale__confirmed_at__date__lte=end).select_related('sale', 'rule').order_by('pk')
-    for plan in plans:
+    from .agro_contracts import with_conditions
+    for plan in with_conditions(plans, end):
         sale = copy(plan.sale)
+        contract = plan.contract
         if sale.cancelled_at and timezone.localtime(sale.cancelled_at).date() > end:
             sale.status = 'CONFIRMED'
         if sale.pk in changes:
@@ -44,8 +46,8 @@ def as_of(partner, end, *, contracts=None):
                 setattr(sale, field, Decimal(changes[sale.pk][field]))
         received = totals.get(sale.pk, ZERO)
         if contracts is not None:
-            contracts.append((sale, plan.rule, received))
-        rows[sale.pk] = (sale.reference, received, release(sale, received, plan.rule.basis))
+            contracts.append((sale, contract, received))
+        rows[sale.pk] = (sale.reference, received, release(sale, received, contract.basis, terms=contract.terms))
     paid = AgroPayment.objects.filter(partner=partner, created_at__date__lte=end).aggregate(
         total=Sum('amount'))['total'] or ZERO
     return rows, paid

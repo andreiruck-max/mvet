@@ -1693,3 +1693,11 @@ class AgroReviewTests(Fixture, TestCase):
         self.client.post(url, data)
         plan = AgroPlan.objects.get()
         self.assertEqual((plan.rule.partner, plan.rule.source, str(plan.original)), (person, 'FIXED', '4.25'))
+        from uuid import uuid4
+        correction = dict(key=uuid4(), sales_company=2, sale_revision=plan.sale.revision,
+                          revision=0, rate=10, override_total=0, reason='Novo acordo')
+        self.assertRedirects(self.client.post(reverse('agro_commission_adjust', args=[plan.pk]), correction),
+                             reverse('agro_commission_partner', args=[person.pk]))
+        plan.sale.refresh_from_db()
+        self.assertEqual((plan.sale.commission, plan.contract.fixed_total), (0, 0))
+        self.assertEqual(str(plan.rule.fixed_total), '4.25')

@@ -18,7 +18,7 @@ from .statements import Section, MODES, workbook, rate
 
 
 def forecast(partner, end, detailed):
-    from .agro import release
+    from .agro import effective_terms, release
     from .agro_closing import as_of
     contracts = []
     as_of(partner,end,contracts=contracts)
@@ -28,15 +28,15 @@ def forecast(partner, end, detailed):
         face = sale.products_amount - sale.discount + sale.shipping_received
         if sale.status != 'CONFIRMED' or face <= received:
             continue
-        dates = sorted((date.fromisoformat(p['due_date']),D(p['amount']))
-                       for p in sale.commission_installments) or [(sale.date,face)]
+        dates = effective_terms(sale, rule.terms)
         cumulative = D(0)
         for n,(due,amount) in enumerate(dates,1):
             start = max(cumulative,received)
             cumulative = min(face,cumulative+amount)
             if cumulative <= start:
                 continue
-            value = release(sale,cumulative,rule.basis)-release(sale,start,rule.basis)
+            value = (release(sale, cumulative, rule.basis, terms=rule.terms)
+                     - release(sale, start, rule.basis, terms=rule.terms))
             bucket = due.replace(day=1)
             monthly[bucket][0] += cumulative-start
             monthly[bucket][1] += value
@@ -73,7 +73,7 @@ def project(partner, month, summary, saved, mode, options, *, show_tax=False):
     for change in changes:
         delta = D(change.after['commission']) - D(change.before['commission'])
         if delta:
-            trigger = {'TAX':'Imposto','COST':'Custo'}.get(change.after.get('commission_trigger'),'Revisão')
+            trigger = {'TAX':'Imposto','COST':'Custo','PLAN':'Condições'}.get(change.after.get('commission_trigger'),'Revisão')
             path = rates.get(change.sale_id, (None,None)) if trigger == 'Imposto' else (None,None)
             totals[change.sale.date.strftime('%m/%Y'),trigger,*path] += delta
             history.append([timezone.localdate(change.created_at),change.sale.reference,trigger,delta])
@@ -123,6 +123,23 @@ def project(partner, month, summary, saved, mode, options, *, show_tax=False):
             rules.append([plan.sale.reference, rule.get_source_display(), condition, plan.original])
         sections.append(Section('Condições na confirmação', ['Venda', 'Origem', 'Cálculo', 'Comissão inicial'],
             rules, [2, 2, 4, 2], 'Vendas confirmadas ou com movimento no período. Valores iniciais, antes de revisões.'))
+        from .models import AgroPlanRevision
+        changes = AgroPlanRevision.objects.filter(plan__rule__partner=partner, plan__sale__company_id=2,
+            created_at__date__range=(month, end)).select_related('plan__sale').order_by('pk')
+        revisions = []
+        for change in changes:
+            state = change.after
+            if change.kind == 'SCHEDULE':
+                condition = f"{len(state['terms'])} parcela(s)"
+            elif state['fixed_total'] is not None:
+                condition = f"Fixa · R$ {state['fixed_total'].replace('.', ',')}"
+            else:
+                condition = rate(D(state['percent']))
+            revisions.append([timezone.localdate(change.created_at), change.plan.sale.reference,
+                change.revision, condition, D(change.before['released']), D(state['released'])])
+        if revisions:
+            sections.append(Section('Revisões do plano', ['Data', 'Venda', 'Rev.', 'Condição', 'Liberado antes',
+                'Liberado após'], revisions, [2, 3, 1, 3, 2, 2], 'Valores acumulados na data da revisão.'))
     if 'history' in options or mode=='audit':
         sections.append(Section('Revisões da Agro',['Data','Venda','Motivo','Variação contratual'],history,[1,2,2,1]))
     status = 'Fechado' if saved else 'Prévia'

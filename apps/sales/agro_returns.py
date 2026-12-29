@@ -131,7 +131,7 @@ def process(*, actor, sale_id, item_id, key, quantity, amount, manual_tax, reaso
     sale.cmv_adjustment -= cost
     plan = AgroPlan.objects.select_related('rule').filter(sale=sale).first()
     if plan:
-        sale.commission = calculate(sale, plan.rule)
+        sale.commission = calculate(sale, plan.contract)
     face = sale.products_amount - sale.discount + sale.shipping_received
     summary = dict(final=final, revenue=str(sale.revenue), tax=str(tax), cost=str(cost), amount=str(amount),
                    net_tax=str(sale.tax_amount), net_cost=str(sale.effective_cmv),
@@ -226,7 +226,7 @@ def undo(actor, sale_id, return_id, revision, reason):
     sale.products_amount += row.amount
     sale.tax_amount, sale.tax_snapshot = return_tax(sale, sale.tax_amount + row.tax)
     if hasattr(sale, 'agro_plan'):
-        sale.commission = calculate(sale, sale.agro_plan.rule)
+        sale.commission = calculate(sale, sale.agro_plan.contract)
     change = save_change(actor, sale, before, reason, 'RETURN_UNDO')
     if title and not row.title_id:
         from apps.finance.editing import snapshot as title_snapshot, save_revision

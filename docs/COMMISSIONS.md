@@ -123,3 +123,21 @@ Para permitir consulta individual, associe o funcionário ativo no cadastro e
 conceda na Agro a permissão de consultar as próprias comissões. **Minhas
 comissões** mostra somente as vendas e pagamentos dele. O filtro por período
 altera a lista de vendas e preserva a posição acumulada.
+
+### Revisar comissão já confirmada na Agro
+
+Em **Comissões**, abra o comissionado e localize a venda. Em **Ajustar
+comissão**, informe o percentual e o motivo. Para fixar um valor, use o
+campo manual, inclusive para R$ 0,00. Para voltar ao cálculo automático,
+limpe esse campo e confira o percentual. O ajuste vale somente para a venda.
+
+Em **Reprogramar parcelas**, mantenha a quantidade, a ordem dos vencimentos
+e a soma da venda com frete. Não desloque valores já recebidos ou reservados
+para outra parcela. A agenda financeira permanece independente. Verifique o
+saldo após salvar. Um pagamento superior à nova liberação aparece como saldo
+a compensar no mesmo comissionado da Agro.
+
+O administrador pode selecionar um comissionado ou todos em **Conferir
+histórico**. A conferência dos planos sobre lucro separa fixos e automáticos
+e aponta diferenças no custo e na liberação. Confira cada divergência antes
+de ajustar o plano. A consulta registra o resultado e preserva os lançamentos.

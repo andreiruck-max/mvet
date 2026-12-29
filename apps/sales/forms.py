@@ -32,8 +32,8 @@ class CorrectionForm(forms.ModelForm):
             if hasattr(self.instance, 'agro_plan'):
                 commission.widget.attrs['readonly'] = True
                 commission.help_text = ('Valor fixo da venda, preservado nas revisões.' if
-                    self.instance.agro_plan.rule.fixed_total is not None else
-                    'A comissão acompanha a regra original do parceiro, inclusive na troca de canal.')
+                    self.instance.agro_plan.contract.fixed_total is not None else
+                    'A comissão acompanha a regra vigente do plano, inclusive na troca de canal.')
             else:
                 commission.help_text = 'Sem parceiro vinculado, este valor registra somente custo. Não gera pagamento.'
         self.initial['tax_rate']=self.instance.tax_snapshot.get('rate')

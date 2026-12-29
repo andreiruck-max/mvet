@@ -7,7 +7,6 @@ from django.utils import timezone
 from apps.core.services import audit
 from apps.finance.models import FinancialOperation
 from apps.inventory.services import domain_lock, number
-from apps.sales.installments import plan_terms
 from apps.sales.models import SalesChannel
 from apps.sales.tax_access import require_agro_configuration
 from .models import AgroPartner, AgroPayment, AgroPlan, AgroRule
@@ -87,11 +86,31 @@ def bind(sale, rule, actor):
 def refresh(sale, actor, reason, *, prior_tax):
     plan = AgroPlan.objects.select_related('rule').filter(sale=sale, rule__basis='PROFIT').first()
     if plan and sale.status == 'CONFIRMED':
-        write_sale_cost(sale, actor, calculate(sale, plan.rule), reason[:500],
+        write_sale_cost(sale, actor, calculate(sale, plan.contract), reason[:500],
                         trigger='TAX' if prior_tax is not None else 'COST')
 
 
-def release(sale, received, basis):
+def effective_terms(sale, terms):
+    """Keep the approved order. Returns reduce the tail and reversals restore the full face."""
+    from datetime import date
+    from decimal import Decimal
+    remaining = sale.products_amount - sale.discount + sale.shipping_received
+    if not terms:
+        return [(sale.date, remaining)]
+    result = []
+    for term in terms:
+        if remaining <= 0:
+            break
+        amount = min(remaining, Decimal(term['amount']))
+        result.append((date.fromisoformat(term['due_date']), amount))
+        remaining -= amount
+    if result and remaining > 0:
+        due, value = result[-1]
+        result[-1] = (due, value + remaining)
+    return result
+
+
+def release(sale, received, basis, *, terms=None):
     """Allocate cumulative principal in due-date order. Conserve cents at term boundaries."""
     if not received or sale.status != 'CONFIRMED':
         return ZERO
@@ -100,22 +119,10 @@ def release(sale, received, basis):
         return sale.commission
     if basis == 'PRODUCTS':
         return rounded(sale.commission * received / face)
-    if sale.commission_installments:
-        from datetime import date
+    if terms is None:
         from decimal import Decimal
-        terms = sorted((date.fromisoformat(term['due_date']), Decimal(term['amount']))
-                       for term in sale.commission_installments)
-        # Reduce the last installments first when the contract shrinks after a return.
-        remaining = face
-        reduced = []
-        for due, value in terms:
-            if remaining <= 0:
-                break
-            reduced.append((due, min(remaining, value)))
-            remaining -= value
-        terms = reduced
-    else:
-        terms = plan_terms(sale)
+        terms = sorted(sale.commission_installments, key=lambda t: (t['due_date'], Decimal(t['amount'])))
+    terms = effective_terms(sale, terms)
     result = ZERO
     for index, (_, amount) in enumerate(terms, 1):
         target = rounded(sale.commission * index / len(terms))
@@ -137,16 +144,18 @@ def positions(partners, *, details=False):
         kind='SETTLEMENT', status='POSTED', reversal__isnull=True, date__lte=timezone.localdate())
     amounts = dict(receipts.values('title__sale_id').annotate(total=Sum('principal')).order_by().values_list(
         'title__sale_id', 'total'))
-    for plan in plans.iterator(chunk_size=500):
+    from .agro_contracts import with_conditions
+    for plan in with_conditions(plans).iterator(chunk_size=500):
         state = states[plan.rule.partner_id]
         sale = plan.sale
         principal = amounts.get(sale.pk, ZERO)
         current = sale.commission if sale.status == 'CONFIRMED' else ZERO
-        credit = release(sale, principal, plan.rule.basis)
+        contract = plan.contract
+        credit = release(sale, principal, contract.basis, terms=contract.terms)
         state['released'] += credit
         state['pending'] += current - credit
         if details:
-            state['rows'].append(dict(plan=plan, sale=sale, principal=principal, current=current,
+            state['rows'].append(dict(plan=plan, sale=sale, contract=contract, principal=principal, current=current,
                                       delta=current-plan.original, credit=credit))
     paid = AgroPayment.objects.filter(partner_id__in=states).values('partner_id').annotate(total=Sum('amount'))
     for row in paid:

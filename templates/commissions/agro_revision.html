@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}Plano de comissão · MVet Agro{% endblock %}
+{% block content %}
+<a href="{% url 'agro_commission_partner' plan.rule.partner_id %}">← {{ plan.rule.partner }}</a>
+<p class="eyebrow">MVet Agro · {{ sale.reference }} · Revisão {{ contract.revision }}</p>
+<h1>{% if sale.status != 'CONFIRMED' %}Histórico do plano{% elif scheduling %}Reprogramar parcelas{% else %}Ajustar comissão{% endif %}</h1>
+<p>{{ plan.rule.get_basis_display }} · Comissão inicial R$ {{ plan.original|floatformat:2 }} · Atual R$ {{ sale.commission|floatformat:2 }}</p>
+{% if sale.status == 'CONFIRMED' %}
+<p>Valor da venda com frete R$ {{ face|floatformat:2 }} · Recebido R$ {{ realized|floatformat:2 }} · Total com baixas futuras R$ {{ reserved|floatformat:2 }}</p>
+<p>A diferença de comissão liberada entra no saldo de hoje. Pagamentos e fechamentos anteriores permanecem registrados.</p>
+{% if scheduling %}<p>Preserve a ordem, o principal de cada parcela já recebido ou reservado e a soma da venda. A programação do Financeiro permanece igual.</p>{% endif %}
+<form method="post" class="panel commission-form">{% csrf_token %}
+<input type="hidden" name="sales_company" value="2">
+{{ form.as_p }}
+{% if scheduling %}{{ rows.management_form }}{{ rows.non_form_errors }}
+{% for row in rows %}<fieldset><legend>Parcela {{ forloop.counter }}</legend>{{ row.as_p }}</fieldset>{% endfor %}{% endif %}
+<button class="primary">Salvar revisão</button>
+</form>
+{% else %}{{ form.non_field_errors }}<p>Venda cancelada. O plano está bloqueado.</p>{% endif %}
+<h2>Histórico de revisões</h2>
+{% for change in history %}<article class="panel">
+<h3>{{ change.revision }} · {{ change.get_kind_display }} · {{ change.created_at|date:'d/m/Y H:i' }}</h3>
+<p>{{ change.actor }} · {{ change.reason }}</p>
+<div class="table-wrap"><table><thead><tr><th>Condição</th><th>Antes</th><th>Depois</th></tr></thead>
+<tbody>
+<tr><th>Percentual</th><td>{{ change.before.percent|floatformat:'-4' }}%</td><td>{{ change.after.percent|floatformat:'-4' }}%</td></tr>
+<tr><th>Valor fixo</th><td>{% if change.before.fixed_total != None %}R$ {{ change.before.fixed_total|floatformat:2 }}{% else %}Automático{% endif %}</td>
+<td>{% if change.after.fixed_total != None %}R$ {{ change.after.fixed_total|floatformat:2 }}{% else %}Automático{% endif %}</td></tr>
+<tr><th>Comissão</th><td>R$ {{ change.before.commission|floatformat:2 }}</td><td>R$ {{ change.after.commission|floatformat:2 }}</td></tr>
+<tr><th>Liberada</th><td>R$ {{ change.before.released|floatformat:2 }}</td><td>R$ {{ change.after.released|floatformat:2 }}</td></tr>
+{% if change.kind == 'SCHEDULE' %}<tr><th>Parcelas</th>
+<td>{% for term in change.before.terms %}{{ term.due_date }} · R$ {{ term.amount|floatformat:2 }}<br>{% empty %}Única na venda{% endfor %}</td>
+<td>{% for term in change.after.terms %}{{ term.due_date }} · R$ {{ term.amount|floatformat:2 }}<br>{% endfor %}</td></tr>{% endif %}
+</tbody></table></div></article>
+{% empty %}<p>Nenhuma revisão registrada.</p>{% endfor %}
+{% endblock %}

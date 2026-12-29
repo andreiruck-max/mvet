@@ -809,3 +809,9 @@ lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sal
 - Cadastro de comissionados e funcionários, regras individuais e padrão da Agro.
 - Seleção por venda, valor fixo inclusive zero e parcelas de comissão na venda manual.
 - Consulta própria e origem das condições na exportação de auditoria.
+
+### 29/12/2026 — Comissões confirmadas da Agro (#280)
+
+- Revisão auditada de percentual e valor fixo, reprogramação sem deslocar recebimentos e previsão por data de corte.
+- Conferência histórica de planos sobre lucro, com evidência por venda e sem ajuste automático.
+- Migração aditiva commissions 0013 e histórico de condições na memória de auditoria.

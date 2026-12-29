@@ -3,6 +3,7 @@ from django.db.models import Q
 from django.contrib.auth import get_user_model
 
 from .agro_registry import available, employees
+from .forms import AdjustForm, ScheduleActionForm
 from .models import Payee
 
 
@@ -81,3 +82,11 @@ class LedgerFilter(forms.Form):
         elif order == 'pending':
             rows.sort(key=lambda r: r['current'] - r['credit'], reverse=True)
         return rows
+
+
+class AgroAdjustForm(AdjustForm):
+    sale_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+
+class AgroScheduleForm(ScheduleActionForm):
+    sale_revision = forms.IntegerField(widget=forms.HiddenInput)

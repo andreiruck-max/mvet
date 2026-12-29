@@ -1,6 +1,9 @@
 from django.urls import path
 from . import agro_views, views
 urlpatterns=[
+    path('agro/plano/<int:pk>/condicoes/', agro_views.revise, name='agro_commission_adjust'),
+    path('agro/plano/<int:pk>/parcelas/', agro_views.revise, {'scheduling': True}, name='agro_commission_schedule'),
+    path('agro/conferir/', agro_views.check_history, name='agro_commission_check_history'),
     path('grupo/', agro_views.group, name='group_commissions'),
     path('agro/parceiro/<int:pk>/mensal/', agro_views.closing, name='agro_commission_closing'),
     path('agro/minhas/', agro_views.mine, name='agro_commission_mine'),

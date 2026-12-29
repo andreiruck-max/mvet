@@ -737,5 +737,5 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Cadastro individual, vínculo com funcionário, situação, padrão da Agro e histórico.
 - [x] Prioridade do comissionado explícito, regra por canal, comissão fixa e zero, venda manual e Bling.
 - [x] Parcelas manuais, consulta própria, filtros e condições iniciais na memória de auditoria.
-- [ ] Completar revisão de contratos após confirmação, reprogramação das parcelas e conferência histórica em lote.
+- [x] Revisão de contratos após confirmação, reprogramação das parcelas e conferência histórica em lote (#280, ADR 0184).
 - [ ] Validar equivalência dos vínculos com títulos de comissão, compensações e demonstrativos em várias competências.

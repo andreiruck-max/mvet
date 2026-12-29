@@ -150,3 +150,13 @@ Migração commissions 0012. Adapta o fluxo das ADRs 0051, 0053 e 0059 à
 estrutura de planos da Agro. Ver ADR 0183 para regras de titularidade,
 percentuais e preservação de vínculos. Não há acesso ao Bling real ou ao banco
 operacional. A homologação real continua separada dos testes sintéticos.
+
+### 29/12/2026 — Etapa 4, revisão após confirmação (#280)
+
+Aplicar commissions 0013 em banco isolado. A ADR 0184 cobre revisão
+individual, parcelas, corte mensal e conferência em lote. Regressão
+direcionada com apps.sales.test_agro_manual, apps.integrations.test_agro_review,
+comissões e contextos. Em navegador, AgroManualBrowser.test_agro_explicit_zero
+percorre cadastro, venda com zero, ajuste, reprogramação e conferência.
+O vínculo de títulos de comissão e a homologação cruzada dos demonstrativos
+continuam na etapa 4. Nenhum procedimento de produção foi liberado.

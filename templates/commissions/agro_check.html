@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Conferência histórica · MVet Agro{% endblock %}
+{% block content %}
+<a href="{% url 'agro_commissions' %}">← Comissões da Agro</a>
+<p class="eyebrow">MVet Agro · {{ partner|default:'Todos os comissionados' }}</p>
+<h1>Conferência histórica sobre lucro</h1>
+<p>{{ count }} planos confirmados · {{ automatic }} automáticos · {{ fixed|length }} fixos · {{ findings|length }} com divergência</p>
+<p>A conferência usa a base atual, as parcelas do plano e os recebimentos efetivos. Apenas o resultado foi registrado na auditoria.</p>
+{% if findings %}<div class="table-wrap"><table><thead><tr><th>Venda</th><th>Comissão</th><th>Esperada</th><th>Conferir</th></tr></thead>
+<tbody>{% for row in findings %}<tr><td><a href="{% url 'agro_commission_adjust' row.plan.pk %}">{{ row.sale.reference }}</a></td>
+<td>R$ {{ row.current|floatformat:2 }}</td><td>R$ {{ row.expected|floatformat:2 }}</td><td>{{ row.issues }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<p>Nenhuma divergência encontrada.</p>{% endif %}
+{% if fixed %}<h2>Valores fixados manualmente</h2>
+{% for row in fixed %}<p><a href="{% url 'agro_commission_adjust' row.plan.pk %}">{{ row.sale.reference }}</a> · R$ {{ row.current|floatformat:2 }}</p>{% endfor %}{% endif %}
+{% endblock %}
