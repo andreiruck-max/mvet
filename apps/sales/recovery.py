@@ -8,7 +8,7 @@ from django.utils import timezone
 from apps.core.services import audit, require
 from apps.finance.models import FinancialTitle
 from apps.inventory.models import StockOperation
-from apps.inventory.services import domain_lock, _apply, _date, _fingerprint, number, _require_owner, validate_operation_owner
+from apps.inventory.services import domain_lock, _apply, _check_stock_date, _fingerprint, number, _require_owner, validate_operation_owner
 from apps.products.models import Product
 from .models import Sale, SaleRecovery, SaleCorrection
 from .stock_origins import movement_origins, record_origins
@@ -24,7 +24,13 @@ def recover_sale(*, actor, sale_id, revision, key, fees, reason):
     fees=number(fees,Decimal('0.01'),zero=True);key=UUID(str(key));reason=reason.strip()
     domain_lock()
     sale=Sale.objects.select_for_update().get(pk=sale_id)
-    _require_owner(sale.company_id, actor)
+    agro = sale.company_id == 2
+    if agro:
+        from .tax_access import require_agro_configuration
+        require_agro_configuration(actor, 'core.view_sales', 'core.operate_sales',
+                                   'core.confirm_sales', 'core.cancel_sales')
+    else:
+        _require_owner(sale.company_id, actor)
     previous=SaleRecovery.objects.filter(key=key).first()
     if previous:
         if (previous.sale_id,previous.actor_id,previous.before_revision,previous.after_fees,previous.reason)!=(sale.pk,actor.pk,revision,fees,reason):
@@ -41,11 +47,34 @@ def recover_sale(*, actor, sale_id, revision, key, fees, reason):
     if FinancialTitle.objects.filter(sale=sale).exists():
         raise ValidationError('Venda com financeiro histórico exige revisão específica; nenhuma alteração foi feita.')
     imported=getattr(sale,'bling_import',None)
+    if agro:
+        from .services import check_agro_coverage
+        from .supply_postings import require_unposted
+        check_agro_coverage(sale)
+        require_unposted(match__origin__consumption__item__sale=sale)
+        if sale.items.filter(partial_returns__isnull=False, partial_returns__operation__reversal=None).exists():
+            raise ValidationError('Venda com devolução ativa exige revisão.')
+        if sale.source == 'bling' and imported:
+            from apps.integrations.services import _lock_sale_review
+            require_agro_configuration(actor, 'core.review_bling', 'core.approve_bling')
+            imported = _lock_sale_review(actor, imported.pk, 2)
+            if (imported.sale_id != sale.pk or imported.status != 'IMPORTED' or imported.error
+                    or imported.access_key[6:20] != imported.connection.issuer
+                    or imported.number != sale.invoice_number or imported.series != sale.invoice_series
+                    or imported.approved_source != imported.source):
+                raise ValidationError('Confira a nota da Agro antes de recuperar a venda.')
+        elif sale.source != 'manual' or imported:
+            raise ValidationError('Origem da venda incompatível com o vínculo fiscal.')
     if imported and (imported.discrepancy or imported.source_status not in ('5', '6')):
         raise ValidationError('Nota com divergência ou situação externa diferente de autorizada. Confira o Bling antes de recuperar.')
     returned=sale.return_operation
-    validate_operation_owner(returned,sale.company_id)
-    validate_operation_owner(sale.stock_operation,sale.company_id)
+    for operation in (returned, sale.stock_operation):
+        if not agro:
+            validate_operation_owner(operation, sale.company_id)
+        elif operation.company_id != 2 or operation.movements.exclude(company_id=2).exists():
+            raise ValidationError('Estoque de outra empresa vinculado à venda.')
+    if sale.stock_operation.kind != 'SALE_OUT' and agro:
+        raise ValidationError('Saída de estoque incompatível com a venda.')
     if returned.kind!='SALE_RETURN' or returned.reversal_of_id!=sale.stock_operation_id or StockOperation.objects.filter(reversal_of=returned).exists():
         raise ValidationError('Cadeia de estorno inconsistente ou já recuperada.')
     moves=list(returned.movements.select_related('location').order_by('pk'))
@@ -63,7 +92,7 @@ def recover_sale(*, actor, sale_id, revision, key, fees, reason):
     products={p.pk:p for p in Product.objects.select_for_update().filter(pk__in=[m.product_id for m in moves]).order_by('pk')}
     if any(not p.active for p in products.values()) or any(not m.location.active for m in moves):
         raise ValidationError('Produto ou depósito inativo. Confira o cadastro antes de recuperar.')
-    today=timezone.localdate();_date(today,products.values(),company_id=sale.company_id)
+    today=timezone.localdate();_check_stock_date(today,products.values(),company_id=sale.company_id)
     operation=StockOperation.objects.create(company_id=sale.company_id, kind='SALE_OUT',date=today,actor=actor,reason=reason,reversal_of=returned,fingerprint=_fingerprint(['recover_sale',sale.pk,str(key)]))
     sources = movement_origins(sale, returned.pk, moves)
     recovered = []
@@ -82,7 +111,15 @@ def recover_sale(*, actor, sale_id, revision, key, fees, reason):
     sale.save(update_fields=['status','fees','stock_operation','return_operation','cancelled_by','cancelled_at','cancellation_reason','revision'])
     if connection.vendor=='postgresql':
         with connection.cursor() as cursor: cursor.execute("SELECT set_config('mvet.sale_recovery', '', true)")
-    from apps.commissions.services import sale_state_changed
-    sale_state_changed(sale,actor,f'Recuperação da venda {key}: {reason}'[:500])
+    note = f'Recuperação da venda {key}: {reason}'[:500]
+    if agro:
+        from apps.commissions.agro import refresh
+        refresh(sale, actor, note, prior_tax=None)
+        if imported:
+            imported.revision += 1
+            imported.save(update_fields=['revision'])
+    else:
+        from apps.commissions.services import sale_state_changed
+        sale_state_changed(sale, actor, note)
     audit(actor,sale,'recover_cancelled_sale',before,{'status':sale.status,'fees':str(fees),'revision':sale.revision,'recovery_id':recovery.pk,'stock_operation':operation.pk,'reason':reason})
     return sale

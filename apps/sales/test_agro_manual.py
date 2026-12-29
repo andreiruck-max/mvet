@@ -1222,3 +1222,78 @@ class ManualAgroTests(Fixture, TestCase):
         access.save()
         for path in (listing, detail, api):
             self.assertEqual(self.client.get(path).status_code, 403)
+
+    def cancelled_agro(self):
+        self.sale.refresh_from_db()
+        self.assertRedirects(self.client.post(self.detail, dict(self.post, action='cancel',
+            reason='Cancelamento incorreto', revision=self.sale.revision)), self.detail)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status, 'CANCELLED')
+        return reverse('sale_recover', args=[self.sale.pk]), dict(sales_company='2', key=uuid4(),
+            reason='Corrigir taxa', fees='5.00', revision=self.sale.revision)
+
+    def test_agro_recovery_commission_and_replay(self):
+        from decimal import Decimal
+        from apps.commissions.models import AgroPlan
+        config = dict(previous=0, name='Parceiro Agro', percent='10', basis='PROFIT', sales_company='2')
+        self.client.post(reverse('agro_commission_channel', args=[self.data['channel']]), config)
+        self.create()
+        self.client.post(self.detail, self.post)
+        url, data = self.cancelled_agro()
+        snapshot = self.sale.date, self.sale.cmv, self.sale.tax_amount
+        plan = AgroPlan.objects.get()
+        detail = reverse('sale_detail', args=[self.sale.pk])
+        self.assertContains(self.client.get(detail), url)
+        self.assertContains(self.client.get(url), 'sales_company')
+        count = StockMovement.objects.count()
+        for _ in range(2):
+            self.assertRedirects(self.client.post(url, data), detail)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status, 'CONFIRMED')
+        self.assertEqual(snapshot, (self.sale.date, self.sale.cmv, self.sale.tax_amount))
+        self.assertEqual(self.sale.commission, plan.original - Decimal('0.50'))
+        self.assertEqual(self.sale.recoveries.get().company_id, 2)
+        self.assertEqual(StockMovement.objects.count(), count + 1)
+        self.assertEqual(StockBalance.objects.get(company_id=1).quantity, 10)
+        self.assertEqual(StockBalance.objects.get(company_id=2).quantity, 1)
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.assertContains(self.client.get(detail), 'Cancelamento incorreto')
+        self.assertContains(self.client.post(url, dict(data, fees='6')), 'outros dados')
+        self.cancelled_agro()
+        self.assertEqual(StockBalance.objects.get(company_id=2).quantity, 3)
+
+    def test_agro_recovery_finance_and_access(self):
+        self.commission_sale()
+        url, data = self.cancelled_agro()
+        count = StockMovement.objects.count()
+        self.assertContains(self.client.post(url, data), 'financeiro histórico')
+        self.assertContains(self.client.post(url, dict(data, revision=1)), 'A venda mudou')
+        self.assertEqual(self.client.post(url, dict(data, sales_company='1')).status_code, 403)
+        self.select('1')
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.select('group')
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2, active=True,
+            rules={'core.view_sales': True, 'core.operate_sales': True, 'core.cancel_sales': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.assertFalse(self.sale.recoveries.exists())
+        self.assertEqual(StockMovement.objects.count(), count)
+        self.assertEqual(FinancialTitle.objects.get().status, 'CANCELLED')
+
+    def test_agro_recovery_rollback(self):
+        from unittest.mock import patch
+        from django.core.exceptions import ValidationError
+        self.create()
+        self.client.post(self.detail, self.post)
+        url, data = self.cancelled_agro()
+        count = StockMovement.objects.count()
+        with patch('apps.commissions.agro.refresh', side_effect=ValidationError('Falha simulada')):
+            self.assertContains(self.client.post(url, data), 'Falha simulada')
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status, 'CANCELLED')
+        self.assertFalse(self.sale.recoveries.exists())
+        self.assertEqual(StockMovement.objects.count(), count)
+        self.assertEqual(StockBalance.objects.get(company_id=2).quantity, 3)
+        self.assertRedirects(self.client.post(url, data), reverse('sale_detail', args=[self.sale.pk]))

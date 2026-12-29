@@ -240,7 +240,7 @@ class SaleRecovery(Immutable):
     returned_operation = models.OneToOneField(StockOperation, on_delete=models.PROTECT, related_name='+')
     recovery_operation = models.OneToOneField(StockOperation, on_delete=models.PROTECT, related_name='+')
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='sales_recovery_primary_transition'), models.UniqueConstraint(fields=['sale','before_revision'],name='sales_unique_recovery_revision')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1, 2)), name='sales_recovery_company'), models.UniqueConstraint(fields=['sale','before_revision'],name='sales_unique_recovery_revision')]
 
 
 class SaleCostRevision(Immutable):

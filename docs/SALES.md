@@ -226,3 +226,10 @@ ambas. O detalhe preserva os filtros no retorno e mostra a quantidade
 remanescente após devoluções. Para operar, abra a tela de origem.
 O resultado individual considera o CMV efetivo da venda. Consulte a DRE
 para apurar os efeitos dos estornos e devoluções por competência (ADR 0180).
+
+### 29/12/2026 — Recuperação de vendas da Agro (#277, ADR 0181)
+
+Em Vendas → Todas as vendas → venda cancelada → Recuperar venda, o administrador
+pode desfazer um cancelamento indevido com estorno íntegro. Só a taxa pode ser
+corrigida. Mantém competência, CMV e vínculo fiscal e recalcula a comissão de
+lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sales 0036.
