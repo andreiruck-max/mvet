@@ -22,7 +22,7 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ['-updated_at', '-pk']
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='notify_alert_primary_transition'), models.UniqueConstraint(fields=['kind', 'entity_id'], name='notification_condition_unique')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1, 2)), name='notify_alert_owner'), models.UniqueConstraint(fields=['company', 'kind', 'entity_id'], name='notification_condition_unique')]
         indexes = [models.Index(fields=['kind', 'active', '-updated_at'])]
 
 
@@ -34,7 +34,7 @@ class NotificationRead(models.Model):
     read_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='notify_read_primary_transition'), models.UniqueConstraint(fields=['notification', 'user'], name='notification_read_unique')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1, 2)), name='notify_read_owner'), models.UniqueConstraint(fields=['notification', 'user'], name='notification_read_unique')]
 
 
 class NotificationPreference(models.Model):
@@ -44,7 +44,7 @@ class NotificationPreference(models.Model):
     enabled = models.BooleanField(default=True)
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(company_id=1), name='notify_preference_primary_transition'), models.UniqueConstraint(fields=['user', 'kind'], name='notification_preference_unique')]
+        constraints = [models.CheckConstraint(condition=models.Q(company_id__in=(1, 2)), name='notify_preference_owner'), models.UniqueConstraint(fields=['company', 'user', 'kind'], name='notification_preference_unique')]
 
 
 class AlertConfiguration(models.Model):

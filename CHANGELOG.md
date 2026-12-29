@@ -727,3 +727,7 @@ Leitura por nome das colunas replicadas, controle da cobertura do esquema e pres
 ### 28/12/2026 — Financeiro da Agro
 
 A opção Pagar no vencimento registra o saldo restante na data do vencimento sem enviar ordem ao banco (ADR 0167).
+
+### 28/12/2026 — Alertas da Agro
+
+Central de notificações e preferências por titular para estoque mínimo, margem e vencimentos. Migração notifications.0003 (ADR 0168).

@@ -9,7 +9,7 @@ from apps.core.services import require
 from . import services
 from .forms import ConfigurationForm, PreferencesForm, ReadForm
 from .models import AlertConfiguration, NotificationPreference, KINDS, BackupEvidence
-from .selectors import visible, allowed_kinds, destination
+from .selectors import visible, allowed_kinds, destination, owner
 
 
 def listing(request):
@@ -24,8 +24,13 @@ def listing(request):
     if request.GET.get('severity'):
         query = query.filter(severity=request.GET['severity'])
     page = Paginator(query, 30).get_page(request.GET.get('page'))
+    due_ids = [obj.entity_id for obj in page if obj.company_id == 2 and obj.kind == 'DUE']
+    titles = {}
+    if due_ids:
+        from apps.finance.models import FinancialTitle
+        titles = FinancialTitle.objects.filter(company_id=2).only('direction', 'sale_id').in_bulk(due_ids)
     for obj in page:
-        obj.destination = destination(obj)
+        obj.destination = destination(obj, titles)
     return page
 
 
@@ -65,7 +70,7 @@ def read(request, pk):
 @login_required
 @require_http_methods(['GET', 'POST'])
 def preferences(request):
-    disabled = NotificationPreference.objects.filter(user=request.user, enabled=False).values_list('kind', flat=True)
+    disabled = NotificationPreference.objects.filter(company_id=owner(request.user), user=request.user, enabled=False).values_list('kind', flat=True)
     form = PreferencesForm(request.POST if request.method == 'POST' else None, user=request.user,
         initial={'enabled': [k for k in allowed_kinds(request.user) if k not in disabled]})
     if request.method == 'POST' and form.is_valid():

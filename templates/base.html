@@ -77,7 +77,7 @@
     <div class="actions">
       <button type="button" class="quiet" id="theme-toggle" aria-label="Alternar modo claro e escuro">Tema</button>
       {% if user.is_authenticated %}
-      {% if not secondary_context %}<a class="notification-bell" href="{% url 'notifications' %}" aria-label="Notificações" title="Notificações"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></a>{% endif %}
+      {% if not secondary_context or show_agro_alerts %}<a class="notification-bell" href="{% url 'notifications' %}" aria-label="Notificações" title="Notificações"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></a>{% endif %}
       <span class="username">{{ user.get_full_name|default:user.username }}</span>
       {% if not secondary_context %}<a href="{% url 'password_change' %}">Senha</a>{% endif %}
       <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="quiet">Sair</button></form>

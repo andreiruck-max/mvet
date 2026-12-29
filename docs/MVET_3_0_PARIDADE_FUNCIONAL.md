@@ -281,3 +281,9 @@ Origem 2.0 em 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. ADR 0166. InventoryHisto
 Referência da main em 1f5bdaacc3941f3f66323458bb2a3999cedca4dd, apps/finance/due_payments.py. ADR 0167. Liquidação do saldo na data do vencimento com conta e contexto da Agro. Passaram 21 testes locais de despesas da Agro e pagamento no vencimento. Sem reativar a fila legada no laboratório.
 
 O PR #262 integrou a cobertura de inventário (ADR 0166) em 8ff031c837154e6a208eced7953ec9beac43f2cd. Regressão de 1.209 testes, dos quais 71 executados separadamente, e três origens históricas aprovadas.
+
+### 28/12/2026 — Central de notificações
+
+Referência da main em 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. ADR 0168. Estoque mínimo, margem e vencimentos com titulares independentes, permissões, leituras e preferências por empresa. Em PostgreSQL de laboratório, 31 testes aprovados e um teste de navegador separado. A configuração geral permanece única. A migração histórica das notificações por CDC continua pendente.
+
+PR #263 integrado em 9aa2d3c063fa13889d403b5a6da4ce2a52fa79b0. A regressão do pagamento no vencimento foi aprovada antes da integração.
