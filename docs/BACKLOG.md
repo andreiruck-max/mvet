@@ -677,7 +677,7 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 ### 28/12/2026 — Notificações (ADR 0168)
 
 - [x] Central, API, leituras e preferências de alertas operacionais da Agro.
-- [ ] Definir o tratamento das cinco tabelas históricas de notificações na captura, preservando os registros locais.
+- [x] Preservar as cinco tabelas de notificações em arquivo isolado (ADR 0171).
 
 ### 28/12/2026 — Títulos manuais da Agro (ADR 0169)
 
@@ -687,7 +687,7 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 ### 29/12/2026 — Histórico de notificações e Bling (ADR 0171)
 
 - [x] Preservar cinco tabelas de alertas e quatro de conferência publicada no laboratório sem ativar tarefas.
-- [ ] Conferir as 16 tabelas restantes, priorizando a rastreabilidade dos documentos importados e a recuperação de vendas. Tratar credenciais, permissões e filas separadamente.
+- [x] Revisar as 16 tabelas restantes. Oito entraram no ADR 0172, cinco no ADR 0173 e três seguem excluídas conforme o item de configurações.
 - [ ] Homologar o acesso ao histórico arquivado antes da migração operacional.
 
 ### 29/12/2026 — Documentos e recuperação de vendas (ADR 0172)
@@ -699,3 +699,8 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 
 - [x] Preservar cinco históricos sem aplicar permissões ou agendamentos e validar a publicação antes do consumo.
 - [ ] Definir tratamento das três tabelas excluídas do Bling e homologar o acesso aos 25 arquivos isolados.
+
+### 29/12/2026 — Conferência da fila (ADR 0174)
+
+- [x] Evitar leitura integral para comparação durante o escoamento de lotes pendentes e detectar gravação concorrente.
+- [ ] Medir memória da comparação final e custo de contagem do WAL em volumes maiores.

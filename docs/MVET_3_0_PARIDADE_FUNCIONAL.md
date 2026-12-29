@@ -311,3 +311,10 @@ O ensaio cobre 76 das 79 tabelas inventariadas, com 51 destinos diretos e 25 arq
 isolados. A conexão, a preparação da consulta bancária e o cache Bling continuam
 excluídos. Passaram os 33 testes de captura, transição e paridade em base nova e
 reutilizada, com 5.250 eventos no teste de fluxo de cada execução. Dados sintéticos.
+
+### 29/12/2026 — Escoamento de eventos
+
+Referência 1f5bdaacc3941f3f66323458bb2a3999cedca4dd, sobre o PR #269. ADR 0174.
+A fila pendente adia a leitura integral de comparação. Passaram os 33 testes locais,
+incluindo uma gravação concorrente durante a conferência e o ensaio de 5.250 eventos.
+Mantidos os 76 contratos de laboratório e as três exclusões do Bling.

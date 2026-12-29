@@ -162,7 +162,7 @@ def process_tax_request(source, slot, *, channels=False, catalog=False, ledger=F
         observed = []
         result = consume(source, slot, checkpoint, observed=observed, channels=channels, catalog=catalog, ledger=ledger, sales=sales)
         verify_tax_rules(source, slot, result["checkpoint"], channels=channels, catalog=catalog,
-                         ledger=ledger, sales=sales, metrics=result)
+                         ledger=ledger, sales=sales, metrics=result, precheck=bool(observed))
         if observed:
             position = observed[0]
 
@@ -207,7 +207,7 @@ def queue_metrics(source, slot, checkpoint):
     return count, max(0, (now-int(oldest,16))//1000000) if oldest else 0
 
 
-def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False, ledger=False, sales=False, metrics=None):
+def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False, ledger=False, sales=False, metrics=None, precheck=True):
     """Compare the imported subset only. Never certify global ERP integrity."""
     guard()
     if (not source.autocommit or source.info.host != '127.0.0.1'
@@ -215,6 +215,17 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
         raise RuntimeError('Disposable source required')
     extra = (TABLES if channels else {}) | (CATALOG if catalog else {}) | (LEDGER if ledger else {}) | (SALES if sales else {})
     check_publication(source, CONTRACT | extra, checkpoint)
+
+    def has_backlog():
+        pending, lag = queue_metrics(source, slot, checkpoint)
+        if metrics is not None:
+            metrics.update(pending=pending, lag_seconds=lag)
+        return pending > 0
+
+    # A batch may end before the source head. Avoid loading all historical
+    # rows only to discard them. Idle polls still perform the final check.
+    if precheck and has_backlog():
+        return None
     fields = ','.join(COLUMNS)
     expected = source.execute(f'SELECT {fields} FROM sales_taxrule ORDER BY id').fetchall()
     linked = {}
@@ -233,10 +244,7 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
             LEFT JOIN sales_saleconsumption c ON c.item_id=i.id
             WHERE s.stock_operation_id IS NOT NULL GROUP BY s.stock_operation_id,i.id""").fetchall()
     # A concurrent source commit or a partial batch makes the comparison premature.
-    pending, lag = queue_metrics(source, slot, checkpoint)
-    if metrics is not None:
-        metrics.update(pending=pending, lag_seconds=lag)
-    if pending:
+    if has_backlog():
         return None
     with connection.cursor() as cur:
         cur.execute(f"""SELECT {fields} FROM sales_taxrule
