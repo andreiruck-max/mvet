@@ -157,3 +157,30 @@ class CompanyRegistryBrowser(StaticLiveServerTestCase):
             browser.close()
         self.assertEqual(effective_terms(primary,today)[0],8)
         self.assertFalse(Company.objects.get(pk=agro.pk).active)
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_personal_group_order(self):
+        from playwright.sync_api import sync_playwright, expect
+        from django.urls import reverse
+        Company.objects.get_or_create(pk=1)
+        Company.objects.update_or_create(pk=2,defaults={'active':True,'cnpj':'12345678000299'})
+        actor = User.objects.create_superuser('group-layout')
+        client = Client()
+        client.force_login(actor)
+        session = client.session
+        session['company_selection'] = 'group'
+        session.save()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context()
+            context.add_cookies([{'name':'sessionid','value':client.cookies['sessionid'].value,'url':self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url+reverse('group_dashboard'))
+            first = page.locator('#group-indicators tbody th').first
+            expect(first).to_have_text('Receita operacional')
+            page.get_by_role('button',name='Descer Receita operacional',exact=True).click()
+            page.reload()
+            expect(first).to_have_text('CMV efetivo')
+            page.get_by_role('button',name='Restaurar ordem').click()
+            expect(first).to_have_text('Receita operacional')
+            browser.close()

@@ -360,3 +360,10 @@ exigem acesso às duas empresas. No PostgreSQL sintético, 21 testes passaram,
 incluindo pendência fiscal, eliminação de receita, imposto externo, estorno,
 saldo por titular, falta de permissão e bloqueio de POST. O consolidado
 comercial por canal e a evolução do Grupo permanecem em revisão.
+
+### 29/12/2026 — Fechamento das pendências de Dashboard (ADR 0179)
+
+Sobre o PR #274 e a main 1f5bdaacc3941f3f66323458bb2a3999cedca4dd.
+Evolução mensal, período comparativo, canal por titular, ordem local e detalhes
+de compras e obrigações. Dez testes locais em PostgreSQL passaram com dados
+sintéticos. A aceitação da ordem no navegador depende do teste Chromium no CI.

@@ -1561,3 +1561,26 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertEqual((sale.effective_cmv, sale.tax_amount), (Decimal('56.25'), Decimal('2.93')))
         self.assertEqual(StockBalance.objects.get(company_id=1).quantity, 10)
         self.assertEqual(StockBalance.objects.get(company_id=2).quantity, 1)
+
+    def test_dashboard_purchase_sources(self):
+        from datetime import timedelta
+        self.receipt_data()
+        order = Purchase.objects.get()
+        purchase = reverse('agro_dashboard_purchases')
+        debts = reverse('agro_dashboard_payables')
+        day = dict(start=order.date,end=order.date)
+        card = self.client.get(reverse('dashboard'),day)
+        self.assertContains(card,purchase)
+        self.assertContains(card,debts)
+        self.assertEqual(self.client.get(purchase,day).context['total'],card.context['purchases']['amount'])
+        self.assertEqual(self.client.get(purchase,day).context['total'],order.total)
+        first = FinancialTitle.objects.order_by('due_date').first()
+        dates = dict(start=first.due_date,end=first.due_date)
+        detail = self.client.get(debts,dates)
+        self.assertContains(detail,reverse('agro_payment',args=[first.pk]))
+        self.assertEqual(detail.context['total'],self.client.get(reverse('dashboard'),dates).context['payables']['pending'])
+        before = order.date-timedelta(days=1)
+        self.assertEqual(self.client.get(purchase,dict(start=before,end=before)).context['total'],0)
+        self.select('1')
+        for url in (purchase,debts):
+            self.assertEqual(self.client.get(url).status_code,403)

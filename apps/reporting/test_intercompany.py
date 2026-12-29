@@ -200,3 +200,34 @@ class IntercompanyTests(Fixture, TestCase):
         ledger = trace(invoices())
         self.assertEqual(ledger.realized[sale.date], D('7.50'))
         self.assertEqual(ledger.balances[2, self.product.pk, self.location.pk], D('7.50'))
+
+    def test_group_commercial(self):
+        del self.actor._mvet_company_scope
+        sale = self.confirmed(invoice_number='')
+        self.client.post(self.url,self.tax_data)
+        self.select('group')
+        api = reverse('group_dashboard_api')
+        data = dict(self.period,compare_start=self.period['start'],compare_end=self.period['end'])
+        suspended = self.client.get(api,data).json()
+        self.assertFalse(suspended['consolidated'])
+        self.assertEqual((suspended['channels'],suspended['months']),([],[]))
+        self.select('1')
+        item = self.client.get(self.url).context['sales'][0]
+        self.assertEqual(self.client.post(self.url,dict(owner=1,sale=sale.pk,digest=item.digest,
+            previous=0,decision='EXTERNAL',key='',evidence='Documento conferido')).status_code,302)
+        self.select('group')
+        result = self.client.get(api,data).json()
+        self.assertTrue(result['comparable'])
+        self.assertEqual(len(result['channels']),1)
+        self.assertEqual(D(result['channels'][0]['revenue']),sale.revenue)
+        self.assertEqual(D(result['channels'][0]['growth']),0)
+        self.assertEqual(sum(D(row['total']) for row in result['months']),sale.revenue)
+        self.assertEqual(D(next(row['change'] for row in result['rows'] if row['label']=='Resultado gerencial')),0)
+        from apps.sales.models import SalesChannel
+        other = SalesChannel.objects.create(company_id=2,name=self.channel.name)
+        filtered = self.client.get(api,dict(data,sales_channel=other.pk)).json()
+        self.assertEqual(filtered['channels'],[])
+        self.assertEqual(filtered['rows'],result['rows'])
+        self.assertEqual(self.client.get(api,dict(data,sales_channel=-1)).status_code,400)
+        self.assertEqual(self.client.get(api,dict(data,compare_end='')).status_code,400)
+        self.assertContains(self.client.get(reverse('group_dashboard'),data),'Desempenho por titular e canal')

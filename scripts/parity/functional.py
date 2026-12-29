@@ -35,7 +35,8 @@ tax_change agro_tax_change
 sales_sheet agro_sales_report
 dre agro_dre
 purchase_planning agro_purchase_planning
-purchase_payables company_payables
+purchase_payables agro_dashboard_payables
+purchases agro_dashboard_purchases
 products agro_inventory
 product_lookup agro_manual_products
 commission_monthly agro_commission_closing
@@ -85,7 +86,7 @@ bling_alias bling_agro_review
 bling_decision bling_agro_review
 bling_purchase_decision bling_agro_review
 """.strip().splitlines())
-GROUP = dict(dashboard='group_dashboard', dashboard_api='group_dashboard_api', dre='group_dre', finance='group_cash', commissions='group_commissions',
+GROUP = dict(report_evolution='group_dashboard', dashboard_order='group_dashboard', dashboard='group_dashboard', dashboard_api='group_dashboard_api', dre='group_dre', finance='group_cash', commissions='group_commissions',
              products='group_stock', bling_bank_overview='group_bank_status')
 GLOBAL = set('login logout user_access_list employee_new employee_password user_access'.split())
 DASH = {'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
@@ -156,7 +157,7 @@ def route_rows(source, target, tests):
             issue = 'Grupo em consulta gerencial' if name in GROUP else 'Sem equivalente no Grupo'
             if name not in GROUP:
                 group = 'Ausente' if name != 'dashboard_order' else 'Sem ordem de cartões do Grupo'
-            action = 'Etapa 2. Segregar dados e validar totais e permissões'
+            action = 'Manter regressão de segregação, totais e permissões'
         if name in GLOBAL or name == 'django-admin':
             group = 'Global, fora da consolidação'
             if name == 'django-admin':

@@ -777,3 +777,8 @@ de contexto em outra aba (core.0020, ADR 0177).
 
 Dashboard gerencial e API de consulta do Grupo com eliminação de efeitos
 internos, controle de permissões e suspensão de totais sob pendência (ADR 0178).
+
+### 29/12/2026 — Comparativos do Grupo e detalhamento dos cartões da Agro
+
+Série mensal e comparação por canal e titular, período de referência configurável,
+ordem local de indicadores e detalhes de compras e parcelas da Agro (ADR 0179).
