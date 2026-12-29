@@ -2,6 +2,8 @@
 from django.db import connection
 from apps.core.transition import TransitionFailure
 from .catalog_feed import PRODUCT, LOCATION
+from .recovery_feed import RECOVERY, FIELDS as RECOVERY_FIELDS, original_issues
+from .document_feed import DOCUMENTS, DOCUMENT_TARGETS, prepare_documents
 from .bank_history_feed import BANK_HISTORY, BANK_TARGETS, prepare_bank_history
 from .notification_feed import NOTIFICATIONS, TARGETS, prepare_notifications, verify_notifications
 from .crm_feed import BATCH, archive_batch, CRM, ARCHIVES, HISTORY, CONTACT, REQUEST, owner_column, verify_crm
@@ -22,7 +24,8 @@ RATE = 'sales_taxratechange'
 TAX = 'sales_saletaxrevision'
 COST = 'sales_salecostrevision'
 CORRECTION = 'sales_salecorrection'
-REVISIONS = {TAX: ('mvet.tax_revision','change_id'),
+REVISIONS = {RECOVERY: ('mvet.sale_recovery','key'),
+             TAX: ('mvet.tax_revision','change_id'),
              COST: ('mvet.sale_cost_revision','key'),
              CORRECTION: ('mvet.sale_correction','key')}
 ACCOUNT = 'finance_financialaccount'
@@ -67,10 +70,15 @@ SALES = {
     **CRM,
     **NOTIFICATIONS,
     **BANK_HISTORY,
+    **DOCUMENTS,
+    RECOVERY: RECOVERY_FIELDS,
     AUDIT: FIELDS,
     CORRECTION: tuple('id key created_at reason before_revision before after actor_id sale_id'.split()),
 }
-PARENTS = {'contact_id': CONTACT, **REFERENCES, 'recurrence_of_id': EXPENSE, 'expense_id': EXPENSE,
+PARENTS = {'original_operation_id': OP, 'returned_operation_id': OP, 'recovery_operation_id': OP,
+           'default_channel_id': CHANNEL, 'full_channel_id': CHANNEL,
+           'default_location_id': LOCATION, 'full_location_id': LOCATION,
+           'contact_id': CONTACT, **REFERENCES, 'recurrence_of_id': EXPENSE, 'expense_id': EXPENSE,
            'category_id': CHART, 'parent_id': CHART, 'supplier_id': SUPPLIER, 'purchase_id': PURCHASE, 'purchase_installment_id': TERM,
            'receipt_id': OP, 'reversal_id': OP, 'account_id': ACCOUNT, 'title_id': TITLE, 'operation_id': OPERATION, 'reversal_of_id': OPERATION,
            'change_id': RATE, 'location_id': LOCATION, 'channel_id': CHANNEL, 'commission_payee_id': PAYEE,
@@ -80,6 +88,8 @@ PARENTS = {'contact_id': CONTACT, **REFERENCES, 'recurrence_of_id': EXPENSE, 'ex
 
 def destination(table):
     # Never expose a source schedule to the destination's payment worker.
+    if table in DOCUMENT_TARGETS:
+        return DOCUMENT_TARGETS[table]
     if table in BANK_TARGETS:
         return BANK_TARGETS[table]
     if table in TARGETS:
@@ -94,6 +104,7 @@ def prepare_sales():
         prepare_audit(cur)
         prepare_notifications(cur)
         prepare_bank_history(cur)
+        prepare_documents(cur)
         for source, target in ARCHIVES.items():
             cur.execute(f'CREATE TABLE {target} (LIKE {source} INCLUDING ALL)')
         crm_tables = [destination(name) for name in CRM if name != BATCH]
@@ -166,7 +177,7 @@ def write_sale(table, old, new, database, position):
         if old:
             cur.execute(f"""SELECT 1 FROM {table} WHERE {scope}
                 id IN (SELECT id FROM lab_imported WHERE relation=%s) AND """ +
-                ' AND '.join(f'{f} IS NOT DISTINCT FROM %s' for f in fields) + ' FOR UPDATE',
+                ' AND '.join(f'"{f}" IS NOT DISTINCT FROM %s' for f in fields) + ' FOR UPDATE',
                 [table,*old])
             if not cur.fetchone():
                 raise conflict
@@ -181,7 +192,7 @@ def write_sale(table, old, new, database, position):
             if table not in (SUPPLIER, LINK):
                 fields = (*fields, owner_column(table))
                 new = (*new, 1)
-            cur.execute(f"INSERT INTO {table} ({','.join(fields)}) "
+            cur.execute(f"INSERT INTO {table} ({','.join(connection.ops.quote_name(f) for f in fields)}) "
                         f"VALUES ({','.join(['%s']*len(fields))}) ON CONFLICT DO NOTHING", new)
             if not cur.rowcount:
                 raise conflict
@@ -190,7 +201,7 @@ def write_sale(table, old, new, database, position):
                 greatest((SELECT max(id) FROM {table}),nextval(pg_get_serial_sequence(%s,'id'))))""",
                         (table,table))
         elif new:
-            assignments = ','.join(f'{field}=%s' for field in fields[1:])
+            assignments = ','.join(f'"{field}"=%s' for field in fields[1:])
             cur.execute(f'UPDATE {table} SET {assignments} WHERE {scope} id=%s', [*new[1:],key])
         else:
             cur.execute(f'DELETE FROM {table} WHERE {scope} id=%s', (key,))
@@ -208,7 +219,7 @@ def snapshot_sales(copy, position):
         reserve_ids(cur, copy.execute('SELECT max(id) FROM core_auditlog').fetchone()[0])
     final = []
     for table, fields in SALES.items():
-        select = ','.join(f'{f}::text' for f in fields)
+        select = ','.join(f'"{f}"::text' for f in fields)
         for row in copy.execute(f"SELECT {select} FROM {table} ORDER BY id"):
             values = list(row)
             # A reparented account may refer to a newer parent. Link after all inserts.
@@ -232,6 +243,7 @@ def snapshot_sales(copy, position):
 
 
 def verify_sales(cur, position):
+    original_issues(cur, position)
     verify_notifications(cur, position)
     verify_crm(cur, position)
     verify_commissions(cur, position)
@@ -306,7 +318,8 @@ def apply_event(cur, table, old, new, database, position, pending):
         pending[key] = (name, data[field])
     elif table == SALE and old and new and old[0] in pending:
         status = SALES[SALE].index('status')
-        if old[status] != 'CONFIRMED' or new[status] != 'CONFIRMED':
+        required = 'CANCELLED' if pending[old[0]][0] == 'mvet.sale_recovery' else 'CONFIRMED'
+        if old[status] != required or new[status] != 'CONFIRMED':
             raise TransitionFailure('integrity', position, 1)
         setting, value = pending.pop(old[0])
         cur.execute("SELECT set_config(%s,%s,true)", (setting,value))

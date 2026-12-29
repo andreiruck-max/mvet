@@ -22,12 +22,12 @@ def seed(src):
         with connection.cursor() as cur:
             cur.execute("""SELECT attname,format_type(atttypid,atttypmod) FROM pg_attribute
                 WHERE attrelid=%s::regclass AND attnum>0 AND NOT attisdropped AND attname NOT IN ('owning_company_id','company_id','receipt_plan','group_transfer_id',
-                    'supplier_document_snapshot','credit_evidence','receipt_number','credit_title_id','commission_payment_id')
+                    'buyer_check','supplier_document_snapshot','credit_evidence','receipt_number','credit_title_id','commission_payment_id')
                 ORDER BY attnum""", (table,))
             types = dict(cur.fetchall())
         if tuple(types) != fields:
             raise ValueError((table,tuple(types)))
-        definitions = ','.join(f'{f} {types[f]}' for f in fields)
+        definitions = ','.join(f'"{f}" {types[f]}' for f in fields)
         src.execute(f'CREATE TABLE {table}({definitions},PRIMARY KEY(id))')
         src.execute(f'ALTER TABLE {table} REPLICA IDENTITY FULL')
         src.execute(f'ALTER PUBLICATION lab_pub ADD TABLE {table}')
@@ -65,13 +65,7 @@ def exercise(case, src, state, run):
     case.assertEqual(sale.commission_installments, [])
     case.assertEqual(sale.created_by.username, 'historical-actor')
     case.assertEqual(SaleConsumption.objects.get(item__sale=sale).movement_id, 99004)
-    src.execute("""INSERT INTO inventory_stockoperation VALUES
-        (99005,gen_random_uuid(),'c','SALE_RETURN','2026-01-04','Cancelamento',now(),888,99003);
-        INSERT INTO inventory_stockmovement VALUES(99006,1,5,5,0,1,0,5,5,5,97001,98000,99005,5,0);
-        UPDATE inventory_stockbalance SET quantity=1,value=5 WHERE id=97000;
-        UPDATE products_product SET quantity=1,value=5 WHERE id=98000;
-        UPDATE sales_sale SET status='CANCELLED',cancelled_by_id=888,cancelled_at=now(),
-            return_operation_id=99005,cancellation_reason='Cancelamento',revision=2 WHERE id=1""")
+    cancel(src)
     case.assertTrue(run())
     case.assertTrue(run())
     sale.refresh_from_db()
@@ -234,3 +228,13 @@ def receivable(case, src, state, run):
     case.assertEqual(position(),80)
     case.assertFalse(FinancialEntry.objects.filter(pk=87).exists())
     case.assertEqual(FinancialTitle.objects.filter(sale_id=1).count(),1)
+
+
+def cancel(src):
+    src.execute("""INSERT INTO inventory_stockoperation VALUES
+        (99005,gen_random_uuid(),'c','SALE_RETURN','2026-01-04','Cancelamento',now(),888,99003);
+        INSERT INTO inventory_stockmovement VALUES(99006,1,5,5,0,1,0,5,5,5,97001,98000,99005,5,0);
+        UPDATE inventory_stockbalance SET quantity=1,value=5 WHERE id=97000;
+        UPDATE products_product SET quantity=1,value=5 WHERE id=98000;
+        UPDATE sales_sale SET status='CANCELLED',cancelled_by_id=888,cancelled_at=now(),
+            return_operation_id=99005,cancellation_reason='Cancelamento',revision=2 WHERE id=1""")

@@ -299,3 +299,7 @@ Main conferida em 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. Os serviços de tran
 ### 29/12/2026 — Arquivo de notificações e conferências bancárias
 
 Referência 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. Incremento sobre o PR #266, ADR 0171. Cinco contratos de notificações e quatro de conferência bancária publicada. O ensaio preserva a origem dos dados sem autorizar rotinas ou movimentar o Financeiro. A regressão local de transição, paridade e captura passou nos 28 testes após correção da limpeza do laboratório. Total de 63 contratos, sendo 13 em arquivo isolado, e 16 tabelas pendentes. Cobertura de esquema não implica homologação operacional.
+
+### 29/12/2026 — Documentos fiscais e recuperação de vendas
+
+Origem 1f5bdaacc3941f3f66323458bb2a3999cedca4dd, sobre o PR #267. O laboratório preserva sete históricos de importação em arquivo isolado e aplica a recuperação de vendas com conferência de custo e autoria. ADR 0172. Foram aprovados 32 testes locais de captura, transição e paridade. Total previsto de 71 contratos, 20 em arquivo e oito tabelas pendentes. A integração externa continua bloqueada.

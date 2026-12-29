@@ -743,3 +743,7 @@ Transferências internas previstas ou realizadas e relatório de retiradas da Ag
 ### 29/12/2026 — Histórico de notificações e conferência do Bling
 
 Nove contratos para arquivo isolado da Mercadovet no laboratório de sincronização (ADR 0171).
+
+### 29/12/2026 — Captura de documentos e recuperação de vendas
+
+Sete arquivos de importação e revisão por CNPJ e tratamento da recuperação de vendas no laboratório (ADR 0172).

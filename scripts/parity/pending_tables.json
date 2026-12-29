@@ -6,13 +6,5 @@
   "integrations_blingbankstaging": ["data", "external_id", "id", "run_id"],
   "integrations_blingcomparisoncache": ["actor_id", "id", "payload"],
   "integrations_blingconnection": ["expires_at", "id", "issuer", "last_request_at", "last_sync_at", "tokens"],
-  "integrations_blingschedule": ["actor_id", "cursor", "enabled", "errors", "id", "interval_hours", "kind", "last_finished_at", "last_started_at", "last_worker_seen", "lookback_days", "message", "next_run_at", "processed", "revision"],
-  "integrations_blingstockcorrection": ["actor_id", "created_at", "direction", "field", "finished_at", "id", "key", "message", "product_id", "reason", "snapshot", "status"],
-  "integrations_importrun": ["actor_id", "connection_id", "created_at", "end", "error_ids", "errors", "finished_at", "has_more", "id", "kind", "message", "page", "processed", "source_status", "start"],
-  "integrations_invoiceimport": ["access_key", "approved_source", "checked_at", "connection_id", "created_at", "discrepancy", "error", "external_id", "fingerprint", "id", "issued_on", "number", "review_overrides", "revision", "sale_id", "series", "source", "source_status", "status"],
-  "integrations_productalias": ["code", "connection_id", "id", "product_id", "unit"],
-  "integrations_purchaseimportissue": ["connection_id", "external_id", "id", "message", "updated_at"],
-  "integrations_purchaseinvoiceimport": ["access_key", "approved_source", "checked_at", "connection_id", "discrepancy", "error", "external_id", "fingerprint", "id", "issued_on", "number", "purchase_id", "rejected", "review_overrides", "revision", "series", "source"],
-  "integrations_reviewdefaults": ["default_channel_id", "default_location_id", "full_channel_id", "full_location_id", "full_store", "id"],
-  "sales_salerecovery": ["actor_id", "after_fees", "before_fees", "before_revision", "cancellation_snapshot", "created_at", "id", "key", "original_operation_id", "reason", "recovery_operation_id", "returned_operation_id", "sale_id"]
+  "integrations_blingschedule": ["actor_id", "cursor", "enabled", "errors", "id", "interval_hours", "kind", "last_finished_at", "last_started_at", "last_worker_seen", "lookback_days", "message", "next_run_at", "processed", "revision"]
 }
