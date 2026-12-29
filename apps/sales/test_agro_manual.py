@@ -636,9 +636,12 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertEqual(FinancialTitle.objects.get().remaining, 100)
 
     def test_refund_lifecycle(self):
-        from apps.finance.models import FinancialEntry, FinancialAccount, FinancialOperation
         self.commission_sale()
         self.receive_agro(80)
+        self.refund_after_receipt()
+
+    def refund_after_receipt(self):
+        from apps.finance.models import FinancialEntry, FinancialAccount, FinancialOperation
         row = self.finish_return()
         title = FinancialTitle.objects.get()
         account = FinancialAccount.objects.get(company_id=2)
@@ -1297,3 +1300,177 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertEqual(StockMovement.objects.count(), count)
         self.assertEqual(StockBalance.objects.get(company_id=2).quantity, 3)
         self.assertRedirects(self.client.post(url, data), reverse('sale_detail', args=[self.sale.pk]))
+
+    def commercial_data(self, **changes):
+        from .corrections import FIELDS
+        self.sale.refresh_from_db()
+        self.correct_url = reverse('sale_correct', args=[self.sale.pk])
+        self.register = reverse('sale_detail', args=[self.sale.pk])
+        data = {field: getattr(self.sale, field) for field in FIELDS}
+        data.update(sales_company='2', key=uuid4(), revision=self.sale.revision, reason='Ajuste comercial',
+                    channel=self.sale.channel_id, location=self.sale.location_id, tax_mode='keep')
+        data.update(changes)
+        return data
+
+    def test_agro_commercial_result(self):
+        from decimal import Decimal
+        from django.db import connection
+        self.create()
+        self.client.post(self.detail, self.post)
+        data = self.commercial_data(products_amount=150, discount=20, shipping_received=10,
+            shipping_paid=3, fees=2, difal=4, commission=5, other_costs=1, tax_mode='rate', tax_rate='10')
+        count = StockMovement.objects.count()
+        day = self.sale.date
+        self.assertContains(self.client.get(self.register), self.correct_url)
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.correct_url, data), self.register)
+        connection.check_constraints()
+        self.sale.refresh_from_db()
+        self.assertEqual((self.sale.date, self.sale.revenue, self.sale.tax_amount, self.sale.contribution),
+                         (day, 140, 14, 88))
+        self.assertEqual(self.sale.corrections.count(), 1)
+        self.assertContains(self.client.get(self.register), 'Ajuste comercial')
+        self.assertEqual(StockMovement.objects.count(), count)
+        self.assertFalse(FinancialTitle.objects.exists())
+        result = self.client.get(reverse('sale_result', args=[self.sale.pk])).json()
+        self.assertEqual(Decimal(result['contribution']), self.sale.contribution)
+        page = self.client.get(reverse('dashboard'))
+        self.assertEqual(page.context['totals']['revenue'], 140)
+        self.assertEqual(page.context['dre']['sales']['revenue'], 140)
+        report = self.client.get(reverse('agro_sales_report'))
+        self.assertEqual(report.context['totals']['contribution'], self.sale.contribution)
+        self.assertContains(report, self.register)
+        row = self.finish_return(amount=50)
+        self.assertEqual(self.sale.tax_amount, 9)
+        self.undo_return(row)
+        self.assertEqual(self.sale.tax_amount, 14)
+        self.assertEqual(self.sale.tax_snapshot['correction_mode'], 'rate')
+
+    def test_agro_correction_relocate_recover_return(self):
+        from apps.inventory.models import StockLocation
+        self.create()
+        self.client.post(self.detail, self.post)
+        other = StockLocation.objects.create(name='Full Agro')
+        stock = StockBalance.objects.create(company_id=2, location=other, product=self.product,
+            quantity=4, value=32, average_cost=8)
+        channel = SalesChannel.objects.create(company_id=2, name='Segundo canal')
+        data = self.commercial_data(channel=channel.pk, location=other.pk, tax_mode='amount',
+                                    corrected_tax_amount='12')
+        issue = self.sale.stock_operation_id
+        count = StockMovement.objects.count()
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.correct_url, data), self.register)
+        self.sale.refresh_from_db()
+        self.assertEqual(StockMovement.objects.count(), count + 2)
+        self.assertEqual(self.sale.stock_operation.reversal_of.reversal_of_id, issue)
+        self.assertEqual((self.sale.channel_id, self.sale.location_id, self.sale.cmv), (channel.pk, other.pk, 20))
+        self.balance.refresh_from_db()
+        stock.refresh_from_db()
+        self.assertEqual((self.balance.quantity, stock.quantity), (3, 2))
+        url, post = self.cancelled_agro()
+        self.assertRedirects(self.client.post(url, post), self.register)
+        row = self.finish_return(manual_tax=4)
+        stock.refresh_from_db()
+        self.assertEqual((self.sale.tax_amount, stock.quantity), (8, 3))
+        blocked = self.commercial_data(fees=7)
+        self.assertContains(self.client.post(self.correct_url, blocked), 'devolução parcial')
+        self.undo_return(row)
+        stock.refresh_from_db()
+        self.assertEqual((self.sale.tax_amount, stock.quantity), (12, 2))
+        self.assertEqual(StockBalance.objects.get(company_id=1).quantity, 10)
+
+    def test_agro_correction_with_receivable(self):
+        from decimal import Decimal
+        from apps.finance.models import FinancialEntry
+        self.commission_sale()
+        self.receive_agro(50)
+        title = FinancialTitle.objects.values().get()
+        count = FinancialEntry.objects.count()
+        data = self.commercial_data(products_amount=101)
+        self.assertContains(self.client.post(self.correct_url, data), 'recebível histórico')
+        self.assertContains(self.client.post(self.correct_url, self.commercial_data(commission=99)),
+                            'regra do parceiro')
+        data = self.commercial_data(fees=10)
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.correct_url, data), self.register)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.commission, Decimal('6.00'))
+        self.assertEqual(FinancialTitle.objects.values().get(), title)
+        self.assertEqual(FinancialEntry.objects.count(), count)
+        self.assertEqual(self.sale.corrections.count(), 1)
+
+    def test_agro_correction_access(self):
+        self.create()
+        self.client.post(self.detail, self.post)
+        data = self.commercial_data(fees=8)
+        self.assertEqual(self.client.post(self.correct_url, dict(data, sales_company=1)).status_code, 403)
+        self.assertNotContains(self.client.get(self.correct_url), self.channel.name)
+        self.assertEqual(self.client.post(self.correct_url, dict(data, channel=self.channel.pk)).status_code, 200)
+        cost = reverse('sale_correct_cost', args=[self.sale.pk])
+        for selection, code in [('group', 403), ('1', 404)]:
+            self.select(selection)
+            for url in (self.correct_url, cost):
+                self.assertEqual(self.client.get(url).status_code, code)
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2, active=True,
+            rules={'core.view_sales': True, 'core.operate_sales': True, 'core.view_costs': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        for url in (self.correct_url, cost):
+            self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.assertFalse(self.sale.corrections.exists())
+
+    def test_agro_corrected_refund_cycle(self):
+        from apps.finance.models import FinancialEntry
+        self.commission_sale()
+        data = self.commercial_data(fees=5, tax_mode='rate', tax_rate='12')
+        self.assertRedirects(self.client.post(self.correct_url, data), self.register)
+        self.receive_agro(80)
+        self.refund_after_receipt()
+        self.sale.refresh_from_db()
+        self.assertEqual((self.sale.tax_amount, self.sale.effective_cmv, self.sale.commission), (12, 20, 6))
+        self.assertEqual(sum(FinancialEntry.objects.values_list('amount', flat=True)), 80)
+
+    def test_agro_commission_correction_product_base(self):
+        config = dict(previous=0, name='Comercial', percent='10', basis='PRODUCTS', sales_company='2')
+        self.client.post(reverse('agro_commission_channel', args=[self.data['channel']]), config)
+        self.create()
+        self.client.post(self.detail, self.post)
+        data = self.commercial_data(discount=10, shipping_received=4)
+        self.assertRedirects(self.client.post(self.correct_url, data), self.register)
+        self.sale.refresh_from_db()
+        self.assertEqual((self.sale.commission, self.sale.revenue), (9, 94))
+        self.assertFalse(FinancialTitle.objects.exists())
+
+    def test_agro_relocation_rollback_and_conflicting_replay(self):
+        from unittest.mock import patch
+        from django.core.exceptions import ValidationError
+        from apps.inventory.models import StockLocation
+        self.create()
+        self.client.post(self.detail, self.post)
+        other = StockLocation.objects.create(name='Depósito B')
+        data = self.commercial_data(location=other.pk, fees=9)
+        count = StockMovement.objects.count()
+        self.assertContains(self.client.post(self.correct_url, data), 'sem custo de referência')
+        self.assertEqual(StockMovement.objects.count(), count)
+        StockBalance.objects.create(company_id=2, location=other, product=self.product,
+                                    quantity=3, value=24, average_cost=8)
+        with patch('apps.sales.corrections.audit', side_effect=ValidationError('Falha de auditoria')):
+            self.assertContains(self.client.post(self.correct_url, data), 'Falha de auditoria')
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.location_id, self.location.pk)
+        self.assertEqual(StockMovement.objects.count(), count)
+        self.assertFalse(self.sale.corrections.exists())
+        self.assertRedirects(self.client.post(self.correct_url, data), self.register)
+        self.assertContains(self.client.post(self.correct_url, dict(data, fees=10)), 'outros dados')
+        self.assertEqual(StockMovement.objects.count(), count + 2)
+
+    def test_agro_cost_preview_with_profit_plan(self):
+        self.commission_sale()
+        url = reverse('sale_correct_cost', args=[self.sale.pk])
+        data = {'key': uuid4(), 'revision': self.sale.revision, 'reason': 'Ajustar CMV', 'sales_company': '2',
+                f'cost_{self.sale.items.get().pk}': '12'}
+        preview = self.client.post(url, data)
+        self.assertRedirects(self.client.post(url, dict(data, confirm=1, preview_token=preview.context['preview_token'])),
+                             reverse('sale_detail', args=[self.sale.pk]))
+        self.sale.refresh_from_db()
+        self.assertEqual(preview.context['new_contribution'], self.sale.contribution)

@@ -13,3 +13,9 @@ rota.sales,Agro 3.0,Implementada,#276,AgroReviewTests.test_agro_bling_register,C
 rota.sale_detail,Agro 3.0,Implementada,#276,ManualAgroTests.test_agro_register_permissions,Detalhe com permissões independentes
 rota.sale_result,Agro 3.0,Implementada,#276,ManualAgroTests.test_agro_register_permissions,Resultado sem CMV para leitura apenas de margem
 rota.sale_recover,Agro 3.0,Implementada,#277,ManualAgroTests.test_agro_recovery_commission_and_replay,Taxa e comissão com estorno histórico e proteção contra duplicidade
+rota.sale_new,Agro 3.0,Implementada,#278,ManualAgroTests.test_lifecycle,Criação e reenvio de rascunho pela rota da Agro
+rota.sale_edit,Agro 3.0,Implementada,#278,ManualAgroTests.test_no_cost_and_stale_edit,Edição com rejeição de revisão antiga
+rota.sale_confirm,Agro 3.0,Implementada,#278,AgroReviewTests.test_agro_sale_confirm_repeat_and_cancel,Confirmação do Bling por titular e sem duplicidade
+rota.sale_cancel,Agro 3.0,Implementada,#278,ManualAgroTests.test_receivable_collection_replay_reversal_and_cancellation,Cancelamento com estorno de recebimento
+rota.sale_correct,Agro 3.0,Implementada,#278,ManualAgroTests.test_agro_correction_relocate_recover_return,Correção comercial e troca de depósito com recuperação e devolução
+rota.sale_correct_cost,Agro 3.0,Implementada,#278,AgroReviewTests.test_agro_bling_commercial_cost,Prévia e CMV efetivo do Bling sem alterar o documento

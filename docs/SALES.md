@@ -233,3 +233,16 @@ Em Vendas → Todas as vendas → venda cancelada → Recuperar venda, o adminis
 pode desfazer um cancelamento indevido com estorno íntegro. Só a taxa pode ser
 corrigida. Mantém competência, CMV e vínculo fiscal e recalcula a comissão de
 lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sales 0036.
+
+## Agro — correções de venda confirmada
+
+Em Vendas → Todas as vendas, abra uma venda e selecione Corrigir venda ou
+Corrigir CMV. Também é possível abrir o histórico pela venda manual, nota
+importada ou relatório. Informe o motivo. Para corrigir CMV, confira a prévia
+e confirme. A contribuição prevista inclui a comissão recalculada do parceiro.
+
+A receita muda pelos valores de produtos, desconto e frete recebido. Revise
+frete pago, taxas, DIFAL e outros custos separadamente. Para imposto escolha
+manter o tratamento atual, fixar alíquota ou informar valor. Uma mudança de
+depósito gera movimentos na data atual. O resultado da venda permanece na
+competência original. Consulte a ADR 0182 para bloqueios e regras de comissão.

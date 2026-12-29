@@ -9,7 +9,7 @@ from apps.products.models import Product
 from apps.accounts.access import master
 from apps.core.services import audit
 from .stock_origins import movement_origins, record_origins
-from apps.inventory.services import domain_lock, number, _apply, _date, _fingerprint, _require_owner, validate_operation_owner
+from apps.inventory.services import domain_lock, number, _apply, _check_stock_date, _fingerprint, _require_owner, validate_operation_owner
 from apps.finance.models import FinancialTitle
 from .models import Sale, SaleCorrection, SalesChannel
 
@@ -23,12 +23,41 @@ def snapshot(sale):
     return values
 
 
+def authorize_correction(sale, actor):
+    if sale.company_id != 2:
+        return _require_owner(sale.company_id, actor)
+    from .tax_access import require_agro_configuration
+    require_agro_configuration(actor, 'core.view_sales', 'core.operate_sales', 'core.view_costs')
+    if sale.source == 'bling':
+        from apps.integrations.services import _lock_sale_review
+        require_agro_configuration(actor, 'core.review_bling')
+        invoice = getattr(sale, 'bling_import', None)
+        if not invoice or _lock_sale_review(actor, invoice.pk, 2).sale_id != sale.pk:
+            raise ValidationError('Confira o vínculo da nota com a Agro.')
+
+
+def check_agro_links(sale):
+    from .models import GroupReview
+    from .services import check_agro_coverage
+    from .supply_postings import require_unposted
+    check_agro_coverage(sale)
+    require_unposted(match__origin__consumption__item__sale=sale)
+    if GroupReview.objects.filter(sale=sale, successor=None, decision='INTERNAL').exists():
+        raise ValidationError('Venda interna exige revisão do fornecimento entre empresas.')
+    if sale.items.filter(partial_returns__isnull=False, partial_returns__operation__reversal=None).exists():
+        raise ValidationError('Venda com devolução parcial exige conferência do custo remanescente.')
+
+
 def relocate(sale, location, actor, key, reason):
-    _require_owner(sale.company_id, actor)
+    authorize_correction(sale, actor)
     original = sale.stock_operation
     if not original or original.kind != 'SALE_OUT' or StockOperation.objects.filter(reversal_of=original).exists():
         raise ValidationError('Saída de estoque ausente ou já estornada. Confira o histórico da venda.')
-    validate_operation_owner(original,sale.company_id)
+    if sale.company_id == 2:
+        if original.company_id != 2 or original.movements.exclude(company_id=2).exists():
+            raise ValidationError('Estoque de outra empresa vinculado à venda.')
+    else:
+        validate_operation_owner(original,sale.company_id)
     moves = list(original.movements.select_related('location').order_by('pk'))
     if not moves or any(m.location_id != sale.location_id or m.quantity >= 0 for m in moves):
         raise ValidationError('Saída de estoque incompatível com o depósito da venda.')
@@ -38,10 +67,14 @@ def relocate(sale, location, actor, key, reason):
     if any(not p.active for p in products.values()):
         raise ValidationError('Há produto inativo. Revise o cadastro antes de trocar o depósito.')
     today = timezone.localdate()
-    _date(today, products.values(),company_id=sale.company_id)
+    _check_stock_date(today, products.values(),company_id=sale.company_id)
     returned = StockOperation.objects.create(company_id=sale.company_id, kind='SALE_RETURN', date=today, actor=actor, reason=reason,
         reversal_of=original, fingerprint=_fingerprint(['correct_sale_return', sale.pk, str(key)]))
-    sources = movement_origins(sale, original.pk, moves)
+    if sale.company_id == 2:
+        from .stock_origins import agro_issue_sources
+        sources = agro_issue_sources(sale, original, moves)
+    else:
+        sources = movement_origins(sale, original.pk, moves)
     returns = []
     for m in moves:
         entry = _apply(returned, products[m.product_id], m.location, -m.quantity, -(m.value+m.cost_variance), unit_cost=m.unit_cost)
@@ -73,21 +106,27 @@ def correct_sale(*,actor,sale_id,revision,key,reason,values,channel_id=None,loca
         tax_amount=number(tax_amount,Decimal('.01'),zero=True)
         tax_request['amount']=str(tax_amount)
     sale=Sale.objects.select_for_update().get(pk=sale_id)
-    _require_owner(sale.company_id, actor)
+    authorize_correction(sale, actor)
+    agro = sale.company_id == 2
+    agro_plan = getattr(sale, 'agro_plan', None) if agro else None
     channel_id = sale.channel_id if channel_id is None else int(channel_id)
     location_id = sale.location_id if location_id is None else int(location_id)
     prior=SaleCorrection.objects.filter(key=key).first()
     if prior:
         if prior.after.get('tax_correction_request',{'mode':'keep'})!=tax_request:
             raise ValidationError('Envio já utilizado com outra correção de imposto.')
-        if prior.sale_id!=sale.pk or prior.actor_id!=actor.pk or prior.before_revision!=revision or prior.reason!=reason or any(Decimal(prior.after[name])!=value and not (name=='commission' and hasattr(sale,'commission_plan') and Decimal(prior.before[name])==value) for name,value in values.items()):
+        if prior.sale_id!=sale.pk or prior.actor_id!=actor.pk or prior.before_revision!=revision or prior.reason!=reason or any(Decimal(prior.after[name])!=value and not (name=='commission' and (agro_plan or hasattr(sale,'commission_plan')) and Decimal(prior.before[name])==value) for name,value in values.items()):
             raise ValidationError('Envio já utilizado com outros dados.')
         if prior.after.get('channel_id', sale.channel_id) != channel_id or prior.after.get('location_id', sale.location_id) != location_id:
             raise ValidationError('Envio já utilizado com outro canal ou depósito.')
         if sale.revision!=revision+1 or sale.status!='CONFIRMED':raise ValidationError('Esta correção já foi executada; reabra a venda.')
         return sale
     if sale.status!='CONFIRMED' or sale.revision!=revision:raise ValidationError('A venda mudou ou não está confirmada. Reabra a página.')
-    if location_id != sale.location_id:
+    if agro:
+        check_agro_links(sale)
+        if agro_plan and values['commission'] != sale.commission:
+            raise ValidationError('Comissão calculada pela regra do parceiro da Agro.')
+    if location_id != sale.location_id and not agro:
         from .supply_postings import require_unposted
         require_unposted(match__origin__consumption__item__sale=sale)
     channel = SalesChannel.objects.filter(pk=channel_id,company_id=sale.company_id).first()
@@ -103,6 +142,13 @@ def correct_sale(*,actor,sale_id,revision,key,reason,values,channel_id=None,loca
     for name,value in values.items():setattr(sale,name,value)
     if sale.discount>sale.products_amount or sale.revenue<0:raise ValidationError('Desconto ou receita inválidos.')
     revenue_changed=any(before[name]!=str(getattr(sale,name)) for name in ('products_amount','discount','shipping_received'))
+    if agro and revenue_changed:
+        face = sale.products_amount - sale.discount + sale.shipping_received
+        if agro_plan and face <= 0:
+            raise ValidationError('Venda com comissão exige valor a receber positivo.')
+        if sale.commission_installments:
+            from .installments import normalize_terms
+            normalize_terms(sale.commission_installments, sale.date, face)
     if revenue_changed and FinancialTitle.objects.filter(sale=sale).exists():
         raise ValidationError('Esta venda possui recebível histórico. A receita exige conciliação específica; taxas e frete pago podem ser corrigidos.')
     # Use the historic tax terms, never silently replace them with today's rate.
@@ -130,12 +176,17 @@ def correct_sale(*,actor,sale_id,revision,key,reason,values,channel_id=None,loca
         sale.stock_operation = relocate(sale, location, actor, key, reason)
     sale.channel = channel
     sale.location = location
-    if managed_plan:
+    if agro_plan:
+        from apps.commissions.agro import calculate
+        sale.commission = calculate(sale, agro_plan.rule)
+    elif managed_plan:
         from apps.commissions.services import sync_sale_values
         sync_sale_values(sale,actor,reason,prior_tax=before)
     after=snapshot(sale)
     if before==after:raise ValidationError('Nenhum valor, canal ou depósito foi alterado.')
     after['tax_correction_request']=tax_request
+    if agro and not agro_plan and sale.commission != Decimal(before['commission']):
+        after['commission_trigger'] = 'MANUAL_COST'
     entry=SaleCorrection.objects.create(company_id=sale.company_id,key=key,sale=sale,actor=actor,reason=reason,before_revision=revision,before=before,after=after)
     if connection.vendor=='postgresql':
         with connection.cursor() as cursor:cursor.execute("SELECT set_config('mvet.sale_correction', %s, true)",[str(key)])

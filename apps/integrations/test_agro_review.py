@@ -1296,6 +1296,16 @@ class AgroReviewTests(Fixture, TestCase):
         link = AgroCoverage.objects.get()
         self.assertEqual(link.quantity, 2)
         self.assertEqual(link.revision.company_id, 2)
+        from uuid import uuid4
+        from apps.sales.corrections import FIELDS
+        post = {name: getattr(sale, name) for name in FIELDS}
+        post.update(key=uuid4(), revision=sale.revision, fees=9, reason='Taxa', sales_company='2',
+                    channel=sale.channel_id, location=sale.location_id)
+        count = StockMovement.objects.count()
+        response = self.client.post(reverse('sale_correct', args=[sale.pk]), post)
+        self.assertContains(response, 'regularização interempresas')
+        self.assertEqual(StockMovement.objects.count(), count)
+        self.assertFalse(sale.corrections.filter(key=post['key']).exists())
         self.assertEqual(sale.effective_cmv, D('137.50'))
         self.assertEqual(sale.cmv, 225)
         self.assertEqual(StockBalance.objects.get(company_id=2).quantity, 0)
@@ -1638,3 +1648,30 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertEqual((self.sale.revision, self.sale.sale_id), (revision + 1, sale.pk))
         self.assertEqual(StockMovement.objects.count(), count + 1)
         self.assertFalse(FinancialTitle.objects.filter(sale=sale).exists())
+
+    def test_agro_bling_commercial_cost(self):
+        from uuid import uuid4
+        from apps.sales.corrections import FIELDS
+        url, data = self.ready_sale()
+        self.client.post(url, data)
+        sale = Sale.objects.get()
+        approved = type(self.sale).objects.values().get(pk=self.sale.pk)
+        counts = StockMovement.objects.count(), FinancialTitle.objects.count()
+        detail = reverse('sale_detail', args=[sale.pk])
+        correct = reverse('sale_correct', args=[sale.pk])
+        cost = reverse('sale_correct_cost', args=[sale.pk])
+        post = {name: getattr(sale, name) for name in FIELDS}
+        post.update(key=uuid4(), revision=sale.revision, fees=9, reason='Taxa real', sales_company='2',
+                    channel=sale.channel_id, location=sale.location_id)
+        self.assertRedirects(self.client.post(correct, post), detail)
+        sale.refresh_from_db()
+        data = {'key': uuid4(), 'revision': sale.revision, 'reason': 'Custo real', 'sales_company': '2',
+                f'cost_{sale.items.get().pk}': '45'}
+        preview = self.client.post(cost, data)
+        self.assertEqual(preview.status_code, 200, preview.content[:200])
+        self.assertRedirects(self.client.post(cost, dict(data, confirm=1,
+            preview_token=preview.context['preview_token'])), detail)
+        sale.refresh_from_db()
+        self.assertEqual((sale.fees, sale.effective_cmv), (9, 90))
+        self.assertEqual(type(self.sale).objects.values().get(pk=self.sale.pk), approved)
+        self.assertEqual((StockMovement.objects.count(), FinancialTitle.objects.count()), counts)

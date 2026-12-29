@@ -22,11 +22,18 @@ class CorrectionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         from django.db.models import Q
-        self.fields['channel'].queryset = SalesChannel.objects.filter(company_id=1).filter(Q(active=True)|Q(pk=self.instance.channel_id))
+        self.fields['channel'].queryset = SalesChannel.objects.filter(company_id=self.instance.company_id).filter(Q(active=True)|Q(pk=self.instance.channel_id))
         self.fields['location'].queryset = StockLocation.objects.filter(Q(active=True)|Q(pk=self.instance.location_id))
         self.fields['channel'].required = self.fields['location'].required = True
         self.fields['location'].label = 'Estoque da venda'
         self.fields['location'].help_text = 'A troca devolve a saída ao depósito anterior e registra a saída no novo, preservando o CMV histórico.'
+        if self.instance.company_id == 2:
+            commission = self.fields['commission']
+            if hasattr(self.instance, 'agro_plan'):
+                commission.widget.attrs['readonly'] = True
+                commission.help_text = 'A comissão acompanha a regra original do parceiro, inclusive na troca de canal.'
+            else:
+                commission.help_text = 'Sem parceiro vinculado, este valor registra somente custo. Não gera pagamento.'
         self.initial['tax_rate']=self.instance.tax_snapshot.get('rate')
         self.initial['corrected_tax_amount']=self.instance.tax_amount
         self.order_fields([*self.Meta.fields,'tax_mode','tax_rate','corrected_tax_amount','reason','key','revision'])

@@ -730,4 +730,4 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 
 - [x] Consultar vendas manuais e do Bling, filtrar e abrir detalhe e resultado.
 - [x] Recuperação de vendas canceladas da Agro (#277, ADR 0181).
-- [ ] Validar correções posteriores à confirmação, inclusive reflexos em devoluções, relações interempresas, estoque, títulos e comissões.
+- [x] Correções comerciais e de CMV, devoluções, reembolsos, estornos, bloqueios interempresas e reflexos em estoque, financeiro e comissões (#278, ADR 0182).

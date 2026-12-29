@@ -9,7 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
 from apps.accounts.company_access import has_company_permission
-from .agro_returns import authorize, process
+from .agro_returns import authorize, process, manual_return_tax
 from .models import AgroReturn, Sale
 from .views import _check_agro_request
 
@@ -40,7 +40,7 @@ def detail(request, pk):
     choices = {i.pk: f'{i.sku_snapshot} · {i.name_snapshot} (saldo {i.return_balance:f})' for i in items}
     form = ReturnForm(request.POST if request.method == 'POST' else None, initial={'revision': sale.revision})
     form.fields['item_id'].choices = choices
-    if sale.tax_override is None:
+    if not manual_return_tax(sale):
         form.fields['manual_tax'].widget = forms.HiddenInput()
     else:
         form.fields['manual_tax'].required = True

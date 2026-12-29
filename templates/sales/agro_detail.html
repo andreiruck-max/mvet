@@ -4,7 +4,7 @@
 <header class="page-heading"><div><p class="eyebrow">MVet Agro · {{ sale.get_status_display }}</p>
 <h1>{{ sale.reference }}{% if sale.invoice_series %} / {{ sale.invoice_series }}{% endif %}</h1>
 <p>{{ sale.date|date:'d/m/Y' }} · {{ sale.customer_name }} · {{ sale.channel|default:'Sem canal' }} · {{ sale.location|default:'Sem depósito' }}</p></div>
-<a href="{% url 'agro_manual' %}">Vendas manuais</a></header>
+<a href="{% url 'agro_manual' %}">Vendas manuais</a><a href="{% url 'sale_detail' sale.pk %}">Detalhes e histórico</a></header>
 <section class="panel"><h2>Produtos</h2>
 {% for item in items %}<p> {% if returned %}Saldo {{ item.return_balance|floatformat:'-4' }} de {% endif %}{{ item.quantity|floatformat:'-4' }} × {% if item.sku_snapshot %}{{ item.sku_snapshot }} · {{ item.name_snapshot }}{% else %}{{ item.product }}{% endif %}</p>{% empty %}Inclua produtos para confirmar.{% endfor %}
 <p>Produtos R$ {{ sale.products_amount }} · Desconto R$ {{ sale.discount }} · Frete recebido R$ {{ sale.shipping_received }} · Ajuste R$ {{ sale.revenue_adjustment }}</p>

@@ -103,6 +103,8 @@ def sale_detail(request,pk):
             sale=sale,invoice=invoice,items=sale.items.filter(company_id=owner).select_related('product')
                 .prefetch_related('partial_returns__operation__reversal'),
             taxes=sale.tax_revisions.filter(company_id=owner,change__company_id=owner).select_related('change__actor'),
+            corrections=sale.corrections.filter(company_id=owner).select_related('actor').order_by('-pk')
+                if request.user.is_superuser else (),
             recoveries=sale.recoveries.filter(company_id=owner).select_related('actor')
                 if request.user.is_superuser else (),
             costs=sale.cost_revisions.filter(company_id=owner).select_related('actor')
@@ -131,12 +133,17 @@ def sale_recover(request,pk):
     return render(request,'sales/recover.html',{'sale':sale,'form':form})
 
 @login_required
+@never_cache
 def sale_correct(request,pk):
     from apps.accounts.access import master
     from .forms import CorrectionForm
     from .corrections import correct_sale,FIELDS
     master(request.user)
-    sale=get_object_or_404(Sale,company_id=1,pk=pk)
+    owner = register_owner(request)
+    if request.method == 'POST' and getattr(request, 'company_scope', None):
+        if request.POST.getlist('sales_company') != [str(owner)]:
+            raise PermissionDenied
+    sale=get_object_or_404(Sale,company_id=owner,pk=pk)
     if sale.status!='CONFIRMED':
         messages.error(request,'Recupere a venda cancelada ou edite seu rascunho antes de corrigir os valores.')
         return redirect('sale_detail',pk=pk)
@@ -286,20 +293,24 @@ def tax_change(request, pk, company_id=None, agro=False):
 
 
 @login_required
+@never_cache
 def sale_correct_cost(request, pk, agro=False):
     from django.core import signing
     from apps.accounts.access import master
     from .forms import CostCorrectionForm
     from .cost_corrections import correct_cost, preview
     master(request.user)
-    detail = 'agro_manual_detail' if agro else 'sale_detail'
+    manual_route = agro
+    agro = manual_route or register_owner(request) == 2
+    detail = 'agro_manual_detail' if manual_route else 'sale_detail'
     if agro:
         from .tax_access import require_agro_configuration
         require_agro_configuration(request.user, 'core.view_sales', 'core.view_costs')
         conflict = _check_agro_request(request)
         if conflict:
             return conflict
-        sale = get_object_or_404(Sale, company_id=2, source='manual', pk=pk)
+        rows = Sale.objects.filter(company_id=2)
+        sale = get_object_or_404(rows.filter(source='manual') if manual_route else rows, pk=pk)
     else:
         sale = get_object_or_404(Sale, company_id=1, pk=pk)
     if sale.status != 'CONFIRMED':
@@ -308,7 +319,7 @@ def sale_correct_cost(request, pk, agro=False):
     form = CostCorrectionForm(request.POST if request.method == 'POST' else None,
                               sale=sale, initial={'revision': sale.revision})
     context = {'sale': sale, 'form': form, 'agro': agro, 'detail_url': detail,
-               'cost_url': 'agro_manual_cost' if agro else 'sale_correct_cost'}
+               'cost_url': 'agro_manual_cost' if manual_route else 'sale_correct_cost'}
     if request.method == 'POST' and form.is_valid():
         try:
             costs = form.costs()
@@ -327,9 +338,17 @@ def sale_correct_cost(request, pk, agro=False):
                 raise ValidationError('A venda mudou. Reabra a página.')
             before, after = preview(sale, costs)
             from decimal import Decimal
+            new_contribution = sale.contribution + sale.effective_cmv - Decimal(after['total'])
+            if agro and hasattr(sale, 'agro_plan'):
+                from copy import copy
+                from apps.commissions.agro import calculate
+                projected = copy(sale)
+                projected.cmv_adjustment = Decimal(after['total']) - sale.cmv
+                projected.commission = calculate(projected, sale.agro_plan.rule)
+                new_contribution = projected.contribution
             context.update(preview_rows=list(zip(before['items'], after['items'])),
                            before_total=before['total'], after_total=after['total'],
-                           new_contribution=sale.contribution + sale.effective_cmv - Decimal(after['total']),
+                           new_contribution=new_contribution,
                            preview_token=signing.dumps(payload, salt='sale-cost-preview'))
         except signing.BadSignature:
             form.add_error(None, 'Prévia ausente ou expirada. Gere uma nova prévia antes de confirmar.')
