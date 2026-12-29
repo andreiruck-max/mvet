@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}Vendas · MVet Agro{% endblock %}
+{% block content %}
+<header class="page-heading"><div><p class="eyebrow">MVet Agro</p><h1>Todas as vendas</h1></div>
+<nav class="actions">
+{% if perms.core.operate_sales %}<a class="button primary" href="{% url 'agro_manual_new' %}">Nova venda</a>{% endif %}
+{% if perms.core.review_bling %}<a href="{% url 'bling_queue' %}">Notas do Bling</a>{% endif %}
+{% if perms.core.view_sales_report %}<a href="{% url 'agro_sales_report' %}">Relatório de vendas</a>{% endif %}
+</nav></header>
+<form method="get" class="panel form-grid">{{ form.as_p }}<div class="actions"><button>Filtrar</button><a href="{% url 'sales' %}">Limpar filtros</a></div></form>
+<section class="panel table-wrap"><table>
+<thead><tr><th>Data</th><th>Documento</th><th>Cliente</th><th>Origem</th><th>Canal</th><th>Receita</th><th>Situação</th></tr></thead>
+<tbody>{% for row in page %}<tr>
+<td>{{ row.date|date:'d/m/Y' }}</td>
+<td><a href="{% url 'sale_detail' row.pk %}?{{ request.GET.urlencode }}">{{ row.reference }}{% if row.invoice_series %} / {{ row.invoice_series }}{% endif %}</a></td>
+<td>{{ row.customer_name|default:"—" }}</td><td>{% if row.source == 'bling' %}Bling{% else %}Manual{% endif %}</td>
+<td>{{ row.channel|default:'—' }}</td><td>{{ row.revenue|floatformat:'2g' }}</td><td>{{ row.get_status_display }}</td>
+</tr>{% empty %}<tr><td colspan="7">Nenhuma venda encontrada.</td></tr>{% endfor %}</tbody>
+</table>{% include 'finance/pagination.html' %}</section>
+{% endblock %}

@@ -218,3 +218,11 @@ Canceladas preservam os valores originais para conferência e ficam fora dos tot
 No contexto da Agro, importe a NF da Mercadovet, confira os produtos e selecione o depósito da saída. Se houver estoque negativo, o administrador verá a proposta de cobertura antes de transferir. Confira as vendas, quantidades e diferenças. Volte sem confirmar se a proposta não corresponder à operação. A ordem é a de lançamento das saídas no estoque. Uma nova movimentação exige revisar a prévia.
 
 O custo efetivo e a contribuição são revistos na data de cada venda. O CMV original é preservado. A transferência não cria recebíveis na Mercadovet. Lance as duplicatas na Agro separadamente. Para cancelar uma venda já coberta, estorne antes a transferência, respeitando movimentos posteriores e pagamentos.
+
+## MVet Agro — consulta geral
+
+Em Vendas → Todas as vendas, escolha a origem manual ou Bling ou mantenha
+ambas. O detalhe preserva os filtros no retorno e mostra a quantidade
+remanescente após devoluções. Para operar, abra a tela de origem.
+O resultado individual considera o CMV efetivo da venda. Consulte a DRE
+para apurar os efeitos dos estornos e devoluções por competência (ADR 0180).

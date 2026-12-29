@@ -725,3 +725,8 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 
 - [x] Exibir valores por titular e consolidar indicadores econômicos com a DRE.
 - [x] Revisar evolução comercial, canais e personalização da consulta gerencial.
+
+### 29/12/2026 — Vendas da Agro (ADR 0180)
+
+- [x] Consultar vendas manuais e do Bling, filtrar e abrir detalhe e resultado.
+- [ ] Validar recuperação e correções posteriores à confirmação, inclusive reflexos em devoluções, relações interempresas, estoque, títulos e comissões.

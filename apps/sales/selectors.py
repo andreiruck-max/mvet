@@ -47,9 +47,14 @@ def sale_shortfalls(sale, *, actor):
                 row.update(item_id=source.item_id, item_sku=source.item.sku_snapshot)
     return rows
 
-def sales(data):
-    rows=Sale.objects.filter(company_id=1).select_related('channel')
-    if data.get('q'):rows=rows.filter(Q(invoice_number__icontains=data['q'])|Q(items__product__sku__icontains=data['q'])|Q(items__product__name__icontains=data['q'])|Q(items__sku_snapshot__icontains=data['q'])|Q(items__name_snapshot__icontains=data['q'])).distinct()
+def sales(data, *, company_id=1):
+    rows=Sale.objects.filter(company_id=company_id).select_related('channel')
+    if term := data.get('q'):
+        rows = rows.filter(Q(invoice_number__icontains=term) | Q(customer_name__icontains=term) |
+                           Q(items__product__sku__icontains=term) | Q(items__product__name__icontains=term) |
+                           Q(items__sku_snapshot__icontains=term) | Q(items__name_snapshot__icontains=term)).distinct()
+    if data.get('source'):
+        rows = rows.filter(source=data['source'])
     for field in ['channel','status','location']:
         if data.get(field):rows=rows.filter(**{field:data[field]})
     start,end=data.get('start'),data.get('end')

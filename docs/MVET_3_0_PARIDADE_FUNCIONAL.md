@@ -367,3 +367,11 @@ Sobre o PR #274 e a main 1f5bdaacc3941f3f66323458bb2a3999cedca4dd.
 Evolução mensal, período comparativo, canal por titular, ordem local e detalhes
 de compras e obrigações. Dez testes locais em PostgreSQL passaram com dados
 sintéticos. A aceitação da ordem no navegador depende do teste Chromium no CI.
+
+### 29/12/2026 — Etapa 3, consulta de vendas (#276, ADR 0180)
+
+A Agro compartilha as rotas de listagem, detalhe e resultado com seleção pelo
+contexto empresarial. Pesquisa por documento, cliente, SKU e produto, filtros
+por origem, período, situação, canal e depósito. Testes de acesso direto,
+permissões e preservação de estoque e títulos com dados sintéticos.
+A recuperação e as correções comerciais permanecem em revisão.

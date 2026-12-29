@@ -782,3 +782,11 @@ internos, controle de permissões e suspensão de totais sob pendência (ADR 017
 
 Série mensal e comparação por canal e titular, período de referência configurável,
 ordem local de indicadores e detalhes de compras e parcelas da Agro (ADR 0179).
+
+### 29/12/2026 — Etapa 3, consulta de vendas (#276, ADR 0180)
+
+A Agro compartilha as rotas de listagem, detalhe e resultado com seleção pelo
+contexto empresarial. Pesquisa por documento, cliente, SKU e produto, filtros
+por origem, período, situação, canal e depósito. Testes de acesso direto,
+permissões e preservação de estoque e títulos com dados sintéticos.
+A recuperação e as correções comerciais permanecem em revisão.

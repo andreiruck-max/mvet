@@ -115,3 +115,11 @@ anterior. O segundo período não substitui o principal. Selecione o canal pelo
 nome e empresa. Use as setas para ordenar os indicadores neste navegador.
 Na Agro, clique no cartão de compras ou de compras a pagar para abrir as linhas
 que formam o total. Os filtros de data têm bases diferentes (ADR 0179).
+
+### 29/12/2026 — Etapa 3, consulta de vendas (#276, ADR 0180)
+
+A Agro compartilha as rotas de listagem, detalhe e resultado com seleção pelo
+contexto empresarial. Pesquisa por documento, cliente, SKU e produto, filtros
+por origem, período, situação, canal e depósito. Testes de acesso direto,
+permissões e preservação de estoque e títulos com dados sintéticos.
+A recuperação e as correções comerciais permanecem em revisão.

@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Direct access through CompanyContextMiddleware for a master. Tested separately.
 BOTH = set("""
 login logout user_access_list employee_new employee_password user_access
-dashboard dashboard_api dashboard_order report_evolution
+dashboard dashboard_api dashboard_order report_evolution sales sale_detail sale_result
 bling_bank_overview bling_bank_statement bling_bank_settings bling_bank_status bling_bank_refresh
 bling_connection bling_connect bling_callback bling_disconnect bling_schedules bling_queue
 bling_purchase_queue bling_query bling_purchase_query notifications notifications_api notification_read
@@ -22,10 +22,8 @@ crm_import_preview
 """.split())
 # A separate screen is a candidate, not evidence that every action is supported.
 AGRO = dict(line.split() for line in """
-sales agro_manual
 sale_new agro_manual_new
 sale_edit agro_manual_edit
-sale_detail agro_manual_detail
 sale_confirm agro_manual_detail
 sale_cancel agro_manual_detail
 sale_correct_cost agro_manual_cost

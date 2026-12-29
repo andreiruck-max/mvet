@@ -6,22 +6,42 @@ from django.db import IntegrityError
 from django.http import Http404, HttpResponse, JsonResponse
 from django.urls import reverse
 from django.shortcuts import render, redirect, get_object_or_404
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.cache import never_cache
 from .models import Sale, SalesChannel, TaxRule
 from .forms import CommissionTerms, SaleForm, Items, MasterItems, CancelForm, ChannelForm, TaxForm, FilterForm, ExtraCosts, MasterExtraCosts, TaxChangeForm
 from .services import save_draft, confirm, cancel, save_configuration, EDIT_FIELDS
 from .selectors import sale_shortfalls, sales
 from .taxes import change_rate, configuration_rules, effective_terms
 from apps.core.services import require
-from .forms import RecoveryForm
+from .forms import RecoveryForm, AgroRegisterFilter
 from .recovery import recover_sale
 
 def check_read(user):
     if not user.has_perm('core.view_sales'):raise PermissionDenied
 
+def register_owner(request):
+    from django.conf import settings
+    if not getattr(settings,'COMPANY_CONTEXT_ENABLED',False):
+        return 1
+    scope = getattr(request, 'company_scope', None)
+    if not scope or scope.group or scope.company_ids not in ((1,), (2,)):
+        raise PermissionDenied
+    return scope.company_ids[0]
+
+
 @login_required
+@never_cache
+@require_GET
 def sale_list(request):
     check_read(request.user)
+    owner = register_owner(request)
+    if owner == 2:
+        form = AgroRegisterFilter(request.GET)
+        rows = sales(form.cleaned_data,company_id=owner) if form.is_valid() else Sale.objects.none()
+        return render(request, 'sales/agro_register.html',
+            dict(form=form,page=Paginator(rows,30).get_page(request.GET.get('page'))),
+            status=400 if form.errors else 200)
     form=FilterForm(request.GET)
     rows=sales(form.cleaned_data) if form.is_valid() else Sale.objects.none()
     return render(request,'sales/list.html',{'form':form,'page':Paginator(rows,30).get_page(request.GET.get('page'))})
@@ -67,10 +87,24 @@ def _edit(request, pk, owner):
     return render(request,'sales/edit.html',{'form':form,'formset':formset,'extra_formset':extra_formset,'commission_terms':terms,'labels':labels,'sale':obj,'agro':agro})
 
 @login_required
+@never_cache
+@require_GET
 def sale_detail(request,pk):
     check_read(request.user)
-    scope = getattr(request, 'company_scope', None)
-    owner = scope.require_operation() if scope else 1
+    owner = register_owner(request)
+    if owner == 2:
+        sale = get_object_or_404(Sale.objects.select_related('channel','location','created_by',
+            'confirmed_by','cancelled_by'), company_id=owner, pk=pk)
+        invoice = None
+        if sale.source == 'bling' and request.user.has_perm('core.review_bling'):
+            from apps.integrations.models import InvoiceImport
+            invoice = InvoiceImport.objects.filter(connection_id=owner,sale=sale).first()
+        return render(request,'sales/agro_register_detail.html',dict(
+            sale=sale,invoice=invoice,items=sale.items.filter(company_id=owner).select_related('product')
+                .prefetch_related('partial_returns__operation__reversal'),
+            taxes=sale.tax_revisions.filter(company_id=owner,change__company_id=owner).select_related('change__actor'),
+            costs=sale.cost_revisions.filter(company_id=owner).select_related('actor')
+                if request.user.has_perm('core.view_costs') else ()))
     sale=get_object_or_404(Sale.objects.select_related('channel','location','created_by','confirmed_by','cancelled_by'),pk=pk,company_id=owner)
     return render(request,'sales/detail.html',{'sale':sale,'items':sale.items.select_related('product'),'cancel_form':CancelForm(),'extra_costs':sale.extra_costs.all(),'tax_revisions':sale.tax_revisions.select_related('change__actor'),'recoveries':sale.recoveries.select_related('actor'),'shortfalls':sale_shortfalls(sale, actor=request.user)})
 
@@ -134,8 +168,13 @@ def sale_cancel(request,pk):
 
 @login_required
 @permission_required('core.view_margins',raise_exception=True)
+@never_cache
+@require_GET
 def sale_result(request,pk):
-    sale=get_object_or_404(Sale,company_id=1,pk=pk)
+    owner = register_owner(request)
+    if owner == 2:
+        check_read(request.user)
+    sale=get_object_or_404(Sale,company_id=owner,pk=pk)
     if sale.status=='DRAFT':return JsonResponse({'status':sale.status,'detail':'Custo calculado na confirmação.'})
     result={'status':sale.status,'revenue':str(sale.revenue),'contribution':str(sale.contribution),'margin_percent':str(sale.margin_percent) if sale.margin_percent is not None else None}
     if request.user.has_perm('core.view_costs'):result['cmv']=str(sale.effective_cmv)
