@@ -36,6 +36,8 @@ purchase_payables agro_dashboard_payables
 purchases agro_dashboard_purchases
 products agro_inventory
 product_lookup agro_manual_products
+commission_settings agro_commission_settings
+commission_payee_edit agro_commission_edit
 commission_monthly agro_commission_closing
 commissions agro_commissions
 commission_payments agro_commission_partner

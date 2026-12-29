@@ -19,22 +19,32 @@ def manage(actor):
 
 
 @transaction.atomic
-def configure(actor, channel, name, basis, percent, previous):
+def configure(actor, channel, name, basis, percent, previous, inherit=False):
+    from .agro_registry import channel_rules, current_default, rate_for
     manage(actor)
     domain_lock()
     channel = SalesChannel.objects.select_for_update().get(pk=channel.pk, company_id=2, active=True)
-    last = AgroRule.objects.filter(channel=channel).order_by('-pk').first()
+    last = channel_rules().filter(channel=channel).order_by('-pk').first()
     if (last.pk if last else 0) != previous:
         raise ValidationError('Regra alterada. Reabra a configuração.')
     name = ' '.join(name.split())
-    if bool(name) != bool(percent):
+    if not inherit and (percent is None or bool(name) != bool(percent)):
         raise ValidationError('Informe nome e percentual positivo ou deixe o nome vazio com percentual zero.')
     partner = AgroPartner.objects.filter(name__iexact=name).first() if name else None
+    profile = getattr(partner, 'profile', None)
+    if profile and not profile.active:
+        raise ValidationError('Selecione um comissionado ativo.')
+    if inherit:
+        if not profile:
+            raise ValidationError('Selecione um nome com cadastro completo.')
+        basis = profile.basis
+        percent, _ = rate_for(profile, current_default())
     if name and not partner:
         partner = AgroPartner.objects.create(name=name)
     if not partner and not last:
         raise ValidationError('Este canal já está sem comissão.')
-    rule = AgroRule(channel=channel, partner=partner, basis=basis, percent=percent, actor=actor)
+    rule = AgroRule(channel=channel, partner=partner, basis=basis, percent=percent, actor=actor,
+                    source='INHERIT' if inherit else 'CHANNEL')
     rule.full_clean(exclude=['partner'] if not partner else [])
     rule.save()
     audit(actor, rule, 'agro_commission_rule', {'previous': previous}, {
@@ -44,11 +54,14 @@ def configure(actor, channel, name, basis, percent, previous):
 
 
 def calculate(sale, rule):
+    if rule.fixed_total is not None:
+        return rule.fixed_total
     return rounded(commission_base(sale, rule.basis) * rule.percent / 100)
 
 
-def prepare(sale):
-    rule = AgroRule.objects.filter(channel_id=sale.channel_id).order_by('-pk').first()
+def prepare(sale, actor):
+    from .agro_registry import resolve
+    rule = resolve(sale, actor)
     if not rule or not rule.partner_id:
         return None
     if sale.products_amount - sale.discount + sale.shipping_received <= 0:
@@ -58,9 +71,17 @@ def prepare(sale):
 
 
 def bind(sale, rule, actor):
+    if not rule:
+        from .agro_registry import choice_for
+        choice = choice_for(sale)
+        if choice and choice.fixed_total is not None:
+            # Same audited cost-only exception as a subsequent manual correction.
+            write_sale_cost(sale, actor, choice.fixed_total, 'Custo fixo sem comissionado na confirmação',
+                            trigger='MANUAL_COST')
+        return
     plan = AgroPlan.objects.create(rule=rule, sale=sale, original=sale.commission)
     audit(actor, plan, 'agro_commission_plan', {}, {
-        'company_id': 2, 'sale': sale.pk, 'rule': rule.pk, 'amount': str(sale.commission)})
+        'company_id': 2, 'sale': sale.pk, 'rule': rule.pk, 'source': rule.source, 'amount': str(sale.commission)})
 
 
 def refresh(sale, actor, reason, *, prior_tax):

@@ -731,3 +731,11 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Consultar vendas manuais e do Bling, filtrar e abrir detalhe e resultado.
 - [x] Recuperação de vendas canceladas da Agro (#277, ADR 0181).
 - [x] Correções comerciais e de CMV, devoluções, reembolsos, estornos, bloqueios interempresas e reflexos em estoque, financeiro e comissões (#278, ADR 0182).
+
+### 29/12/2026 — Etapa 4, comissões da Agro (ADR 0183)
+
+- [x] Cadastro individual, vínculo com funcionário, situação, padrão da Agro e histórico.
+- [x] Prioridade do comissionado explícito, regra por canal, comissão fixa e zero, venda manual e Bling.
+- [x] Parcelas manuais, consulta própria, filtros e condições iniciais na memória de auditoria.
+- [ ] Completar revisão de contratos após confirmação, reprogramação das parcelas e conferência histórica em lote.
+- [ ] Validar equivalência dos vínculos com títulos de comissão, compensações e demonstrativos em várias competências.

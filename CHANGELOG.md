@@ -803,3 +803,9 @@ lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sal
 - Correções comerciais e de CMV para vendas manuais e do Bling. Histórico, prévia de contribuição com comissão e troca auditada de depósito.
 - Devoluções após recuperação ou troca de depósito rastreiam os componentes originais e respeitam o imposto corrigido.
 - Migração sales 0037 para custo avulso de comissão com revisão obrigatória, sem obrigação financeira.
+
+### 29/12/2026 — MVet 3.0, comissões da Agro (#279)
+
+- Cadastro de comissionados e funcionários, regras individuais e padrão da Agro.
+- Seleção por venda, valor fixo inclusive zero e parcelas de comissão na venda manual.
+- Consulta própria e origem das condições na exportação de auditoria.

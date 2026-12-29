@@ -306,3 +306,48 @@ class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
             page.get_by_text('Devolução estornada.', exact=True).wait_for()
             browser.close()
         self.assertEqual(Sale.objects.get(company_id=2).cmv, 10)
+
+    def test_agro_explicit_zero(self):
+        from django.urls import reverse
+        from playwright.sync_api import sync_playwright
+        from apps.core.models import Company
+        from apps.inventory.models import StockBalance
+        from .models import SalesChannel
+        Company.objects.update_or_create(pk=2, defaults={'active': True, 'cnpj': '12345678000299'})
+        channel = SalesChannel.objects.create(company_id=2, name='Loja Agro')
+        StockBalance.objects.create(company_id=2, location=self.location, product=self.product,
+                                    quantity=3, value=30, average_cost=10)
+        self.client.force_login(self.actor)
+        session = self.client.session
+        session['company_selection'] = '2'
+        session.save()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context()
+            context.add_cookies([{'name': 'sessionid', 'value': self.client.cookies['sessionid'].value,
+                                  'url': self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('agro_commissions'))
+            page.get_by_role('link', name='Novo comissionado e percentual geral').click()
+            page.locator('#id_name').fill('Parceiro direto')
+            page.locator('#id_kind').select_option('PARTNER_PROFIT')
+            page.locator('#id_percent').fill('10')
+            page.locator('#id_reason').fill('Vínculo inicial')
+            page.get_by_role('button', name='Salvar cadastro').click()
+            page.get_by_role('link', name='Parceiro direto', exact=True).wait_for()
+            page.goto(self.live_server_url + reverse('agro_manual_new'))
+            page.locator('#id_channel').select_option(str(channel.pk))
+            page.locator('#id_location').select_option(str(self.location.pk))
+            page.locator('#id_products_amount').fill('100')
+            page.locator('#id_agro_partner').select_option(label='Parceiro direto')
+            page.locator('#id_agro_fix').check()
+            page.locator('#id_agro_fixed').fill('0')
+            page.get_by_role('searchbox', name='Produto', exact=True).fill('TEST-1')
+            page.get_by_role('button', name='TEST-1 · Produto teste', exact=True).click()
+            page.get_by_role('button', name='Salvar e revisar').click()
+            page.get_by_text('Comissão fixa de R$', exact=False).wait_for()
+            page.get_by_role('button', name='Confirmar venda', exact=True).click()
+            page.get_by_text('CMV original', exact=False).wait_for()
+            browser.close()
+        sale = Sale.objects.get(company_id=2)
+        self.assertEqual((sale.agro_plan.rule.partner.name, sale.agro_plan.rule.fixed_total), ('Parceiro direto', 0))

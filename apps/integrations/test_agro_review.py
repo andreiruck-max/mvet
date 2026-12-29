@@ -1675,3 +1675,21 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertEqual((sale.fees, sale.effective_cmv), (9, 90))
         self.assertEqual(type(self.sale).objects.values().get(pk=self.sale.pk), approved)
         self.assertEqual((StockMovement.objects.count(), FinancialTitle.objects.count()), counts)
+
+    def test_agro_bling_explicit_fixed(self):
+        from apps.commissions.models import AgroPartner, AgroPlan
+        url, data = self.ready_sale()
+        self.client.post(reverse('agro_commission_settings'), dict(sales_company=2, name='Bling Agro',
+            kind='PARTNER_PROFIT', active='on', revision=0, percent=10, reason='Cadastro'))
+        person = AgroPartner.objects.get()
+        data.update(agro_partner=person.pk, agro_fix='on', agro_fixed='4.25')
+        self.client.post(url, data)
+        self.assertFalse(Sale.objects.exists())
+        self.client.post(url, dict(data, action='prepare_sale'))
+        self.sale.refresh_from_db()
+        data['revision'] = self.sale.revision
+        self.client.post(url, dict(data, agro_fixed='5'))
+        self.assertFalse(Sale.objects.exists())
+        self.client.post(url, data)
+        plan = AgroPlan.objects.get()
+        self.assertEqual((plan.rule.partner, plan.rule.source, str(plan.original)), (person, 'FIXED', '4.25'))

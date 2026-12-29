@@ -143,3 +143,10 @@ A etapa seguinte trata da administração dos planos de comissão. O cadastro
 de parceiros e os pagamentos permanecem separados da correção da venda.
 Homologação com dados reais, infraestrutura de captura e implantação dependem
 de autorização. Nenhuma conexão operacional é necessária para estes testes.
+
+### 29/12/2026 — Etapa 4, cadastro, seleção e consulta própria (#279)
+
+Migração commissions 0012. Adapta o fluxo das ADRs 0051, 0053 e 0059 à
+estrutura de planos da Agro. Ver ADR 0183 para regras de titularidade,
+percentuais e preservação de vínculos. Não há acesso ao Bling real ou ao banco
+operacional. A homologação real continua separada dos testes sintéticos.

@@ -21,7 +21,9 @@
 {% if not returned and user.is_superuser and sale.status == 'CONFIRMED' %}<a class="button" href="{% url 'agro_manual_cost' sale.pk %}">Corrigir CMV</a>{% endif %}
 {% if access.operate_sales and sale.status != 'CANCELLED' %}
 <form class="panel" method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2"><input type="hidden" name="revision" value="{{ sale.revision }}">
-{% if sale.status == 'DRAFT' %}<p>A confirmação baixa o estoque da Agro hoje. A comissão segue a regra do canal. O registro de contas a receber é separado.</p>
+{% if sale.status == 'DRAFT' %}<p>A confirmação baixa o estoque da Agro hoje. Comissionado · {{ choice.partner|default:'Padrão do canal' }}.
+{% if choice.fixed_total != None %}Comissão fixa de R$ {{ choice.fixed_total|floatformat:2 }}.{% else %}Cálculo automático conforme a regra da confirmação.{% endif %}
+{% if sale.commission_installments %}Parcelas previstas · {{ sale.commission_installments|length }}.{% endif %} O registro de contas a receber é separado.</p>
 <a class="button" href="{% url 'agro_manual_edit' sale.pk %}">Editar rascunho</a>
 {% if access.confirm_sales %}<button name="action" value="confirm">Confirmar venda</button>{% endif %}{% endif %}
 {% if access.cancel_sales and not returned %}<details><summary>Cancelar venda</summary><p>O cancelamento integral devolve ao estoque os itens já baixados.</p>

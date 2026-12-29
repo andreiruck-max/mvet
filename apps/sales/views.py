@@ -68,7 +68,7 @@ def _edit(request, pk, owner):
     extra_initial=list(obj.extra_costs.values('name','amount')) if obj else []
     extra_class=MasterExtraCosts if request.user.is_superuser else ExtraCosts
     extra_formset=extra_class(request.POST or None,initial=extra_initial,prefix='extras')
-    terms_post=request.POST if not agro and request.method=='POST' and 'terms-TOTAL_FORMS' in request.POST else None
+    terms_post=request.POST if request.method=='POST' and 'terms-TOTAL_FORMS' in request.POST else None
     terms=CommissionTerms(terms_post,initial=obj.commission_installments if obj else [],prefix='terms')
     if request.method=='POST':
         valid=form.is_valid();items_valid=formset.is_valid();extras_valid=extra_formset.is_valid()
@@ -78,7 +78,8 @@ def _edit(request, pk, owner):
                 items=[(f.cleaned_data['product'].pk,f.cleaned_data['quantity']) for f in formset if f.cleaned_data and f.cleaned_data.get('product') and not f.cleaned_data.get('DELETE')]
                 extras=[(f.cleaned_data['name'],f.cleaned_data['amount']) for f in extra_formset if f.cleaned_data and f.cleaned_data.get('name') and not f.cleaned_data.get('DELETE')]
                 term_rows=[{'due_date':str(f.cleaned_data['due_date']),'amount':str(f.cleaned_data['amount'])} for f in terms if f.cleaned_data and not f.cleaned_data.get('DELETE')] if terms_post is not None else None
-                sale=save_draft(company_id=owner,actor=request.user,key=form.cleaned_data['key'],data={k:form.cleaned_data[k] for k in EDIT_FIELDS},items=items,sale_id=pk,revision=form.cleaned_data['revision'],extra_costs=extras,commission_installments=term_rows)
+                sale=save_draft(company_id=owner,actor=request.user,key=form.cleaned_data['key'],data={k:form.cleaned_data[k] for k in EDIT_FIELDS},items=items,sale_id=pk,revision=form.cleaned_data['revision'],extra_costs=extras,commission_installments=term_rows,
+                    agro_partner=form.cleaned_data.get('agro_partner'), agro_fixed=form.cleaned_data.get('agro_fixed'))
                 messages.success(request,'Rascunho salvo. Revise e confirme para baixar o estoque.')
                 return redirect(detail,pk=sale.pk)
             except ValidationError as exc:form.add_error(None,'; '.join(exc.messages))

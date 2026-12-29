@@ -106,7 +106,8 @@ class CompanyContextMiddleware:
         elif name in {'group_dashboard', 'group_dashboard_api', 'group_stock', 'group_dre', 'group_commissions', 'group_bank_status', 'group_cash'}:
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
-        elif name in {'agro_dashboard_purchases', 'agro_dashboard_payables', 'agro_bank_transfers', 'agro_bank_action', 'agro_withdrawals', 'agro_titles', 'agro_title_new', 'agro_title_edit', 'agro_title_cancel', 'agro_purchase_planning', 'agro_commission_closing', 'agro_return', 'agro_commissions', 'agro_commission_channel', 'agro_commission_partner', 'agro_receivables', 'agro_receivable', 'agro_batch_receipts', 'agro_reschedule', 'agro_receive_reverse', 'agro_manual', 'agro_manual_new', 'agro_manual_edit', 'agro_manual_detail',
+        elif name in {'agro_commission_mine', 'agro_commission_settings', 'agro_commission_edit',
+                       'agro_dashboard_purchases', 'agro_dashboard_payables', 'agro_bank_transfers', 'agro_bank_action', 'agro_withdrawals', 'agro_titles', 'agro_title_new', 'agro_title_edit', 'agro_title_cancel', 'agro_purchase_planning', 'agro_commission_closing', 'agro_return', 'agro_commissions', 'agro_commission_channel', 'agro_commission_partner', 'agro_receivables', 'agro_receivable', 'agro_batch_receipts', 'agro_reschedule', 'agro_receive_reverse', 'agro_manual', 'agro_manual_new', 'agro_manual_edit', 'agro_manual_detail',
                        'agro_manual_products', 'agro_manual_cost', 'agro_dre', 'agro_needs', 'agro_sales_report', 'agro_sales_configuration', 'agro_sales_configuration_edit', 'agro_tax_change',
                        'agro_expense_new', 'agro_expense_rule_new', 'agro_expense_rule_edit', 'agro_expense_detail',
                        'agro_expense_update', 'agro_expense_classify', 'agro_expense_cancel', 'agro_expense_recurrence',
@@ -204,6 +205,8 @@ def secondary_menu(request, selection):
         'show_agro_accounts': allowed('view_finance'),
         'show_agro_expenses': allowed('operate_expenses') or allowed('view_expense_reports'),
         'show_agro_commissions': allowed('manage_commissions'),
+        'show_agro_own': allowed('view_own_commissions') and hasattr(request.user, 'agro_commission_profile')
+                         and request.user.agro_commission_profile.active,
         'show_agro_returns': all(allowed(code) for code in ('view_sales', 'operate_sales', 'cancel_sales')),
         'show_agro_manual': allowed('view_sales'),
         'show_agro_dashboard': allowed('view_dashboard'),

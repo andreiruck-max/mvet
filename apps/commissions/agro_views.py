@@ -8,11 +8,14 @@ from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from apps.sales.models import SalesChannel, SaleCorrection
-from . import agro
-from .models import AgroPartner, AgroRule
+
+from . import agro, agro_registry
+from .agro_forms import DefaultForm, LedgerFilter, ProfileForm
+from .models import AgroDefault, AgroPartner, AgroRule
 
 
 class RuleForm(forms.Form):
@@ -20,7 +23,8 @@ class RuleForm(forms.Form):
     name = forms.CharField(label='Comissionado', max_length=180, required=False,
                            widget=forms.TextInput(attrs={'list': 'partners'}))
     basis = forms.ChoiceField(label='Base de cálculo', choices=AgroRule._meta.get_field('basis').choices)
-    percent = forms.DecimalField(label='Percentual (%)', max_digits=7, decimal_places=4, min_value=0, max_value=100)
+    inherit = forms.BooleanField(label='Usar a base e o percentual do cadastro nas próximas vendas', required=False)
+    percent = forms.DecimalField(label='Percentual específico do canal (%)', required=False, max_digits=7, decimal_places=4, min_value=0, max_value=100)
 
 
 class PaymentForm(forms.Form):
@@ -40,16 +44,76 @@ def stale(request):
         return HttpResponse('Reabra a página e confira a empresa.', status=409)
 
 
+def filter_rows(request, state):
+    form = LedgerFilter(request.GET)
+    state['filters'] = form
+    state['rows'] = Paginator(form.apply(state['rows']), 40).get_page(request.GET.get('page'))
+
+
+@login_required
+@never_cache
+@require_GET
+def mine(request):
+    from apps.sales.tax_access import require_agro_configuration
+    require_agro_configuration(request.user, 'core.view_own_commissions')
+    person = get_object_or_404(AgroPartner, profile__user=request.user, profile__active=True)
+    state = agro.statement(person)
+    filter_rows(request, state)
+    return render(request, 'commissions/agro_mine.html', state)
+
+
+@login_required
+@never_cache
+@require_http_methods(['GET', 'POST'])
+def settings(request, pk=None):
+    from apps.core.models import AuditLog
+    agro.manage(request.user)
+    conflict = stale(request)
+    if conflict:
+        return conflict
+    person = get_object_or_404(AgroPartner, pk=pk) if pk else None
+    current = agro_registry.current_default()
+    submitted = request.POST if request.method == 'POST' else None
+    general = submitted is not None and submitted.get('action') == 'default'
+    default = DefaultForm(submitted if general else None, prefix='general', initial={
+        'previous': current.pk if current else 0, 'percent': current.percent if current else None})
+    form = ProfileForm(None if general else submitted, person)
+    chosen = default if general else form
+    if submitted is not None and chosen.is_valid():
+        try:
+            if general:
+                agro_registry.set_default(request.user, **default.cleaned_data)
+            else:
+                agro_registry.configure_profile(request.user, person, **form.cleaned_data)
+        except ValidationError as exc:
+            chosen.add_error(None, ' '.join(exc.messages))
+        else:
+            messages.success(request, 'Configuração salva. As vendas já confirmadas preservam suas condições.')
+            return redirect('agro_commissions')
+    history = AuditLog.objects.filter(entity=AgroPartner._meta.label, entity_id=str(pk),
+                                      operation='agro_profile').select_related('actor') if person else []
+    return render(request, 'commissions/agro_settings.html', dict(
+        form=form, person=person, default=default, history=history,
+        rates=AgroDefault.objects.select_related('actor').order_by('-pk')))
+
+
 @login_required
 @require_GET
 def index(request):
     agro.manage(request.user)
     latest = {}
-    for rule in AgroRule.objects.select_related('partner').order_by('-pk'):
+    general = agro_registry.current_default()
+    for rule in agro_registry.channel_rules().select_related('partner__profile').order_by('-pk'):
+        if rule.channel_id in latest:
+            continue
+        profile = getattr(rule.partner, 'profile', None)
+        if rule.source == 'INHERIT' and profile:
+            rule.basis = profile.basis
+            rule.percent = profile.percent if profile.percent is not None else general.percent if general else None
         latest.setdefault(rule.channel_id, rule)
     channels = [(c, latest.get(c.pk)) for c in SalesChannel.objects.filter(company_id=2, active=True)]
-    partners = agro.positions(AgroPartner.objects.order_by('name')).values()
-    return render(request, 'commissions/agro.html', {'channels': channels, 'partners': partners})
+    partners = agro.positions(AgroPartner.objects.select_related('profile').order_by('name')).values()
+    return render(request, 'commissions/agro.html', {'channels': channels, 'partners': partners, 'general': general})
 
 
 @login_required
@@ -60,10 +124,11 @@ def channel(request, pk):
     if conflict:
         return conflict
     obj = get_object_or_404(SalesChannel, pk=pk, company_id=2, active=True)
-    history = AgroRule.objects.filter(channel=obj).select_related('partner', 'actor').order_by('-pk')
+    history = agro_registry.channel_rules().filter(channel=obj).select_related('partner', 'actor').order_by('-pk')
     last = history.first()
     form = RuleForm(request.POST or None, initial={
         'previous': last.pk if last else 0, 'name': last.partner.name if last and last.partner else '',
+        'inherit': bool(last and last.source == 'INHERIT'),
         'basis': last.basis if last else 'PRODUCTS', 'percent': last.percent if last else 0})
     if request.method == 'POST' and form.is_valid():
         try:
@@ -74,7 +139,7 @@ def channel(request, pk):
             messages.success(request, 'Regra salva para as próximas confirmações.')
             return redirect('agro_commissions')
     return render(request, 'commissions/agro_channel.html', {
-        'channel': obj, 'history': history, 'form': form, 'partners': AgroPartner.objects.order_by('name')})
+        'channel': obj, 'history': history, 'form': form, 'partners': agro_registry.available()})
 
 
 @login_required
@@ -110,7 +175,7 @@ def partner(request, pk):
             messages.error(request, 'Confira o valor e a referência da operação.')
         return redirect('agro_commission_partner', pk=pk)
     state = agro.statement(obj)
-    state['rows'] = Paginator(state['rows'], 40).get_page(request.GET.get('page'))
+    filter_rows(request, state)
     changes = {}
     for correction in SaleCorrection.objects.filter(
             company_id=2, sale_id__in=[row['sale'].pk for row in state['rows']]).order_by('-pk'):

@@ -31,7 +31,9 @@ class CorrectionForm(forms.ModelForm):
             commission = self.fields['commission']
             if hasattr(self.instance, 'agro_plan'):
                 commission.widget.attrs['readonly'] = True
-                commission.help_text = 'A comissão acompanha a regra original do parceiro, inclusive na troca de canal.'
+                commission.help_text = ('Valor fixo da venda, preservado nas revisões.' if
+                    self.instance.agro_plan.rule.fixed_total is not None else
+                    'A comissão acompanha a regra original do parceiro, inclusive na troca de canal.')
             else:
                 commission.help_text = 'Sem parceiro vinculado, este valor registra somente custo. Não gera pagamento.'
         self.initial['tax_rate']=self.instance.tax_snapshot.get('rate')
@@ -105,7 +107,15 @@ class SaleForm(forms.ModelForm):
         self.fields['location'].label='Estoque da venda'
         self.basic_fields=[self[name] for name in ['date','invoice_number','invoice_series','customer_name','channel','commission_payee','commission_manual_total','location','products_amount','tax_rule']]
         if self.instance.company_id == 2:
+            from apps.commissions.agro_registry import choice_for
+            from apps.commissions.agro_forms import add_choice_fields
+            add_choice_fields(self)
+            choice = choice_for(self.instance)
+            if choice:
+                self.initial.update(agro_partner=choice.partner_id, agro_fixed=choice.fixed_total,
+                                    agro_fix=choice.fixed_total is not None)
             self.basic_fields = [field for field in self.basic_fields if not field.name.startswith('commission')]
+            self.basic_fields.extend(self[name] for name in ('agro_partner','agro_fix','agro_fixed'))
             for name in ('commission_payee', 'commission_manual_total', 'commission'):
                 self.fields[name].disabled = True
         self.optional_fields=[self[name] for name in [*FINANCIAL_FIELDS[1:],'tax_override','tax_reason','notes'] if name!='commission']
@@ -132,6 +142,9 @@ class SaleForm(forms.ModelForm):
 
     def clean(self):
         data=super().clean()
+        if self.instance.company_id == 2:
+            from apps.commissions.agro_forms import check_choice
+            check_choice(self, data)
         channel = data.get('channel')
         person = data.get('commission_payee') or (channel.commission_payee if channel else None)
         if person and person.kind == 'PARTNER_PROFIT':

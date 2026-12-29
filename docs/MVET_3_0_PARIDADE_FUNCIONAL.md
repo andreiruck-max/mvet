@@ -408,3 +408,26 @@ operacional com dados reais permanece condicionada à autorização específica.
 Resultado local do #278 em PostgreSQL isolado — 187 testes aprovados, verificação
 do Django sem problemas, sem migrações pendentes de geração. Matriz regenerada
 e conferida com --check. Regressão integral registrada nos checks do PR.
+
+### 29/12/2026 — Etapa 4, cadastro e condições da venda (#279, ADR 0183)
+
+Referência da main em 1f5bdaacc3941f3f66323458bb2a3999cedca4dd.
+A Agro mantém seu livro e sua apuração. O cadastro tem percentual próprio,
+padrão independente e vínculo por usuário. A venda manual e o Bling aceitam
+seleção direta e valor fixo. Regras e taxas já aplicadas ficam congeladas.
+Um canal antigo conserva sua regra até o gestor optar pelo uso do cadastro.
+
+| Operação | Evidência de laboratório |
+|---|---|
+| Escolha na venda e parcelas | test_agro_payee_selection_and_schedule |
+| Bling e alteração entre preparação e confirmação | test_agro_bling_explicit_fixed |
+| Zero individual, automático sem lucro e fixo em zero | test_agro_individual_zero_overrides_general, test_agro_fixed_zero_removed_in_draft_and_no_profit, test_agro_fixed_zero_and_employee_scope |
+| Sem comissionado e sem obrigação de pagamento | test_agro_unassigned_fixed_is_cost_only |
+| Imposto após pagamento, PDF e Excel | test_agro_fixed_partial_and_statement |
+| Acesso e revogação por empresa | test_agro_employee_company_required, test_agro_fixed_zero_and_employee_scope |
+
+Rodada local em PostgreSQL isolado com 265 testes aprovados. Três testes
+adicionais executados após ajustar a memória de auditoria e a validação de
+acesso passaram. A regressão geral e o teste em navegador constam do PR.
+A equivalência dos ajustes de contratos já confirmados, da conferência
+histórica e da integração com títulos de comissão permanece em revisão.

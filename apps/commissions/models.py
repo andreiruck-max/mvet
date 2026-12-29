@@ -144,7 +144,58 @@ class AgroPartner(Immutable):
         return self.name
 
 
+class AgroProfile(models.Model):
+    partner = models.OneToOneField(AgroPartner, related_name='profile', on_delete=models.PROTECT)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, related_name='agro_commission_profile',
+                                null=True, blank=True, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=20, choices=Payee._meta.get_field('kind').choices)
+    active = models.BooleanField(default=True)
+    percent = rate(null=True, blank=True)
+    revision = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [models.CheckConstraint(condition=models.Q(percent__gte=0, percent__lte=100),
+                                               name='agro_profile_rate')]
+
+    @property
+    def basis(self):
+        return 'PROFIT' if self.kind == 'PARTNER_PROFIT' else 'PRODUCTS'
+
+
+class AgroDefault(Immutable):
+    percent = rate()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reason = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [models.CheckConstraint(condition=models.Q(percent__gte=0, percent__lte=100),
+                                               name='agro_default_rate')]
+
+
+class AgroSaleChoice(Immutable):
+    sale = models.ForeignKey('sales.Sale', related_name='agro_choices', on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField()
+    partner = models.ForeignKey(AgroPartner, null=True, blank=True, on_delete=models.PROTECT)
+    fixed_total = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=['sale','revision'], name='agro_choice_revision'),
+            models.CheckConstraint(condition=models.Q(fixed_total__gte=0), name='agro_choice_value'),
+        ]
+
+
 class AgroRule(Immutable):
+    source = models.CharField(max_length=12, default='CHANNEL', choices=[
+        ('CHANNEL', 'Canal'), ('INHERIT', 'Cadastro'), ('PAYEE', 'Individual'),
+        ('DEFAULT', 'Geral da Agro'), ('FIXED', 'Fixa')])
+    fixed_total = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     channel = models.ForeignKey('sales.SalesChannel', on_delete=models.PROTECT)
     partner = models.ForeignKey(AgroPartner, null=True, on_delete=models.PROTECT)
     basis = models.CharField(max_length=8, choices=[('PROFIT', 'Lucro antes da comissão'),
@@ -157,8 +208,13 @@ class AgroRule(Immutable):
         default_permissions = ()
         constraints = [models.CheckConstraint(condition=(
             models.Q(partner__isnull=True, percent=0) |
-            models.Q(partner__isnull=False, percent__gt=0, percent__lte=100)
-        ) & models.Q(basis__in=('PROFIT', 'PRODUCTS')), name='agro_rule_rate')]
+            models.Q(partner__isnull=False, percent__gte=0, percent__lte=100)
+        ) & models.Q(basis__in=('PROFIT', 'PRODUCTS')), name='agro_rule_rate'),
+            models.CheckConstraint(condition=(
+                models.Q(source='FIXED', fixed_total__isnull=False, fixed_total__gte=0, partner__isnull=False)
+                | models.Q(source__in=('PAYEE','DEFAULT','INHERIT'), fixed_total=None, partner__isnull=False)
+                | models.Q(source='CHANNEL', fixed_total=None)
+            ), name='agro_rule_source')]
 
 
 class AgroPlan(Immutable):

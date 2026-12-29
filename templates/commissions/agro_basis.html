@@ -1,0 +1,1 @@
+{% if row.plan.rule.fixed_total != None %}Fixa · R$ {{ row.plan.rule.fixed_total|floatformat:2 }}{% else %}{{ row.plan.rule.percent|floatformat:'-4' }}% · {{ row.plan.rule.get_basis_display }} · {{ row.plan.rule.get_source_display }}{% endif %}
