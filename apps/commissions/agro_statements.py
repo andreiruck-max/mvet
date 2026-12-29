@@ -12,7 +12,7 @@ from apps.core.services import audit
 from apps.finance.models import FinancialOperation
 from apps.sales.models import SaleCorrection, SaleItem, SaleTaxRevision
 from .exports import issuer
-from .models import AgroPayment
+from .models import AgroPayment, AgroPlan
 from .statement_pdf import render
 from .statements import Section, MODES, workbook, rate
 
@@ -110,6 +110,19 @@ def project(partner, month, summary, saved, mode, options, *, show_tax=False):
         items = SaleItem.objects.filter(**scope,sale_id__in=[r['sale'] for r in lines]).select_related('sale').order_by('pk')
         sections.append(Section('Produtos vendidos',['Venda','SKU','Produto','Quantidade'],
             [[i.sale.reference,i.sku_snapshot,i.name_snapshot,str(i.quantity)] for i in items],[2,1,5,1]))
+    if mode == 'audit':
+        plans = AgroPlan.objects.filter(rule__partner=partner, sale__company_id=2,
+            sale__confirmed_at__date__lte=end).filter(
+                Q(sale__confirmed_at__date__gte=month) | Q(sale_id__in=[r['sale'] for r in lines])
+            ).select_related('sale', 'rule').order_by('sale__date', 'pk')
+        rules = []
+        for plan in plans:
+            rule = plan.rule
+            condition = ('Valor fixo' if rule.fixed_total is not None else
+                         f'{rate(rule.percent)} · {rule.get_basis_display()}')
+            rules.append([plan.sale.reference, rule.get_source_display(), condition, plan.original])
+        sections.append(Section('Condições na confirmação', ['Venda', 'Origem', 'Cálculo', 'Comissão inicial'],
+            rules, [2, 2, 4, 2], 'Vendas confirmadas ou com movimento no período. Valores iniciais, antes de revisões.'))
     if 'history' in options or mode=='audit':
         sections.append(Section('Revisões da Agro',['Data','Venda','Motivo','Variação contratual'],history,[1,2,2,1]))
     status = 'Fechado' if saved else 'Prévia'

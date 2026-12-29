@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}Cadastro de comissões · MVet Agro{% endblock %}
+{% block content %}
+<header class="page-heading"><div><p class="eyebrow">MVet Agro · Comissões</p>
+<h1>{{ person|default:'Novo comissionado' }}</h1></div>
+<a href="{% url 'agro_commissions' %}">Voltar às comissões</a></header>
+<form method="post" class="panel">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+<p>A regra vale para novas confirmações. Um funcionário vinculado também precisa da permissão de consultar as próprias comissões na Agro.</p>
+<div class="form-grid">{{ form.as_p }}</div><button class="primary" name="action" value="profile">Salvar cadastro</button></form>
+{% if person %}<details class="panel"><summary>Histórico do cadastro</summary>
+{% for entry in history %}<p>{{ entry.occurred_at|date:'d/m/Y H:i' }} · {{ entry.actor }} · {{ entry.after.kind }} ·
+{% if entry.after.percent != None %}{{ entry.after.percent|floatformat:'-4' }}%{% else %}Padrão geral{% endif %} ·
+{{ entry.after.active|yesno:'Ativo,Inativo' }} · {{ entry.after.reason }}</p>
+{% empty %}<p>Cadastro originado no canal. Complete os dados para seleção direta em vendas.</p>{% endfor %}</details>{% endif %}
+<section class="panel"><h2>Percentual geral da Agro</h2>
+<p>Aplica-se quando o cadastro não tem percentual individual. Os canais com regra própria mantêm o percentual configurado.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+<div class="form-grid">{{ default.as_p }}</div><button name="action" value="default">Salvar percentual geral</button></form>
+<details><summary>Histórico de percentuais</summary>
+{% for row in rates %}<p>{{ row.created_at|date:'d/m/Y H:i' }} · {{ row.percent|floatformat:'-4' }}% · {{ row.actor }} · {{ row.reason }}</p>
+{% empty %}<p>Nenhum percentual geral registrado.</p>{% endfor %}</details></section>
+{% endblock %}

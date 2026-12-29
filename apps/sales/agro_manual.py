@@ -96,7 +96,9 @@ def detail(request, pk):
             messages.error(request, '; '.join(exc.messages) if isinstance(exc, ValidationError) else 'Revisão inválida.')
         return redirect('agro_manual_detail', pk=pk)
     sale = get_object_or_404(manual().select_related('channel', 'location'), pk=pk)
+    from apps.commissions.agro_registry import choice_for
     return render(request, 'sales/agro_detail.html', {
+        'choice': choice_for(sale) if sale.status == 'DRAFT' else None,
         'sale': sale, 'items': sale.items.select_related('product').prefetch_related('partial_returns__operation__reversal'),
         'returned': sale.items.filter(partial_returns__isnull=False, partial_returns__operation__reversal=None).exists(), 'access': permissions(request.user),
         'can_collect': has_company_permission(request.user, 2, 'core.view_finance') and (

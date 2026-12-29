@@ -3,6 +3,9 @@ from . import agro_views, views
 urlpatterns=[
     path('grupo/', agro_views.group, name='group_commissions'),
     path('agro/parceiro/<int:pk>/mensal/', agro_views.closing, name='agro_commission_closing'),
+    path('agro/minhas/', agro_views.mine, name='agro_commission_mine'),
+    path('agro/configuracoes/', agro_views.settings, name='agro_commission_settings'),
+    path('agro/configuracoes/<int:pk>/', agro_views.settings, name='agro_commission_edit'),
     path('agro/', agro_views.index, name='agro_commissions'),
     path('agro/canal/<int:pk>/', agro_views.channel, name='agro_commission_channel'),
     path('agro/parceiro/<int:pk>/', agro_views.partner, name='agro_commission_partner'),

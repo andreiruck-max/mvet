@@ -50,14 +50,16 @@ def validate(sale, *, partial=False):
     return company
 
 @transaction.atomic
-def save_draft(*,actor,key,data,items,sale_id=None,revision=0,extra_costs=None,commission_installments=None,company_id=1):
+def save_draft(*,actor,key,data,items,sale_id=None,revision=0,extra_costs=None,commission_installments=None,company_id=1,agro_partner=None,agro_fixed=None):
     if company_id == 2:
         from .tax_access import require_agro_configuration
         require_agro_configuration(actor, 'core.operate_sales', 'core.view_sales')
         if (data.get('commission_payee') or data.get('commission_manual_total') is not None
-                or data.get('commission') or commission_installments):
-            raise ValidationError('Comissões da Agro ainda não habilitadas.')
+                or data.get('commission')):
+            raise ValidationError('Use as condições de comissão próprias da Agro.')
     else:
+        if agro_partner or agro_fixed is not None:
+            raise ValidationError('Condições da Agro em venda de outra empresa.')
         require(actor,'core.operate_sales')
         _require_owner(company_id, actor)
     domain_lock()
@@ -81,6 +83,8 @@ def save_draft(*,actor,key,data,items,sale_id=None,revision=0,extra_costs=None,c
         number(amount,CENT,zero=True)
     key=UUID(str(key))
     fingerprint=_fingerprint([actor.pk,{k:str(v.pk if hasattr(v,'pk') else v) for k,v in data.items()},items,extra_costs,commission_installments])
+    if agro_partner or agro_fixed is not None:
+        fingerprint = _fingerprint([fingerprint, getattr(agro_partner, 'pk', None), str(agro_fixed)])
     if sale_id is None:
         previous=Sale.objects.filter(company_id=company_id,key=key).first()
         if previous:
@@ -124,6 +128,9 @@ def save_draft(*,actor,key,data,items,sale_id=None,revision=0,extra_costs=None,c
     sale.revision+=1
     sale.full_clean(exclude=['stock_operation','return_operation','confirmed_by','cancelled_by','confirmed_at','cancelled_at','tax_snapshot'])
     sale.save()
+    if company_id == 2:
+        from apps.commissions.agro_registry import save_choice
+        save_choice(sale, actor, agro_partner, agro_fixed)
     sale.extra_costs.all().delete()
     for name,amount in extra_costs:SaleExtraCost.objects.create(company_id=sale.company_id,sale=sale,name=name.strip(),amount=amount)
     sale.items.all().delete()
@@ -183,9 +190,9 @@ def _post_sale(actor, sale):
     sale.cmv=cmv;sale.minimum_margin=company.minimum_margin
     sale.status='CONFIRMED';sale.stock_operation=operation;sale.confirmed_by=actor;sale.confirmed_at=timezone.now();sale.revision+=1
     from apps.commissions import agro
-    rule = agro.prepare(sale) if sale.company_id == 2 else None
+    rule = agro.prepare(sale, actor) if sale.company_id == 2 else None
     sale.save()
-    if rule:
+    if sale.company_id == 2:
         agro.bind(sale, rule, actor)
     if sale.company_id == 1:
         from apps.commissions.services import create_from_confirmed_sale

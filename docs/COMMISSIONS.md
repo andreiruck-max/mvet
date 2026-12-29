@@ -101,3 +101,25 @@ A conferência está limitada ao contexto autorizado da empresa principal durant
 2. Em Nova venda ou Conferir venda do Bling, escolha o canal correto. A pessoa explícita tem prioridade. Confira o nome indicado e mantenha desmarcada a opção de fixar comissão. O administrador vê o percentual. Sem vínculo ou pessoa, a venda fica sem plano.
 3. Ao confirmar, o MVet deduz custos e impostos, calcula sobre o lucro antes da própria comissão e divide o valor pelas parcelas. A previsão não movimenta caixa. Registre os recebimentos reais para liberar os créditos. Correções posteriores recalculam a comissão percentual e ajustam o valor liberado. Registre separadamente a quitação do parceiro.
 4. Para uma exceção, marque Fixar comissão desta venda em reais e informe o total, inclusive zero. O valor continua fixo em revisões fiscais. A conferência histórica na apuração identifica os planos manuais à parte. Não altere o tipo do cadastro para testar uma venda, pois isso pode recalcular contratos existentes.
+
+## Cadastro e seleção na MVet Agro — ADR 0183
+
+Em **Comissões → Novo comissionado e percentual geral**, informe o padrão da
+Agro e salve. Cadastre nome, tipo, situação e, se necessário, um percentual
+individual. Deixe o percentual vazio para adotar o geral. Zero individual
+prevalece sobre o geral. Abra **Cadastro** na linha de um nome já existente.
+
+Em **Regras por canal**, mantenha a regra específica ou escolha usar o
+cadastro. Na venda manual ou na preparação da nota Bling, a escolha de outro
+comissionado vale só para a venda atual. Se marcar a opção de fixar o valor,
+preencha inclusive quando for zero. Para voltar ao cálculo automático,
+desmarque e limpe o valor. Salve a preparação antes de confirmar no Bling.
+
+Para uma venda parcelada, abra **Definir parcelas para comissão** e indique
+datas e valores. Confira se a soma fecha com produtos menos descontos mais
+frete recebido. As parcelas de comissão não lançam recebíveis.
+
+Para permitir consulta individual, associe o funcionário ativo no cadastro e
+conceda na Agro a permissão de consultar as próprias comissões. **Minhas
+comissões** mostra somente as vendas e pagamentos dele. O filtro por período
+altera a lista de vendas e preserva a posição acumulada.

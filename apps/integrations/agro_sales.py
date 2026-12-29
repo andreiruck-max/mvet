@@ -35,6 +35,8 @@ class PreparationForm(forms.Form):
 
     def __init__(self, invoice, data=None):
         super().__init__(data)
+        from apps.commissions.agro_forms import add_choice_fields
+        add_choice_fields(self)
         day = invoice.issued_on
         self.fields['tax_rule'].queryset = TaxRule.objects.filter(
             company_id=2, active=True, starts_on__lte=day).filter(Q(ends_on=None) | Q(ends_on__gte=day))
@@ -45,7 +47,13 @@ class PreparationForm(forms.Form):
                             shipping_received=Decimal(invoice.source['freight']))
         if self.saved and not self.stale:
             for key, value in self.saved['fields'].items():
-                self.initial[key] = Decimal(value) if isinstance(self.fields[key], forms.DecimalField) else value
+                self.initial[key] = Decimal(value) if value is not None and isinstance(self.fields[key], forms.DecimalField) else value
+
+    def clean(self):
+        from apps.commissions.agro_forms import check_choice
+        data = super().clean()
+        check_choice(self, data)
+        return data
 
 
 @transaction.atomic
@@ -81,10 +89,11 @@ def prepare(*, actor, invoice_id, data, confirm=False):
     if values['discount'] > gross or gross >= 10**16:
         raise ValidationError('Confira o total dos produtos e o desconto.')
     sale = Sale(company_id=2, date=invoice.issued_on, products_amount=gross,
-                **{k: v for k, v in values.items() if k != 'revision'})
+                **{k: v for k, v in values.items() if k != 'revision' and not k.startswith('agro_')})
     tax, terms = calculate_tax(sale)
     saved = {
-        'fields': {k: getattr(v, 'pk', str(v)) for k, v in values.items() if k != 'revision'},
+        'fields': {k: (v if v is None or isinstance(v, bool) else getattr(v, 'pk', str(v)))
+                   for k, v in values.items() if k != 'revision'},
         'fingerprint': invoice.fingerprint, 'products': products, 'gross': str(gross),
         'revenue': str(sale.revenue), 'tax': str(tax), 'terms': terms,
         'difference': str(sale.revenue - Decimal(invoice.source['total'])),
@@ -93,13 +102,14 @@ def prepare(*, actor, invoice_id, data, confirm=False):
         old = form.saved
         if not old or form.stale:
             raise ValidationError('Salve a preparação da nota atual antes de confirmar.')
-        if any(getattr(values[k], 'pk', values[k]) != form.initial[k] for k in saved['fields']):
+        if any(getattr(values[k], 'pk', values[k]) != form.initial.get(k, False if k == 'agro_fix' else None)
+               for k in saved['fields']):
             raise ValidationError('Valores alterados. Salve a preparação antes de confirmar.')
         if (products != old['products'] or gross != Decimal(old['gross'])
                 or tax != Decimal(old['tax']) or any(terms[k] != old['terms'][k]
                     for k in ('rule_id', 'rate', 'base_type', 'version_id', 'name'))):
             raise ValidationError('Produtos ou tributação alterados. Salve e confira a preparação novamente.')
-        _confirm(actor, invoice, sale, products)
+        _confirm(actor, invoice, sale, products, values)
         return None
     invoice.review_overrides = {**invoice.review_overrides, 'agro_sale': saved}
     invoice.revision += 1
@@ -108,7 +118,7 @@ def prepare(*, actor, invoice_id, data, confirm=False):
     return None
 
 
-def _confirm(actor, invoice, sale, products):
+def _confirm(actor, invoice, sale, products, values):
     source = invoice.source
     if (source['key'] != invoice.access_key or source['number'] != invoice.number
             or source['series'] != invoice.series or source['date'] != invoice.issued_on.isoformat()):
@@ -133,6 +143,8 @@ def _confirm(actor, invoice, sale, products):
         item = SaleItem(company_id=2, sale=sale, product_id=pid, quantity=Decimal(row['quantity']))
         item.full_clean()
         item.save()
+    from apps.commissions.agro_registry import save_choice
+    save_choice(sale, actor, values['agro_partner'], values['agro_fixed'])
     sales._post_sale(actor, sale)
     invoice.sale = sale
     invoice.approved_source = source
