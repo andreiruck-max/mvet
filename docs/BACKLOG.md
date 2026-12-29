@@ -705,3 +705,12 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 
 - [x] Evitar leitura integral para comparação durante o escoamento de lotes pendentes e detectar gravação concorrente.
 - [ ] Medir memória da comparação final e custo de contagem do WAL em volumes maiores.
+
+### 29/12/2026 — Auditoria funcional por etapas
+
+- [x] Inventariar rotas e gerar o índice técnico inicial do 2.0 (ADR 0176).
+- [ ] Funcional. Verificar primeiro Dashboard, API, preferências e evolução por contexto.
+- [ ] Homologação. Comparar ações e resultados por perfil e CNPJ. Revisar caminhos alternativos e restrições de titularidade.
+- [ ] Sincronização. Conferir acesso aos 25 arquivos e validar o consumidor operacional.
+- [ ] Infraestrutura. Dimensionar retenção do WAL e ensaiar a restauração isolada.
+- [ ] Autorização. Manter bloqueados dados reais, mudanças na origem e implantação.

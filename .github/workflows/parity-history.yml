@@ -48,6 +48,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Compare functional inventory with the audited source
+        id: inventory
+        run: |
+          if [ "$(git -C source rev-parse HEAD)" = "$(git -C target rev-parse origin/main)" ]; then
+            python target/scripts/parity/functional.py source "$RUNNER_TEMP/functional.csv" --check
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.inventory.outputs.current == 'true'
+        with:
+          name: matriz-funcional
+          path: |
+            ${{ runner.temp }}/functional.csv
+            ${{ runner.temp }}/parity.json
+          if-no-files-found: error
       - run: pip install -r target/requirements.txt
       - name: Seed synthetic history using the audited MVet 2.0
         working-directory: source

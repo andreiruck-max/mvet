@@ -328,3 +328,19 @@ três tratamentos restritos à cópia, sem pendências de classificação. Perma
 limpeza idempotente, preservação da identidade e bloqueio do esquema multiempresa.
 A regressão histórica confere as três exceções antes e depois das migrations.
 A homologação operacional e o acesso aos arquivos continuam pendentes.
+
+### 29/12/2026 — Etapa 1, inventário funcional
+
+Base 3.0 c47a49cc201f9c86ca9dbded701ae2355bb38bd5 e origem 1f5bdaacc3941f3f66323458bb2a3999cedca4dd.
+Ver [matriz de rotas](MVET_3_0_ROTAS.csv) e [critérios](adr/0176-inventario-funcional.md).
+Há 165 entradas na origem e 243 no destino. Na Agro, 45 passam pelo controle
+de contexto, 62 têm caminho alternativo a comparar, 57 não têm alternativa
+mapeada e uma é a administração global. A matriz técnica inicial tem mais
+4.014 itens para inspeção. Nenhuma contagem comprova equivalência econômica.
+
+O Dashboard, a API, a ordem dos cartões e a evolução são restritos pela seleção
+de empresa. Em apps/reporting/views.py há consultas de compras, estoque e
+vencidos da titular 1 e preferência somente por usuário. Corrigir na etapa 2.
+A baixa no vencimento da Agro está em agro_payment, a atualização de compras
+Bling em bling_agro_review e a confirmação e o cancelamento de vendas manuais
+em agro_manual_detail. Validar as diferenças antes de criar operações novas.

@@ -761,3 +761,8 @@ O laboratório adia a leitura integral de comparação enquanto houver eventos p
 O ensaio preserva a identidade da conexão sem credenciais, descarta cache e páginas
 de consultas falhas encerradas e recusa consultas em andamento. O controle de
 paridade exige tratamento para todas as tabelas inventariadas (ADR 0175).
+
+### 29/12/2026 — Inventário funcional por operação
+
+Matriz de rotas com verificação de contexto, índice técnico gerado em CI e
+registro de evidências separado por empresa e Grupo (ADR 0176).

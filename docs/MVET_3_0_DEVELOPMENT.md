@@ -86,3 +86,10 @@ A migração preserva a situação atual de cada cadastro. Desativar o contexto 
 ## Contas bancárias da Agro
 
 Com a Agro ativa, selecione seu contexto e abra **Contas bancárias da Agro**. A consulta requer acesso financeiro à empresa. O cadastro e a edição exigem também as permissões de operação financeira e gestão de contas na Agro. Informe a data e o saldo de abertura da conta. O mesmo nome pode existir em cada CNPJ. Telas, projeções, formulários e vínculos Bling da Mercadovet usam suas próprias contas. Para registrar uma baixa, abra a parcela de NF interempresa em Contas a pagar e selecione a conta efetiva. O filtro Pagas permite consultar e estornar o pagamento.
+
+## Controle de paridade por operação
+
+Em cada entrega, revisar as rotas, os caminhos alternativos e os testes por
+empresa. Consultar a [ADR 0176](adr/0176-inventario-funcional.md) para gerar
+a matriz técnica e atualizar evidências. O teste do middleware valida o escopo
+da rota. Os testes dos serviços e da interface devem validar os efeitos.
