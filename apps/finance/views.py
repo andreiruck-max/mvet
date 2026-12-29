@@ -452,28 +452,47 @@ def agro_payment_title(request, pk):
 @require_http_methods(['GET', 'POST'])
 def agro_payment(request, pk):
     title = agro_payment_title(request, pk)
-    if title.source == 'expense' and request.method == 'POST' and request.POST.getlist('company') != ['2']:
+    from apps.accounts.company_access import has_company_permission
+    from .due_payments import confirm_agro
+
+    post = request.POST if request.method == 'POST' else None
+    due = post is not None and 'action' in post
+    if due and (post.getlist('action') != ['pay'] or 'key' in post or 'principal' in post):
+        return HttpResponse('Ação inválida. Reabra o título.', status=409)
+    if post is not None and (due or title.source == 'expense') and post.getlist('company') != ['2']:
         return HttpResponse('Confira a empresa e reabra o título.', status=409)
-    form = forms.SettlementForm(request.POST if request.method == 'POST' else None,
-        initial={'principal':title.remaining, 'actual':title.remaining, 'revision':title.revision,
-                 'account':title.account_id if title.account_id and title.account.active else None})
-    form.fields['account'].queryset = Account.objects.filter(company_id=2, active=True)
-    can_pay = request.user.has_perms(['core.operate_finance', 'core.pay_titles'])
-    if request.method == 'POST':
-        if not can_pay:
+    initial = {'revision': title.revision,
+               'account': title.account_id if title.account_id and title.account.active else None}
+    form = forms.SettlementForm(None if due else post,
+        initial=dict(initial, principal=title.remaining, actual=title.remaining))
+    due_form = forms.DuePaymentForm(post if due else None, initial=initial, auto_id='due_%s')
+    accounts = Account.objects.filter(company_id=2, active=True)
+    form.fields['account'].queryset = accounts
+    due_form.fields['account'].queryset = accounts
+    permissions = ['core.operate_finance', 'core.pay_titles']
+    can_pay = request.user.has_perms(permissions)
+    can_due = can_pay and all(has_company_permission(request.user, 2, perm) for perm in permissions)
+    if post is not None:
+        if not can_pay or (due and not can_due):
             raise PermissionDenied
-        if form.is_valid():
-            data = form.cleaned_data.copy()
+        active = due_form if due else form
+        if active.is_valid():
+            data = active.cleaned_data.copy()
             account = data.pop('account')
             try:
-                services.settle(actor=request.user, company_id=2, title_id=pk, account_id=account.pk, **data)
+                if due:
+                    confirm_agro(actor=request.user, title_id=pk, account_id=account.pk, revision=data['revision'])
+                else:
+                    services.settle(actor=request.user, company_id=2, title_id=pk, account_id=account.pk, **data)
             except (ValidationError, IntegrityError) as exc:
-                error(form, exc)
+                error(active, exc)
             else:
-                messages.success(request, 'Pagamento registrado na Agro.')
+                messages.success(request, f'Pagamento registrado na Agro em {title.due_date:%d/%m/%Y}.'
+                                 if due else 'Pagamento registrado na Agro.')
                 return redirect('agro_payment', pk=pk)
     operations = title.operations.select_related('reversal').prefetch_related('entries__account')
     return render(request, 'finance/agro_payment.html', {'title': title, 'form': form,
+        'due_form': due_form, 'can_due': can_due and title.due_date >= timezone.localdate(),
         'operations': operations, 'reverse_form': forms.ReverseForm(), 'can_pay': can_pay,
         'can_reverse': request.user.has_perms(['core.operate_finance', 'core.reverse_finance'])})
 

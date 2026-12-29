@@ -668,3 +668,8 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Incluir abertura e conciliação de estoque no ensaio lógico e verificar alterações nas colunas da origem.
 - [ ] Revisar 25 tabelas pendentes em scripts/parity/pending_tables.json. Definir por tabela se os dados devem ser transformados, arquivados ou mantidos exclusivamente no ambiente de origem.
 - [ ] Validar os quatro destinos de arquivo antes da transição, em especial o risco de pagamento duplicado no vencimento. Conferir notificações e agendamentos por CNPJ.
+
+### 28/12/2026 — Financeiro da Agro (ADR 0167)
+
+- [x] Confirmar o saldo restante no vencimento de despesas, parcelas Bling e NF interempresa atendidas pela tela de pagamento.
+- [ ] Revisar títulos avulsos e notificações da Agro separadamente.
