@@ -393,7 +393,7 @@ class ChannelStream(TestCase):
 
 
 class CatalogScenario:
-    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False, integrated=False, crm=False, inventory_history=False, notifications=False, bank_history=False):
+    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False, integrated=False, crm=False, inventory_history=False, notifications=False, bank_history=False, documents=False, recovery=False):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -439,6 +439,13 @@ class CatalogScenario:
                     if sales:
                         from . import sales_scenario
                         sales_scenario.seed(src)
+                        if recovery == 'snapshot':
+                            from . import recovery_scenario
+                            sales_scenario.cancel(src)
+                            recovery_scenario.restore(src)
+                        if documents:
+                            from . import document_scenario
+                            document_scenario.seed(src)
                         if bank_history:
                             from . import bank_history_scenario
                             bank_history_scenario.seed(src)
@@ -502,6 +509,11 @@ class CatalogScenario:
                     return result
 
                 if sales:
+                    if recovery:
+                        from . import recovery_scenario
+                        return recovery_scenario.exercise(self, src, state, run, recovery)
+                    if documents:
+                        return document_scenario.exercise(self, src, state, run)
                     if bank_history:
                         return bank_history_scenario.exercise(self, src, state, run)
                     if notifications:
@@ -689,7 +701,8 @@ class IntegratedStream(CatalogScenario, TransactionTestCase):
                 guard()
                 from .notification_feed import TARGETS
                 from .bank_history_feed import BANK_TARGETS
-                archives = [sql.Identifier(name) for name in (*TARGETS.values(), *BANK_TARGETS.values())]
+                from .document_feed import DOCUMENT_TARGETS
+                archives = [sql.Identifier(name) for name in (*DOCUMENT_TARGETS.values(), *TARGETS.values(), *BANK_TARGETS.values())]
                 cur.execute(sql.SQL('DROP TABLE IF EXISTS {}').format(sql.SQL(',').join(archives)))
                 cur.execute("""DROP FUNCTION IF EXISTS lab_channel_guard(), lab_tax_guard() CASCADE;
                     DROP TABLE IF EXISTS lab_crm_batch, lab_crm_rules, lab_crm_intake, lab_audit_origin, lab_actor, lab_duepayment, lab_running,
@@ -714,3 +727,23 @@ class NotificationStream(CatalogScenario, TestCase):
 class BankHistoryStream(CatalogScenario, TestCase):
     def test_published_comparisons(self):
         self.exercise_catalog(inconsistent=False, ledger=True, sales=True, bank_history=True)
+
+
+class DocumentStream(CatalogScenario, TestCase):
+    def test_fiscal_history(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, documents=True)
+
+
+class RecoveryStream(CatalogScenario, TestCase):
+    def test_recovery(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, recovery='live')
+
+
+class RecoverySnapshot(CatalogScenario, TestCase):
+    def test_recovered_before_snapshot(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, recovery='snapshot')
+
+
+class RecoveryConflict(CatalogScenario, TestCase):
+    def test_reject_mismatched_fees(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, recovery='invalid')

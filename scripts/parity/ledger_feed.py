@@ -107,24 +107,29 @@ def verify_ledger(cur, position):
         raise TransitionFailure('integrity', position)
 
 
-def verify_sale_costs(cur, costs, position):
+def verify_sale_costs(cur, costs, position, recovered=()):
     cur.execute("""SELECT o.id,-sum(m.value+m.cost_variance)
         FROM inventory_stockoperation o JOIN inventory_stockmovement m ON m.operation_id=o.id
         WHERE o.company_id=1 AND m.company_id=1 AND o.kind='SALE_OUT'
         AND o.id IN (SELECT id FROM lab_imported WHERE relation='inventory_stockoperation')
         GROUP BY o.id ORDER BY o.id""")
-    if cur.fetchall() != costs:
+    recovered = dict(recovered)
+    actual = {pk: value for pk,value in cur.fetchall()}
+    if any(pk not in actual or actual[pk] != actual.get(original) for pk,original in recovered.items()):
+        raise TransitionFailure('integrity', position)
+    if sorted((pk,value) for pk,value in actual.items() if pk not in recovered) != costs:
         raise TransitionFailure('integrity', position)
 
 
-def verify_item_costs(cur, items, position):
+def verify_item_costs(cur, items, position, recovered=()):
     """Each original issue must support exactly one sale line, including kit components."""
     from apps.inventory.services import quant
     cur.execute("""SELECT m.id,m.operation_id,-(m.value+m.cost_variance)
         FROM inventory_stockmovement m JOIN inventory_stockoperation o ON o.id=m.operation_id
         WHERE m.company_id=1 AND o.company_id=1 AND o.kind='SALE_OUT'
         AND m.id IN (SELECT id FROM lab_imported WHERE relation='inventory_stockmovement')""")
-    available = {pk: (operation, value) for pk, operation, value in cur.fetchall()}
+    recovered = dict(recovered)
+    available = {pk: (operation, value) for pk, operation, value in cur.fetchall() if operation not in recovered}
     for operation, item, quantity, unit_cost, cmv, movements in items:
         if not movements or quantity <= 0:
             raise TransitionFailure('integrity', position)

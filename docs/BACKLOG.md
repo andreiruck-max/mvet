@@ -689,3 +689,8 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Preservar cinco tabelas de alertas e quatro de conferência publicada no laboratório sem ativar tarefas.
 - [ ] Conferir as 16 tabelas restantes, priorizando a rastreabilidade dos documentos importados e a recuperação de vendas. Tratar credenciais, permissões e filas separadamente.
 - [ ] Homologar o acesso ao histórico arquivado antes da migração operacional.
+
+### 29/12/2026 — Documentos e recuperação de vendas (ADR 0172)
+
+- [x] Conferir histórico fiscal, vínculos, revisão e custo de venda recuperada no laboratório.
+- [ ] Homologar como os arquivos preservados serão consultados na transição e verificar a prevenção de reimportação por chave fiscal antes de liberar o Bling.

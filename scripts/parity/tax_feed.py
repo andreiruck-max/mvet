@@ -219,7 +219,7 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
     linked = {}
     extra = (TABLES if channels else {}) | (CATALOG if catalog else {}) | (LEDGER if ledger else {}) | (SALES if sales else {})
     def comparison_columns(columns):
-        return ','.join(f'{c}::text' if c in ('rows','report','terms','rule_snapshot','snapshot','category_snapshot','fiscal_components','tax_snapshot','commission_installments','before','after','before_snapshot','after_snapshot') else c for c in columns)
+        return ','.join(f'"{c}"::text' if c in ('source','approved_source','review_overrides','error_ids','cancellation_snapshot','rows','report','terms','rule_snapshot','snapshot','category_snapshot','fiscal_components','tax_snapshot','commission_installments','before','after','before_snapshot','after_snapshot') else connection.ops.quote_name(c) for c in columns)
 
     if extra:
         for table, columns in extra.items():
@@ -270,8 +270,12 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
             if actual != rows:
                 raise TransitionFailure('integrity', checkpoint)
         if ledger:
-            verify_sale_costs(cur, costs, checkpoint)
-            verify_item_costs(cur, items, checkpoint)
+            from .recovery_feed import original_issues
+            roots = original_issues(cur, checkpoint) if sales else {}
+            costs = sorted((roots.get(op, op), cmv) for op, cmv in costs)
+            items = [(roots.get(op, op), *values) for op, *values in items]
+            verify_sale_costs(cur, costs, checkpoint, roots)
+            verify_item_costs(cur, items, checkpoint, roots)
         if catalog:
             cur.execute(f"""SELECT product_id,minimum,markup,fixed_sale_price FROM {POLICY}
                             WHERE company_id=1 AND id IN
