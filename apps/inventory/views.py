@@ -260,14 +260,16 @@ def product_count(request, pk, location_id):
     require(request.user, 'core.adjust_stock')
     product = get_object_or_404(Product, pk=pk, active=True, kind='SIMPLE')
     location = get_object_or_404(StockLocation, pk=location_id, active=True)
-    token = count_snapshot(request.user, product, location)
-    balance = StockBalance.objects.filter(company_id=1, product=product, location=location).first()
+    from apps.integrations.bling import connection_owner
+    owner = connection_owner(request.user)
+    token = count_snapshot(request.user, product, location, company_id=owner)
+    balance = StockBalance.objects.filter(company_id=owner, product=product, location=location).first()
     form = CountForm(request.POST or None, initial={'snapshot': token})
     if request.method == 'POST' and form.is_valid():
         try:
-            result = apply_count(actor=request.user, product_id=pk, location_id=location_id, **form.cleaned_data)
+            result = apply_count(actor=request.user, company_id=owner, product_id=pk, location_id=location_id, **form.cleaned_data)
             messages.success(request, 'Contagem registrada. ' + ('Ajuste aplicado ao depósito.' if result['operation'] else 'Saldo conferido, sem diferença.'))
-            return redirect(return_url(request))
+            return redirect('agro_inventory') if owner == 2 else redirect(return_url(request))
         except ValidationError as exc:
             form.add_error(None, '; '.join(exc.messages))
     return render(request, 'inventory/count.html', {'form': form, 'product': product, 'location': location, 'balance': balance})
@@ -278,21 +280,35 @@ def pricing(request, pk=None):
     from django import forms
     from apps.accounts.access import master
     from apps.products.pricing import configure_pricing, configure_fixed_price
+    from apps.products.models import CompanyProductPolicy
+    from apps.integrations.bling import connection_owner
+    owner = connection_owner(request.user)
     master(request.user)
     product = get_object_or_404(Product, pk=pk) if pk else None
     class PricingForm(forms.Form):
         markup = forms.DecimalField(label='Markup individual (%)' if product else 'Markup geral (%)', required=not bool(product), min_value=0, max_digits=8, decimal_places=2,
-            help_text='Vazio usa o markup geral. Zero é um percentual válido.' if product else 'Aplicado aos produtos sem percentual individual. Preço = custo médio da loja Mercadovet × (1 + markup/100).')
+            help_text='Vazio usa o markup geral. Zero é um percentual válido.' if product else 'Aplicado aos produtos sem percentual individual. Preço = custo médio do depósito de referência × (1 + markup/100).')
     if product:
         PricingForm.base_fields['fixed_sale_price'] = forms.DecimalField(label='Preço de venda fixo (R$)', required=False, min_value=0, max_digits=14, decimal_places=2, help_text='Quando preenchido, prevalece sobre o markup. Apague para voltar ao preço calculado pelo custo.')
-    values = commercial_values(product) if product else {}
-    initial = values["markup"] if product else Company.objects.get(pk=1).default_markup
-    form = PricingForm(request.POST or None, initial={"markup":initial, "fixed_sale_price":values.get("fixed_sale_price")})
+    if owner == 2 and product:
+        values = CompanyProductPolicy.objects.filter(company_id=2, product=product).values('markup','fixed_sale_price','minimum').first() or {'markup':None, 'minimum':0}
+        PricingForm.base_fields['minimum'] = forms.DecimalField(label='Estoque mínimo da Agro', min_value=0, max_digits=18, decimal_places=4)
+    else:
+        values = commercial_values(product) if product else {}
+    initial = values["markup"] if product else Company.objects.get(pk=owner).default_markup
+    form = PricingForm(request.POST or None, initial={"minimum":values.get("minimum"), "markup":initial, "fixed_sale_price":values.get("fixed_sale_price")})
     if request.method == 'POST' and form.is_valid():
         with transaction.atomic():
-            configure_pricing(actor=request.user, markup=form.cleaned_data['markup'], product_id=pk)
-            if product: configure_fixed_price(actor=request.user, product_id=pk, price=form.cleaned_data['fixed_sale_price'])
+            policy = configure_pricing(actor=request.user, company_id=owner, markup=form.cleaned_data['markup'], product_id=pk)
+            if product and owner == 2:
+                before = str(policy.minimum)
+                policy.minimum = form.cleaned_data['minimum']
+                policy.save(update_fields=['minimum'])
+                audit(request.user, policy, 'agro_minimum', {'minimum': before}, {'minimum': str(policy.minimum)})
+            if product: configure_fixed_price(actor=request.user, company_id=owner, product_id=pk, price=form.cleaned_data['fixed_sale_price'])
         messages.success(request, 'Regra de preço atualizada. Preço fixo prevalece sobre markup; vendas anteriores permanecem iguais.')
+        if owner == 2:
+            return redirect('agro_inventory')
         return redirect(return_url(request, url_reverse('products')))
     return render(request, 'inventory/form.html', {'form':form, 'title':f'Preço de venda · {product}' if product else 'Preços de venda · markup geral'})
 
@@ -304,6 +320,9 @@ def reconcile_inventory(request):
     from uuid import uuid4
     from apps.accounts.access import master
     from .reconciliation import reconcile
+    from apps.integrations.bling import connection_owner
+    owner = connection_owner(request.user)
+    preview_key = 'inventory_reconciliation_preview' if owner == 1 else 'agro_inventory_preview'
     master(request.user)
     from .forms import InventoryUploadForm as UploadForm
     from .spreadsheet import snapshot_from_xlsx
@@ -312,16 +331,16 @@ def reconcile_inventory(request):
     token = None
     try:
         if request.method == 'POST' and request.POST.get('action') == 'apply':
-            preview = request.session.get('inventory_reconciliation_preview', {})
+            preview = request.session.get(preview_key, {})
             if not preview or not constant_time_compare(request.POST.get('token',''), preview['token']):
                 raise ValidationError('Prévia expirada. Envie o arquivo novamente.')
-            report = reconcile(actor=request.user, raw=preview['raw'], commit=True, expected_revision=preview['revision'])
-            del request.session['inventory_reconciliation_preview']
+            report = reconcile(actor=request.user, company_id=owner, raw=preview['raw'], commit=True, expected_revision=preview['revision'])
+            del request.session[preview_key]
             form = UploadForm()
             messages.success(request, 'Posição de estoque atualizada. Histórico e custos das vendas anteriores foram preservados.')
         elif request.method == 'POST' and form.is_valid():
             uploaded = form.cleaned_data['file']
-            request.session.pop('inventory_reconciliation_preview', None)
+            request.session.pop(preview_key, None)
             if uploaded.size > 5_000_000:
                 raise ValidationError('Arquivo excede 5 MB.')
             content = uploaded.read()
@@ -331,9 +350,9 @@ def reconcile_inventory(request):
                 raw = content.decode('utf-8-sig')
             else:
                 raise ValidationError('Envie Excel (.xlsx) ou o arquivo JSON legado.')
-            report = reconcile(actor=request.user, raw=raw)
+            report = reconcile(actor=request.user, company_id=owner, raw=raw)
             token = str(uuid4())
-            request.session['inventory_reconciliation_preview'] = dict(raw=raw,revision=report['revision'],token=token)
+            request.session[preview_key] = dict(raw=raw,revision=report['revision'],token=token)
     except (ValidationError, UnicodeDecodeError) as exc:
         form.add_error(None, '; '.join(exc.messages) if isinstance(exc,ValidationError) else 'Arquivo deve usar UTF-8.')
     return render(request, 'inventory/reconcile.html', {'form':form,'report':report,'token':token})
@@ -375,3 +394,33 @@ def transfer_batch_new(request):
     ids = [f['product'].value() for f in formset if str(f['product'].value()).isdigit()]
     labels = {str(p.pk):str(p) for p in Product.objects.filter(pk__in=ids)}
     return render(request, 'inventory/transfer_batch.html', {'form':form,'formset':formset,'labels':labels})
+
+
+@login_required
+def agro_inventory(request):
+    from apps.accounts.company_access import has_company_permission
+    from apps.products.pricing import agro_location, policy_price
+    from .selectors import _catalog_rows
+    scope = getattr(request, 'company_scope', None)
+    if not scope or scope.group or scope.company_ids != (2,) or not has_company_permission(request.user, 2, 'core.view_stock'):
+        raise PermissionDenied
+    locations = StockLocation.objects.filter(active=True)
+    retail = agro_location()
+    location = retail or locations.first()
+    if request.GET.get('location'):
+        if not request.GET['location'].isascii() or not request.GET['location'].isdigit() or len(request.GET['location']) > 18:
+            return HttpResponseBadRequest('Depósito inválido.')
+        location = get_object_or_404(locations, pk=request.GET['location'])
+    rows = _catalog_rows({'q':request.GET.get('q',''), 'positive':'0'}, location, company_id=2).filter(kind='SIMPLE') if location else []
+    page = Paginator(rows, 50).get_page(request.GET.get('page'))
+    costs = dict(StockBalance.objects.filter(company_id=2, location=retail,
+        product_id__in=[p.pk for p in page]).values_list('product_id', 'average_cost')) if retail else {}
+    markup = Company.objects.get(pk=2).default_markup
+    for product in page:
+        policy = next(iter(product._commercial_policies), None)
+        values = {key:getattr(policy, key, None) for key in ('markup','fixed_sale_price')}
+        product.list_price = policy_price(values, costs.get(product.pk, Decimal(0)), markup) if retail else None
+    return render(request, 'inventory/agro_inventory.html', {
+        'locations':locations, 'location':location, 'retail':retail, 'page':page,
+        'can_count':request.user.has_perm('core.operate_stock') and request.user.has_perm('core.adjust_stock'),
+        'show_costs':has_company_permission(request.user, 2, 'core.view_costs')})

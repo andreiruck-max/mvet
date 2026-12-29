@@ -27,6 +27,21 @@ def _require_owner(company_id, actor=None):
     return company_id
 
 
+def inventory_owner(actor, company_id, *, adjustment=False):
+    """Administrators reconcile files. Count adjustments may use explicit company grants."""
+    if company_id == 1:
+        return _require_owner(company_id, actor)
+    scope = getattr(actor, '_mvet_company_scope', None)
+    if (company_id != 2 or not scope or scope.group or scope.company_ids != (2,)
+            or not actor.is_active
+            or not Company.objects.filter(pk=2, active=True).exists()):
+        raise PermissionDenied
+    if not actor.is_superuser and not (adjustment and all(actor.has_perm(code) for code in
+            ('core.view_stock', 'core.operate_stock', 'core.adjust_stock'))):
+        raise PermissionDenied
+    return company_id
+
+
 def validate_operation_owner(operation, company_id):
     """Reject an inconsistent source ledger before consuming its reversal legs."""
     _require_owner(company_id)
@@ -55,8 +70,8 @@ def quant(value): return value.quantize(MONEY, rounding=ROUND_HALF_UP)
 def _fingerprint(payload):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
-def _repeat(key, fingerprint, *, company_id=1):
-    _require_owner(company_id)
+def _repeat(key, fingerprint, *, company_id=1, actor=None):
+    inventory_owner(actor, company_id, adjustment=True)
     previous = StockOperation.objects.filter(key=key).first()
     if previous and (previous.company_id != company_id or previous.fingerprint != fingerprint):
         raise ValidationError('Este envio já foi utilizado com outros dados. Reabra o formulário.')
@@ -116,7 +131,10 @@ def _apply(operation, product, location, quantity, value, *, average_override=No
                       or (operation.kind == 'SALE_RETURN' and operation.actor.has_perm('core.cancel_sales')
                           and operation.reversal_of_id and operation.reversal_of.company_id == 2
                           and operation.reversal_of.kind == 'SALE_OUT')))
-    if scope is not None and not agro_transfer and not agro_purchase and not agro_sale and scope.require_operation() != company_id and not (
+    agro_inventory = (company_id == 2 and operation.kind in {'RECONCILE','ADJUST_IN','ADJUST_OUT'})
+    if agro_inventory:
+        inventory_owner(operation.actor, company_id, adjustment=operation.kind != 'RECONCILE')
+    if scope is not None and not agro_inventory and not agro_transfer and not agro_purchase and not agro_sale and scope.require_operation() != company_id and not (
             operation.kind == 'SUPPLY_ISSUE' and operation.actor.is_superuser or
             operation.kind == 'REVERSAL' and operation.actor.is_superuser and operation.reversal_of_id
             and operation.reversal_of.kind == 'SUPPLY_ISSUE'):
@@ -182,7 +200,10 @@ def _apply(operation, product, location, quantity, value, *, average_override=No
 @transaction.atomic
 def execute(*, actor, key, kind, date, reason, product_id, location_id, quantity=ZERO,
             cost=None, target_location_id=None, target_product_id=None, target_quantity=None, company_id=1):
-    _require_owner(company_id, actor)
+    if kind in {'ADJUST_IN','ADJUST_OUT'}:
+        inventory_owner(actor, company_id, adjustment=True)
+    else:
+        _require_owner(company_id, actor)
     require(actor,'core.operate_stock')
     if kind not in KINDS: raise ValidationError('Operação inválida.')
     capability={'TRANSFER':'transfer_stock','SPLIT':'fraction_stock','REVALUE':'adjust_stock_cost','OPENING':'receive_stock','RECEIPT':'receive_stock'}.get(kind,'adjust_stock')
@@ -198,7 +219,7 @@ def execute(*, actor, key, kind, date, reason, product_id, location_id, quantity
     if kind == 'SPLIT': number(target_quantity,QTY)
     fingerprint = _fingerprint([actor.pk,kind,date,reason,product_id,location_id,quantity,cost,target_location_id,target_product_id,target_quantity])
     domain_lock()
-    previous = _repeat(key,fingerprint,company_id=company_id)
+    previous = _repeat(key, fingerprint, company_id=company_id, actor=actor)
     if previous: return previous
     p = Product.objects.get(pk=product_id)
     components = list(p.components.select_related('component').order_by('component_id')) if kind=='KIT_ISSUE' else []
@@ -217,7 +238,7 @@ def execute(*, actor, key, kind, date, reason, product_id, location_id, quantity
     loc = locations[int(location_id)]
     if (kind=='KIT_ISSUE') != (p.kind=='KIT'):
         raise ValidationError('Use saída de kit para kits virtuais; demais operações exigem produto simples.')
-    _date(date,products.values(),opening=kind=='OPENING',company_id=company_id)
+    _check_stock_date(date,products.values(),opening=kind=='OPENING',company_id=company_id)
     operation = StockOperation.objects.create(company_id=company_id, key=key,fingerprint=fingerprint,kind=kind,date=date,reason=reason.strip(),actor=actor)
     if kind in {'OPENING','RECEIPT','ADJUST_IN'}:
         _apply(operation,p,loc,quantity,quant(quantity*cost),average_override=cost if quantity==0 else None,unit_cost=cost)

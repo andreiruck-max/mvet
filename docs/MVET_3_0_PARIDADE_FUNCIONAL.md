@@ -267,3 +267,7 @@ Referência da main consultada em 28/12/2026 `1f5bdaacc3941f3f66323458bb2a3999ce
 ## Planejamento de compras — ADR 0164
 
 Referência da main consultada em 28/12/2026 `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`. A Agro reutiliza o cálculo de reposição e separa filtros, saldo, mínimo comercial, fornecedores e exportações. Testes em apps.inventory.test_agro_planning e apps.integrations.test_agro_review. O marco da auditoria geral permanece inalterado.
+
+## Estoque e preços — ADR 0165
+
+Referência consultada em 28/12/2026 `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`. Conciliação XLSX/JSON, histórico, contagens, preços e comparação Bling adaptados por titular. Testes sintéticos em apps.integrations.test_agro_stock, apps.integrations.test_stock_comparison e apps.inventory. Sem alteração do marco de auditoria geral.

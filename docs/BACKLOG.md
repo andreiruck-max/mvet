@@ -658,3 +658,7 @@ Carteira, distribuição, importação, interação, aprovação e relatórios d
 ## Planejamento de compras — ADR 0164
 
 Planejamento e cotações da Agro disponíveis no laboratório. Pendentes a conciliação de inventário da Agro e a validação da conferência de estoque e preços por empresa.
+
+## Inventário e conferência da Agro — ADR 0165
+
+Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, custo por depósito, preço e mínimo da Agro, conferência e correções do Bling. Pendentes a conferência de saldos reais por titular e homologação externa autorizada.

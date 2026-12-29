@@ -351,7 +351,9 @@ class StockComparisonTests(Fixture, TestCase):
         self.assertNotContains(response, 'Faça uma escolha válida')
         self.assertContains(response, 'Loja externa')
 
-    def test_read_retries_only_transient_get_once(self):
+    @patch('apps.integrations.bling.ensure_network_enabled')
+    def test_read_retries_only_transient_get_once(self, _network_guard):
+        # Transport is replaced by a mock below. Real blocking is tested in test_lab_isolation.
         failure = bling.BlingError('HTTP 500', code='http_500')
         with patch('apps.integrations.bling.get', side_effect=[(None, failure), ({'data': []}, None)]) as get, patch('apps.integrations.bling.time.sleep'):
             # Call the actual adapter; the fixture patches bling.read for other tests.

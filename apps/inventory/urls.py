@@ -3,6 +3,7 @@ from . import views
 from .group_stock import group_stock
 from apps.integrations.stock_views import comparison, catalog
 urlpatterns=[
+ path('agro/estoque/', views.agro_inventory, name='agro_inventory'),
  path("grupo/posicao/", group_stock, name="group_stock"),
  path("transferir-varios/", views.transfer_batch_new, name="transfer_batch"),
  path("conferir-bling/cadastrar/", catalog, name="bling_product_catalog"),

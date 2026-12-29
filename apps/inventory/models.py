@@ -83,9 +83,10 @@ class OpeningImport(models.Model):
 class InventoryReconciliation(Immutable):
     company = models.ForeignKey("core.Company", on_delete=models.PROTECT, default=1, editable=False)
     base_date = models.DateField(db_index=True)
-    digest = models.CharField(max_length=64, unique=True)
+    digest = models.CharField(max_length=64)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
     report = models.JSONField()
     class Meta:
-        constraints = [models.CheckConstraint(condition=Q(company_id=1), name="reconciliation_primary_company")]
+        constraints = [models.CheckConstraint(condition=Q(company_id__in=(1,2)), name="reconciliation_owner"),
+                       models.UniqueConstraint(fields=['company','digest'], name='reconciliation_owner_digest')]

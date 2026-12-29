@@ -9,13 +9,13 @@ from apps.core.models import AuditLog
 from apps.core.services import audit, require
 from apps.products.models import Product
 from .models import StockBalance, StockLocation, StockMovement
-from .services import domain_lock, number, QTY, execute, _fingerprint, _require_owner
+from .services import domain_lock, number, QTY, execute, _fingerprint, inventory_owner
 
 SALT = 'mvet.inventory.count.v1'
 
 
 def count_snapshot(actor, product, location, *, company_id=1):
-    _require_owner(company_id, actor)
+    inventory_owner(actor, company_id, adjustment=True)
     require(actor, 'core.operate_stock'); require(actor, 'core.adjust_stock')
     return signing.dumps({'company': company_id, 'actor': actor.pk, 'product': product.pk, 'location': location.pk,
                           'last': StockMovement.objects.filter(company_id=company_id, product=product).order_by('-pk').values_list('pk', flat=True).first(),
@@ -24,7 +24,7 @@ def count_snapshot(actor, product, location, *, company_id=1):
 
 @transaction.atomic
 def apply_count(*, actor, product_id, location_id, snapshot, counted, reason, company_id=1):
-    _require_owner(company_id, actor)
+    inventory_owner(actor, company_id, adjustment=True)
     require(actor, 'core.operate_stock'); require(actor, 'core.adjust_stock')
     number(counted, QTY, zero=True)
     reason = reason.strip()
