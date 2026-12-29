@@ -3,6 +3,7 @@ from django.db import connection
 from apps.core.transition import TransitionFailure
 from .catalog_feed import PRODUCT, LOCATION
 from .recovery_feed import RECOVERY, FIELDS as RECOVERY_FIELDS, original_issues
+from .settings_feed import SETTINGS_HISTORY, SETTINGS_TARGETS, prepare_settings
 from .document_feed import DOCUMENTS, DOCUMENT_TARGETS, prepare_documents
 from .bank_history_feed import BANK_HISTORY, BANK_TARGETS, prepare_bank_history
 from .notification_feed import NOTIFICATIONS, TARGETS, prepare_notifications, verify_notifications
@@ -71,11 +72,13 @@ SALES = {
     **NOTIFICATIONS,
     **BANK_HISTORY,
     **DOCUMENTS,
+    **SETTINGS_HISTORY,
     RECOVERY: RECOVERY_FIELDS,
     AUDIT: FIELDS,
     CORRECTION: tuple('id key created_at reason before_revision before after actor_id sale_id'.split()),
 }
-PARENTS = {'original_operation_id': OP, 'returned_operation_id': OP, 'recovery_operation_id': OP,
+PARENTS = {'default_stock_location_id': LOCATION,
+           'original_operation_id': OP, 'returned_operation_id': OP, 'recovery_operation_id': OP,
            'default_channel_id': CHANNEL, 'full_channel_id': CHANNEL,
            'default_location_id': LOCATION, 'full_location_id': LOCATION,
            'contact_id': CONTACT, **REFERENCES, 'recurrence_of_id': EXPENSE, 'expense_id': EXPENSE,
@@ -88,6 +91,8 @@ PARENTS = {'original_operation_id': OP, 'returned_operation_id': OP, 'recovery_o
 
 def destination(table):
     # Never expose a source schedule to the destination's payment worker.
+    if table in SETTINGS_TARGETS:
+        return SETTINGS_TARGETS[table]
     if table in DOCUMENT_TARGETS:
         return DOCUMENT_TARGETS[table]
     if table in BANK_TARGETS:
@@ -105,6 +110,7 @@ def prepare_sales():
         prepare_notifications(cur)
         prepare_bank_history(cur)
         prepare_documents(cur)
+        prepare_settings(cur)
         for source, target in ARCHIVES.items():
             cur.execute(f'CREATE TABLE {target} (LIKE {source} INCLUDING ALL)')
         crm_tables = [destination(name) for name in CRM if name != BATCH]
@@ -118,7 +124,7 @@ def mapped(table, row, database, position):
     if not row:
         return row
     actors = [f for f in SALES[table] if f.endswith('_by_id') or f in ('actor_id','owner_id')]
-    if table in NOTIFICATIONS and 'user_id' in SALES[table]:
+    if (table in NOTIFICATIONS or table in SETTINGS_HISTORY) and 'user_id' in SALES[table]:
         actors.append('user_id')
     if not actors:
         return row
@@ -213,7 +219,10 @@ def write_sale(table, old, new, database, position):
 def snapshot_sales(copy, position):
     # The destination accepts items and installments only under draft parents.
     from .tax_feed import guard
+    from .coverage_schema import contracts
+    from .publication import check_publication
     guard()
+    check_publication(copy, contracts(), position)
     with connection.cursor() as cur:
         cur.execute('LOCK TABLE core_auditlog IN SHARE ROW EXCLUSIVE MODE')
         reserve_ids(cur, copy.execute('SELECT max(id) FROM core_auditlog').fetchone()[0])

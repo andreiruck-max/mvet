@@ -33,6 +33,7 @@ class TaxStream(TestCase):
                         copy.execute(sql.SQL('SET TRANSACTION SNAPSHOT {}').format(sql.Literal(snapshot)))
                         src.execute("""UPDATE sales_taxrule SET rate=9.1250;
                             INSERT INTO sales_taxrule VALUES(91002,'Nova',3,'2026-02-01',NULL,'REVENUE',true)""")
+                        Company.objects.get_or_create(pk=1)
                         prepare()
                         Company.objects.get_or_create(pk=2, defaults={'name': 'Agro', 'active': False})
                         defaults = dict(name='Local', rate=1, starts_on='2026-01-01', base='PRODUCTS')
@@ -285,6 +286,7 @@ class ChannelStream(TestCase):
                     with psycopg.connect(dbname=src.info.dbname) as copy:
                         copy.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
                         copy.execute(sql.SQL('SET TRANSACTION SNAPSHOT {}').format(sql.Literal(snapshot)))
+                        Company.objects.get_or_create(pk=1)
                         prepare()
                         prepare_channels()
                         src.execute('UPDATE commissions_payee SET default_rate=3 WHERE id=96020')
@@ -393,7 +395,7 @@ class ChannelStream(TestCase):
 
 
 class CatalogScenario:
-    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False, integrated=False, crm=False, inventory_history=False, notifications=False, bank_history=False, documents=False, recovery=False):
+    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False, integrated=False, crm=False, inventory_history=False, notifications=False, bank_history=False, documents=False, recovery=False, settings_history=False):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -443,6 +445,9 @@ class CatalogScenario:
                             from . import recovery_scenario
                             sales_scenario.cancel(src)
                             recovery_scenario.restore(src)
+                        if settings_history:
+                            from . import settings_scenario
+                            settings_scenario.seed(src)
                         if documents:
                             from . import document_scenario
                             document_scenario.seed(src)
@@ -512,6 +517,8 @@ class CatalogScenario:
                     if recovery:
                         from . import recovery_scenario
                         return recovery_scenario.exercise(self, src, state, run, recovery)
+                    if settings_history:
+                        return settings_scenario.exercise(self, src, state, run)
                     if documents:
                         return document_scenario.exercise(self, src, state, run)
                     if bank_history:
@@ -702,7 +709,8 @@ class IntegratedStream(CatalogScenario, TransactionTestCase):
                 from .notification_feed import TARGETS
                 from .bank_history_feed import BANK_TARGETS
                 from .document_feed import DOCUMENT_TARGETS
-                archives = [sql.Identifier(name) for name in (*DOCUMENT_TARGETS.values(), *TARGETS.values(), *BANK_TARGETS.values())]
+                from .settings_feed import SETTINGS_TARGETS
+                archives = [sql.Identifier(name) for name in (*SETTINGS_TARGETS.values(), *DOCUMENT_TARGETS.values(), *TARGETS.values(), *BANK_TARGETS.values())]
                 cur.execute(sql.SQL('DROP TABLE IF EXISTS {}').format(sql.SQL(',').join(archives)))
                 cur.execute("""DROP FUNCTION IF EXISTS lab_channel_guard(), lab_tax_guard() CASCADE;
                     DROP TABLE IF EXISTS lab_crm_batch, lab_crm_rules, lab_crm_intake, lab_audit_origin, lab_actor, lab_duepayment, lab_running,
@@ -747,3 +755,8 @@ class RecoverySnapshot(CatalogScenario, TestCase):
 class RecoveryConflict(CatalogScenario, TestCase):
     def test_reject_mismatched_fees(self):
         self.exercise_catalog(inconsistent=False, ledger=True, sales=True, recovery='invalid')
+
+
+class SettingsStream(CatalogScenario, TestCase):
+    def test_separate_settings(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, settings_history=True)

@@ -2,6 +2,7 @@
 from django.db import connection
 from apps.sales.models import Sale, SaleConsumption
 from apps.inventory.models import StockBalance
+from .settings_feed import COMPANY, NEW_COMPANY_FIELDS
 from .sales_feed import SALES, prepare_sales, snapshot_sales
 from .channel_feed import apply_channel, CHANNEL, PAYEE
 from .tax_feed import apply
@@ -25,6 +26,9 @@ def seed(src):
                     'buyer_check','supplier_document_snapshot','credit_evidence','receipt_number','credit_title_id','commission_payment_id')
                 ORDER BY attnum""", (table,))
             types = dict(cur.fetchall())
+        if table == COMPANY:
+            for field in NEW_COMPANY_FIELDS:
+                types.pop(field)
         if tuple(types) != fields:
             raise ValueError((table,tuple(types)))
         definitions = ','.join(f'"{f}" {types[f]}' for f in fields)
