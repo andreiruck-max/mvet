@@ -53,6 +53,9 @@ def save_account(*, actor, data, pk=None, company_id=1):
     allowed = {'name','institution','kind','opening_balance','opening_date','active'}
     if set(data)-allowed: raise ValidationError('Campo de conta inválido.')
     before = {k:str(getattr(account,k)) for k in allowed}
+    if (company_id == 2 and pk and account.active and data.get('active') is False
+            and account.entries.filter(operation__kind='TRANSFER', operation__status='PLANNED').exists()):
+        raise ValidationError('Confirme ou cancele as transferências previstas antes de inativar a conta.')
     if pk and (account.entries.exists() or account.financialtitle_set.exists()):
         if any(data.get(k,getattr(account,k)) != getattr(account,k) for k in ['opening_date','opening_balance']):
             raise ValidationError('Conta utilizada: saldo inicial é histórico. Registre um ajuste patrimonial identificado.')
@@ -235,32 +238,39 @@ def settle(*, actor, key, title_id, account_id, date, principal, interest, disco
 
 
 @transaction.atomic
-def transfer(*, actor, key, source_id, destination_id, date, amount, notes='', planned=False):
+def transfer(*, actor, key, source_id, destination_id, date, amount, notes='', planned=False, company_id=1):
+    require_payment_context(actor, company_id)
     require(actor,'core.transfer_finance')
     require(actor,'core.operate_finance'); domain_lock()
     amount=number(amount,CENT)
-    key,fingerprint,existing=repeat(Operation,key,[actor.pk,source_id,destination_id,date,amount,notes,planned])
+    payload = [actor.pk,source_id,destination_id,date,amount,notes,planned]
+    if company_id != 1:
+        payload.append(company_id)
+    key,fingerprint,existing=repeat(Operation,key,payload)
+    if existing and (existing.company_id != company_id or existing.kind != 'TRANSFER'):
+        raise ValidationError('Envio de outra origem.')
     if existing: return existing
     if source_id==destination_id: raise ValidationError('Escolha duas contas diferentes.')
-    number(amount,CENT); validate_date(date,future=planned)
-    accounts={pk:account_for(pk,date) for pk in sorted([source_id,destination_id])}
-    op=Operation(key=key,fingerprint=fingerprint,kind='TRANSFER',status='PLANNED' if planned else 'POSTED',date=date,actual=amount,description=notes or 'Transferência entre contas',actor=actor)
+    number(amount,CENT); validate_date(date,future=planned,company_id=company_id)
+    accounts={pk:account_for(pk,date,company_id=company_id) for pk in sorted([source_id,destination_id])}
+    op=Operation(company_id=company_id,key=key,fingerprint=fingerprint,kind='TRANSFER',status='PLANNED' if planned else 'POSTED',date=date,actual=amount,description=notes or 'Transferência entre contas',actor=actor)
     op.full_clean(); op.save()
-    Entry.objects.create(operation=op,account=accounts[source_id],amount=-amount)
-    Entry.objects.create(operation=op,account=accounts[destination_id],amount=amount)
+    Entry.objects.create(company_id=company_id,operation=op,account=accounts[source_id],amount=-amount)
+    Entry.objects.create(company_id=company_id,operation=op,account=accounts[destination_id],amount=amount)
     audit(actor,op,'transfer_accounts',{}, {'source':source_id,'destination':destination_id,'amount':str(amount),'date':str(date),'status':op.status})
     return op
 
 
 @transaction.atomic
-def post_transfer(*, actor, pk, date):
+def post_transfer(*, actor, pk, date, company_id=1):
+    require_payment_context(actor, company_id)
     require(actor,'core.transfer_finance')
     require(actor,'core.operate_finance'); domain_lock()
-    op=Operation.objects.select_for_update().get(company_id=1,pk=pk)
+    op=Operation.objects.select_for_update().get(company_id=company_id,pk=pk,kind='TRANSFER')
     if op.status=='POSTED': return op
     if op.kind!='TRANSFER' or op.status!='PLANNED': raise ValidationError('Transferência não está prevista.')
-    validate_date(date)
-    for entry in op.entries.order_by('account_id'): account_for(entry.account_id,date)
+    validate_date(date,company_id=company_id)
+    for entry in op.entries.order_by('account_id'): account_for(entry.account_id,date,company_id=company_id)
     before={'date':str(op.date),'status':op.status}
     op.date=date; op.status='POSTED'; op.save(update_fields=['date','status'])
     audit(actor,op,'post_transfer',before,{'date':str(date),'status':op.status})
@@ -268,12 +278,14 @@ def post_transfer(*, actor, pk, date):
 
 
 @transaction.atomic
-def reverse(*, actor, pk, date, reason, company_id=1):
+def reverse(*, actor, pk, date, reason, company_id=1, expected_status=None):
     require_payment_context(actor, company_id)
     require(actor,'core.reverse_finance')
     require(actor,'core.operate_finance'); domain_lock()
     if not reason.strip() or len(reason)>500: raise ValidationError('Informe motivo de até 500 caracteres.')
     op=Operation.objects.select_for_update().get(company_id=company_id,pk=pk)
+    if expected_status is not None and op.status != expected_status:
+        raise ValidationError('A situação mudou. Confira a transferência antes de continuar.')
     if company_id == 2 and op.title_id and op.title.source == 'sale':
         from apps.sales.tax_access import require_agro_configuration
         require_agro_configuration(actor, 'core.operate_finance', 'core.reverse_finance')

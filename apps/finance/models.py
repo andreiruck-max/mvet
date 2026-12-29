@@ -188,6 +188,8 @@ class FinancialOperation(models.Model):
         constraints = [models.UniqueConstraint(fields=['company','id'], name='finance_operation_owner_key'), models.CheckConstraint(condition=(
             models.Q(credit_title=None, commission_payment=None) & (
                 models.Q(company_id=1) & ~models.Q(kind__in=['REFUND','COMMISSION','CASH_UNDO']) |
+                models.Q(company_id=2, kind='TRANSFER', status__in=('POSTED','PLANNED','CANCELLED'),
+                         title=None, reversal_of=None, principal=0, interest=0, discount=0, actual__gt=0) |
                 models.Q(company_id=2, status='POSTED') & (
                     models.Q(kind='SETTLEMENT', title__isnull=False, reversal_of=None) |
                     models.Q(kind='REVERSAL', title=None, reversal_of__isnull=False)))

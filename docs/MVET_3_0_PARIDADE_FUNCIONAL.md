@@ -1,6 +1,6 @@
 # Paridade funcional do MVet 3.0
 
-Main auditada em 28/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
+Main auditada em 29/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
 
 O ensaio da ADR 0138 verifica o transporte com tabelas sintéticas. Não certifica a migração do ERP.
 
@@ -291,3 +291,7 @@ PR #263 integrado em 9aa2d3c063fa13889d403b5a6da4ce2a52fa79b0. A regressão do p
 ### 28/12/2026 — Títulos manuais da Agro
 
 Main 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. Serviços de títulos manuais, classificações e edição do Financeiro adaptados para o segundo CNPJ. ADR 0169. Integração com o PR #264 para alertas dos títulos a receber. Regressão local em PostgreSQL com 129 aprovados e oito testes de navegador separados. Seis cenários específicos passaram, incluindo o encaminhamento de alertas. Não habilita migração real.
+
+### 29/12/2026 — Transferências e retiradas da Agro
+
+Main conferida em 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. Os serviços de transferência e o relatório de retiradas do Financeiro foram adaptados para a Agro sobre o PR #265. ADR 0170. Conferidas previsão, confirmação, reenvio, cancelamento, estorno, extrato, retirada líquida e isolamento de contas. PostgreSQL sintético com 117 testes aprovados e sete de navegador separados. A revisão não libera operação bancária externa ou migração de produção.

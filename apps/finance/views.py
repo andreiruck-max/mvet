@@ -383,15 +383,17 @@ def due_payment(request,pk):
 
 @login_required
 @permission_required('core.view_finance',raise_exception=True)
-def withdrawals(request):
+def withdrawals(request, company_id=1):
+    services.require_payment_context(request.user, company_id)
     form=forms.CashForm(request.GET or {'period':'month','mode':'actual'})
     form.fields.pop('mode')
+    form.fields['account'].queryset = Account.objects.filter(company_id=company_id, active=True)
     form.fields.pop('category')
     result=None
     if form.is_valid():
         d=form.cleaned_data
-        result=selectors.withdrawals(d['start'],d['end'],d['account'].pk if d['account'] else None)
-    return render(request,'finance/withdrawals.html',{'form':form,'result':result})
+        result=selectors.withdrawals(d['start'],d['end'],d['account'].pk if d['account'] else None, company_id=company_id)
+    return render(request,'finance/withdrawals.html',{'form':form,'result':result,'agro':company_id==2})
 
 
 @login_required
@@ -535,7 +537,7 @@ def agro_statement(request, pk):
     if form.is_valid():
         start, end = form.cleaned_data['start'], form.cleaned_data['end']
         entries, initial = selectors.account_statement(account, start, end)
-        entries = entries.select_related('operation__reversal_of__title').order_by('-operation__date','-pk')
+        entries = entries.filter(operation__status='POSTED').select_related('operation__reversal_of__title').order_by('-operation__date','-pk')
         closing = entries.values_list('running_balance', flat=True).first()
         if closing is None:
             closing = account.opening_balance if start < account.opening_date <= end else initial
@@ -721,3 +723,61 @@ def agro_title_cancel(request, pk):
     except ValidationError as exc:
         messages.error(request, ' '.join(exc.messages))
     return redirect('agro_payment', pk=pk)
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def agro_bank_transfers(request):
+    services.require_payment_context(request.user, 2)
+    post = request.POST if request.method == 'POST' else None
+    can_transfer = request.user.has_perms(['core.operate_finance', 'core.transfer_finance'])
+    form = forms.TransferForm(post)
+    accounts = Account.objects.filter(company_id=2, active=True)
+    for name in ('source', 'destination'):
+        form.fields[name].queryset = accounts
+    if post is not None:
+        if not can_transfer:
+            raise PermissionDenied
+        if post.getlist('company') != ['2']:
+            return HttpResponse('Empresa alterada. Reabra as transferências.', status=409)
+        if form.is_valid():
+            data = dict(form.cleaned_data)
+            try:
+                services.transfer(actor=request.user, company_id=2, source_id=data.pop('source').pk,
+                                  destination_id=data.pop('destination').pk, **data)
+            except (ValidationError, IntegrityError) as exc:
+                error(form, exc)
+            else:
+                return redirect('agro_bank_transfers')
+    rows = Operation.objects.filter(company_id=2, kind='TRANSFER').select_related('reversal').prefetch_related('entries__account')
+    if request.GET.get('planned'):
+        rows = rows.filter(status='PLANNED')
+    return render(request, 'finance/agro_bank_transfers.html', {
+        'form':form, 'page':Paginator(rows, 30).get_page(request.GET.get('page')),
+        'can_transfer':can_transfer, 'today':timezone.localdate(),
+        'can_reverse':request.user.has_perms(['core.operate_finance', 'core.reverse_finance'])})
+
+
+@login_required
+@require_POST
+def agro_bank_action(request, pk, action):
+    services.require_payment_context(request.user, 2)
+    if request.POST.getlist('company') != ['2']:
+        return HttpResponse('Empresa alterada. Reabra as transferências.', status=409)
+    get_object_or_404(Operation, company_id=2, kind='TRANSFER', pk=pk)
+    if action not in ('post', 'cancel', 'reverse'):
+        return HttpResponse('Ação inválida.', status=400)
+    form = forms.ReverseForm(request.POST)
+    if action == 'post':
+        form.fields.pop('reason')
+    if not form.is_valid():
+        return HttpResponse('Confira a data e o motivo.', status=400)
+    try:
+        if action == 'post':
+            services.post_transfer(actor=request.user, pk=pk, company_id=2, **form.cleaned_data)
+        else:
+            services.reverse(actor=request.user, pk=pk, company_id=2,
+                             expected_status='PLANNED' if action == 'cancel' else 'POSTED', **form.cleaned_data)
+    except ValidationError as exc:
+        messages.error(request, ' '.join(exc.messages))
+    return redirect('agro_bank_transfers')

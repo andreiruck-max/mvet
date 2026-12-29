@@ -4,7 +4,8 @@
 <h1>Fluxo de caixa · MVet Agro</h1>
 <nav class="actions"><a href="{% url 'agro_accounts' %}">Contas bancárias</a>
 <a href="{% url 'agro_titles' %}">Títulos manuais</a> · <a href="{% url 'company_payables' %}">Contas a pagar</a>
-<a href="{% url 'agro_receivables' %}">Contas a receber</a></nav>
+<a href="{% url 'agro_receivables' %}">Contas a receber</a><a href="{% url 'agro_bank_transfers' %}">Transferências</a>
+<a href="{% url 'agro_withdrawals' %}">Retiradas de sócios</a></nav>
 {% include 'integrations/bank_overview.html' with company_id=2 %}
 <form method="get" class="panel filter-form">{{ form.as_p }}
 <button>Consultar</button><button name="export" value="pdf">PDF</button><button name="export" value="xlsx">Excel</button><a href="{% url 'agro_cash_flow' %}">Limpar filtros</a></form>

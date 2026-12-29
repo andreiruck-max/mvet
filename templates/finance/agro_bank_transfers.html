@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block title %}Transferências · MVet Agro{% endblock %}
+{% block content %}
+<a href="{% url 'agro_cash_flow' %}">Fluxo de caixa</a>
+<h1>Transferências entre contas · MVet Agro</h1>
+{% if can_transfer %}
+<p>O registro movimenta duas contas da Agro no sistema. Faça a transferência no banco separadamente. Marque “Apenas prevista” para registrar uma previsão.</p>
+<form method="post" class="panel">{% csrf_token %}<input type="hidden" name="company" value="2">{{ form.as_p }}<button>Registrar transferência</button></form>
+{% endif %}
+<h2>Histórico</h2>
+<nav class="actions"><a href="{% url 'agro_bank_transfers' %}">Todas</a><a href="?planned=1">Apenas previstas</a></nav>
+{% for op in page %}
+<article class="panel">
+<h3>{{ op.date|date:'d/m/Y' }} · {{ op.description }}</h3>
+<p>{% for entry in op.entries.all %}{% if entry.amount < 0 %}Origem{% else %}Destino{% endif %} · {{ entry.account }} (R$ {{ entry.amount|floatformat:'2g' }}) {% endfor %}</p>
+{% if op.reversal %}<p>Estornada em {{ op.reversal.date|date:'d/m/Y' }} · {{ op.reversal.description }}</p>
+{% else %}<p>{{ op.get_status_display }}</p>
+{% if op.status == 'PLANNED' and can_transfer %}
+<form method="post" action="{% url 'agro_bank_action' op.pk 'post' %}">{% csrf_token %}<input type="hidden" name="company" value="2">
+<label>Data efetiva <input type="date" name="date" value="{{ today|date:'Y-m-d' }}" required></label>
+<button>Confirmar realização</button></form>
+{% endif %}
+{% if can_reverse and op.status != 'CANCELLED' %}
+<details><summary>{% if op.status == 'PLANNED' %}Cancelar previsão{% else %}Estornar transferência{% endif %}</summary>
+<form method="post" action="{% if op.status == 'PLANNED' %}{% url 'agro_bank_action' op.pk 'cancel' %}{% else %}{% url 'agro_bank_action' op.pk 'reverse' %}{% endif %}">{% csrf_token %}
+<input type="hidden" name="company" value="2"><label>Data <input type="date" name="date" value="{{ today|date:'Y-m-d' }}" required></label>
+<label>Motivo <input name="reason" maxlength="500" required></label><button>Confirmar</button></form></details>
+{% endif %}{% endif %}
+</article>{% empty %}<p>Nenhuma transferência encontrada.</p>{% endfor %}
+{% include 'finance/pagination.html' %}
+{% endblock %}
