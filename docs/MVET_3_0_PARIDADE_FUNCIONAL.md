@@ -382,3 +382,29 @@ Em Vendas → Todas as vendas → venda cancelada → Recuperar venda, o adminis
 pode desfazer um cancelamento indevido com estorno íntegro. Só a taxa pode ser
 corrigida. Mantém competência, CMV e vínculo fiscal e recalcula a comissão de
 lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sales 0036.
+
+### 29/12/2026 — Etapa 3, vendas (#276 a #278)
+
+Referência auditada da main em 1f5bdaacc3941f3f66323458bb2a3999cedca4dd.
+Testes de laboratório sintéticos. O inventário de rotas identifica os caminhos
+alternativos como parciais por padrão. A matriz revisada incorpora as evidências
+por operação de docs/parity_evidence.csv. O Grupo permanece gerencial.
+
+| Operação | Comportamento da Agro | Evidência |
+|---|---|---|
+| Listagem, pesquisa, detalhe e API | Duas origens e permissões independentes | #276, test_agro_bling_register |
+| Rascunho, edição, confirmação e cancelamento | Rotas dedicadas e controle de revisão | test_lifecycle, test_no_cost_and_stale_edit, test_agro_sale_confirm_repeat_and_cancel |
+| Recuperação | Mesma competência e saída histórica vinculada | #277, test_agro_recovery_commission_and_replay |
+| Valores e imposto | Receita, custos, margem, DRE, relatório e API | #278, test_agro_commercial_result |
+| Canal e depósito | Estorno e saída atômicos, componentes e CMV preservados | #278, test_agro_correction_relocate_recover_return |
+| CMV do Bling | Prévia assinada, sem reimportar NF ou lançar estoque | #278, test_agro_bling_commercial_cost |
+| Recebível e comissão | Preservação de título e recebimentos, recálculo pela regra original | #278, test_agro_correction_with_receivable |
+| Devolução, reembolso e estornos | Crédito limitado e reversão em ordem | #278, test_agro_corrected_refund_cycle |
+| Regularização interempresas | Correção bloqueada enquanto houver cobertura ativa | #278, test_coverage_full_repeat_cancel_and_reversal |
+
+A administração dos contratos de comissão pertence à etapa 4. A validação
+operacional com dados reais permanece condicionada à autorização específica.
+
+Resultado local do #278 em PostgreSQL isolado — 187 testes aprovados, verificação
+do Django sem problemas, sem migrações pendentes de geração. Matriz regenerada
+e conferida com --check. Regressão integral registrada nos checks do PR.

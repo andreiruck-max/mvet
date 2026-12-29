@@ -61,3 +61,17 @@ def record_origins(operation, pairs):
         SaleMovementOrigin(operation=operation, movement=movement, consumption=source)
         for movement, source in pairs if source is not None
     ])
+
+
+def agro_issue_sources(sale, operation, movements):
+    """Validate a one-to-one match to the historical components before reversing stock."""
+    from django.core.exceptions import ValidationError
+    sources = movement_origins(sale, operation.pk, movements)
+    expected = set(SaleConsumption.objects.filter(item__sale=sale).values_list('pk', flat=True))
+    if (sale.company_id != 2 or operation.company_id != 2 or not expected
+            or len(movements) != len(expected) or {c.pk for c in sources.values()} != expected
+            or any(m.company_id != 2 or m.location_id != sale.location_id or m.pk not in sources
+                   or m.product_id != sources[m.pk].movement.product_id
+                   or abs(m.quantity) != -sources[m.pk].movement.quantity for m in movements)):
+        raise ValidationError('A movimentação não corresponde aos consumos históricos da Agro.')
+    return sources

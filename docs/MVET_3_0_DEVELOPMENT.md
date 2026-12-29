@@ -130,3 +130,16 @@ Em Vendas → Todas as vendas → venda cancelada → Recuperar venda, o adminis
 pode desfazer um cancelamento indevido com estorno íntegro. Só a taxa pode ser
 corrigida. Mantém competência, CMV e vínculo fiscal e recalcula a comissão de
 lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sales 0036.
+
+### 29/12/2026 — Etapa 3, correções após confirmação (#278)
+
+Referência 2.0 em 1f5bdaa. A Agro usa as mesmas rotas comerciais e de CMV
+e mantém os comandos próprios de rascunho, confirmação e cancelamento.
+A tela unificada (#276) reúne histórico e recuperação (#277). Ver ADR 0182.
+Conferir o ciclo de venda, correção, devolução, reembolso e estornos na suíte
+ManualAgroTests e os casos Bling e interempresas em AgroReviewTests.
+
+A etapa seguinte trata da administração dos planos de comissão. O cadastro
+de parceiros e os pagamentos permanecem separados da correção da venda.
+Homologação com dados reais, infraestrutura de captura e implantação dependem
+de autorização. Nenhuma conexão operacional é necessária para estes testes.

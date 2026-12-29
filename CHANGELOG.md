@@ -797,3 +797,9 @@ Em Vendas → Todas as vendas → venda cancelada → Recuperar venda, o adminis
 pode desfazer um cancelamento indevido com estorno íntegro. Só a taxa pode ser
 corrigida. Mantém competência, CMV e vínculo fiscal e recalcula a comissão de
 lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sales 0036.
+
+### 29/12/2026 — MVet 3.0, vendas da Agro (#278)
+
+- Correções comerciais e de CMV para vendas manuais e do Bling. Histórico, prévia de contribuição com comissão e troca auditada de depósito.
+- Devoluções após recuperação ou troca de depósito rastreiam os componentes originais e respeitam o imposto corrigido.
+- Migração sales 0037 para custo avulso de comissão com revisão obrigatória, sem obrigação financeira.

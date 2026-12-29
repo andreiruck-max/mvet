@@ -1,5 +1,5 @@
 """Partial returns use the original consumptions, never today's kit or average cost."""
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError
@@ -27,17 +27,36 @@ def authorize(actor):
     require_agro_configuration(actor, 'core.view_sales', 'core.operate_sales', 'core.cancel_sales')
 
 
+def manual_return_tax(sale):
+    mode = sale.tax_snapshot.get('correction_mode')
+    return mode == 'amount' or (mode != 'rate' and sale.tax_override is not None)
+
+
+def return_tax(sale, manual_amount):
+    terms = sale.tax_snapshot
+    base = sale.revenue if terms.get('base_type') == 'REVENUE' else sale.products_amount - sale.discount
+    if manual_return_tax(sale):
+        return manual_amount, dict(terms, base_amount=str(base))
+    if terms.get('correction_mode') == 'rate':
+        amount = (base * Decimal(terms['rate']) / 100).quantize(CENT, rounding=ROUND_HALF_UP)
+        return amount, dict(terms, base_amount=str(base))
+    return calculate_tax(sale)
+
+
 def physical_parts(sale, item, quantity, cost):
-    moves = [c.movement for c in item.consumptions.select_related('movement').order_by('pk')]
+    from .stock_origins import agro_issue_sources
+    legs = list(sale.stock_operation.movements.order_by('pk'))
+    sources = agro_issue_sources(sale, sale.stock_operation, legs)
+    moves = [m for m in legs if sources[m.pk].item_id == item.pk]
     if not moves or any(m.operation_id != sale.stock_operation_id or m.company_id != 2
                         or m.location_id != sale.location_id or m.quantity >= 0 for m in moves):
         raise ValidationError('Consumo original indisponível ou incompatível.')
     parts = []
-    weight = sum(-m.value for m in moves)
+    weight = sum(-(m.value + m.cost_variance) for m in moves)
     assigned = cumulative = Decimal(0)
     for move in moves:
         units = number(-move.quantity * quantity / item.quantity, QTY)
-        cumulative += -move.value if weight else 1
+        cumulative += -(move.value + move.cost_variance) if weight else 1
         target = quant(cost * cumulative / (weight or len(moves)))
         parts.append((move, units, target - assigned))
         assigned = target
@@ -100,15 +119,12 @@ def process(*, actor, sale_id, item_id, key, quantity, amount, manual_tax, reaso
     before = snapshot(sale)
     old_cmv, old_tax, old_commission = sale.effective_cmv, sale.tax_amount, sale.commission
     sale.products_amount -= amount
-    if sale.tax_override is None:
-        if manual_tax is not None:
-            raise ValidationError('A venda usa regra tributária. Deixe o ajuste manual vazio.')
-        sale.tax_amount, sale.tax_snapshot = calculate_tax(sale)
-    else:
+    if manual_return_tax(sale):
         if manual_tax is None or number(manual_tax, CENT, zero=True) > old_tax:
             raise ValidationError('Informe a redução de imposto entre zero e o imposto atual.')
-        sale.tax_amount -= manual_tax
-        sale.tax_snapshot = dict(sale.tax_snapshot, base_amount=str(sale.products_amount-sale.discount))
+    elif manual_tax is not None:
+        raise ValidationError('A venda usa regra tributária. Deixe o ajuste manual vazio.')
+    sale.tax_amount, sale.tax_snapshot = return_tax(sale, old_tax - (manual_tax or 0))
     tax = old_tax - sale.tax_amount
     if tax < 0:
         raise ValidationError('A regra tributária mudou. Confira o imposto antes da devolução.')
@@ -208,11 +224,7 @@ def undo(actor, sale_id, return_id, revision, reason):
     record_revision(sale, actor, uuid4(), reason, {'items': original, 'total': str(sale.effective_cmv)},
                     {'items': restored, 'total': str(sale.effective_cmv+row.cost)}, refresh=False)
     sale.products_amount += row.amount
-    if sale.tax_override is None:
-        sale.tax_amount, sale.tax_snapshot = calculate_tax(sale)
-    else:
-        sale.tax_amount += row.tax
-        sale.tax_snapshot = dict(sale.tax_snapshot, base_amount=str(sale.products_amount-sale.discount))
+    sale.tax_amount, sale.tax_snapshot = return_tax(sale, sale.tax_amount + row.tax)
     if hasattr(sale, 'agro_plan'):
         sale.commission = calculate(sale, sale.agro_plan.rule)
     change = save_change(actor, sale, before, reason, 'RETURN_UNDO')

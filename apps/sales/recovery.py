@@ -48,12 +48,8 @@ def recover_sale(*, actor, sale_id, revision, key, fees, reason):
         raise ValidationError('Venda com financeiro histórico exige revisão específica; nenhuma alteração foi feita.')
     imported=getattr(sale,'bling_import',None)
     if agro:
-        from .services import check_agro_coverage
-        from .supply_postings import require_unposted
-        check_agro_coverage(sale)
-        require_unposted(match__origin__consumption__item__sale=sale)
-        if sale.items.filter(partial_returns__isnull=False, partial_returns__operation__reversal=None).exists():
-            raise ValidationError('Venda com devolução ativa exige revisão.')
+        from .corrections import check_agro_links
+        check_agro_links(sale)
         if sale.source == 'bling' and imported:
             from apps.integrations.services import _lock_sale_review
             require_agro_configuration(actor, 'core.review_bling', 'core.approve_bling')
@@ -94,7 +90,12 @@ def recover_sale(*, actor, sale_id, revision, key, fees, reason):
         raise ValidationError('Produto ou depósito inativo. Confira o cadastro antes de recuperar.')
     today=timezone.localdate();_check_stock_date(today,products.values(),company_id=sale.company_id)
     operation=StockOperation.objects.create(company_id=sale.company_id, kind='SALE_OUT',date=today,actor=actor,reason=reason,reversal_of=returned,fingerprint=_fingerprint(['recover_sale',sale.pk,str(key)]))
-    sources = movement_origins(sale, returned.pk, moves)
+    if agro:
+        from .stock_origins import agro_issue_sources
+        agro_issue_sources(sale, sale.stock_operation, original)
+        sources = agro_issue_sources(sale, returned, moves)
+    else:
+        sources = movement_origins(sale, returned.pk, moves)
     recovered = []
     for movement in moves:
         entry = _apply(operation,products[movement.product_id],movement.location,-movement.quantity,-(movement.value+movement.cost_variance),unit_cost=movement.unit_cost)
