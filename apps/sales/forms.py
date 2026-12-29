@@ -257,3 +257,15 @@ class CommissionTermForm(forms.Form):
     amount=forms.DecimalField(label='Valor da parcela da venda (R$)',min_value=Decimal('0.01'),max_digits=18,decimal_places=2,localize=True)
 
 CommissionTerms=forms.formset_factory(CommissionTermForm,extra=0,can_delete=True,max_num=60,validate_max=True)
+
+
+class AgroRegisterFilter(FilterForm):
+    q = forms.CharField(label='NF, cliente, SKU ou produto',required=False,max_length=120)
+    channel = forms.ModelChoiceField(label='Canal',queryset=SalesChannel.objects.filter(company_id=2),required=False)
+    source = forms.ChoiceField(label='Origem',choices=[('','Todas'),('manual','Manual'),('bling','Bling')],required=False)
+
+    def clean(self):
+        data = super().clean()
+        if not data.get('period') and data.get('start') and data.get('end') and data['start'] > data['end']:
+            raise forms.ValidationError('Confira a ordem das datas.')
+        return data

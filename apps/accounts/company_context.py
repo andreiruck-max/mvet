@@ -58,7 +58,7 @@ class CompanyContextMiddleware:
             return None
         scope = resolve_scope(request.user, request.session.get('company_selection', '1'))
         # Legacy routes cannot serve secondary/group data before tenant migration.
-        if (name in {'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
+        if (name in {'sales', 'sale_detail', 'sale_result', 'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
                 or (name == 'report_export' and view_kwargs.get('kind') == 'dashboard')):
             if scope.group or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied

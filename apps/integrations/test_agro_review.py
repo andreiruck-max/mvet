@@ -1584,3 +1584,29 @@ class AgroReviewTests(Fixture, TestCase):
         self.select('1')
         for url in (purchase,debts):
             self.assertEqual(self.client.get(url).status_code,403)
+
+    def test_agro_bling_register(self):
+        from decimal import Decimal
+        url, data = self.ready_sale()
+        self.client.post(url, data)
+        sale = Sale.objects.get(company_id=2)
+        listing = reverse('sales')
+        detail = reverse('sale_detail', args=[sale.pk])
+        api = reverse('sale_result', args=[sale.pk])
+        counts = StockMovement.objects.count(), FinancialTitle.objects.count()
+        for term in (sale.items.first().sku_snapshot, 'Cliente Agro', sale.invoice_number):
+            response = self.client.get(listing, dict(source='bling', q=term, channel=sale.channel_id))
+            self.assertContains(response, detail)
+            self.assertEqual(response.context['page'].paginator.count, 1)
+        self.assertNotContains(self.client.get(listing, dict(source='manual')), detail)
+        self.assertEqual(self.client.get(listing, dict(channel=self.channel.pk)).status_code, 400)
+        self.assertContains(self.client.get(detail), url)
+        self.assertEqual(Decimal(self.client.get(api).json()['cmv']), sale.effective_cmv)
+        self.select('1')
+        self.assertNotContains(self.client.get(listing), detail)
+        for path in (detail, api):
+            self.assertEqual(self.client.get(path).status_code, 404)
+        self.select('group')
+        for path in (listing, detail, api):
+            self.assertEqual(self.client.get(path).status_code, 403)
+        self.assertEqual(counts, (StockMovement.objects.count(), FinancialTitle.objects.count()))

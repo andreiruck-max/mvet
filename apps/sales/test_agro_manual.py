@@ -1194,3 +1194,31 @@ class ManualAgroTests(Fixture, TestCase):
         grant.active=False
         grant.save()
         self.assertEqual(self.client.get(reverse('dashboard_api')).status_code,403)
+
+    def test_agro_register_permissions(self):
+        self.create()
+        detail = reverse('sale_detail', args=[self.sale.pk])
+        api = reverse('sale_result', args=[self.sale.pk])
+        listing = reverse('sales')
+        self.assertEqual(self.client.get(api).json()['status'], 'DRAFT')
+        self.assertRedirects(self.client.post(self.detail, self.post), self.detail)
+        self.assertContains(self.client.get(detail), 'CMV efetivo')
+        access = UserCompanyAccess.objects.create(user=self.operator, company_id=2, active=True,
+            rules={'core.view_sales': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertContains(self.client.get(listing, dict(source='manual', q=self.product.sku)), detail)
+        self.assertNotContains(self.client.get(listing, dict(source='bling')), detail)
+        response = self.client.get(detail)
+        self.assertContains(response, self.detail)
+        self.assertNotContains(response, 'CMV efetivo')
+        self.assertNotContains(response, 'Contribuição R$')
+        self.assertEqual(self.client.get(api).status_code, 403)
+        access.rules['core.view_margins'] = True
+        access.save()
+        self.assertNotIn('cmv', self.client.get(api).json())
+        self.assertContains(self.client.get(detail), 'Contribuição R$')
+        access.rules['core.view_sales'] = False
+        access.save()
+        for path in (listing, detail, api):
+            self.assertEqual(self.client.get(path).status_code, 403)
