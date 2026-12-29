@@ -5,6 +5,7 @@ from django.db import connection, IntegrityError, ProgrammingError
 
 from apps.core.transition import TransitionFailure
 from .cdc_lab import transactions
+from .publication import check_publication
 from .crm_feed import BATCH, owner_column
 from .audit_feed import AUDIT, verify_audit, reserve_ids
 from .commission_feed import LINK
@@ -78,6 +79,8 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
     guard()
     if not source.info.dbname.startswith('test_mvet_cdc_') or source.info.host != '127.0.0.1':
         raise RuntimeError('Disposable source required')
+    contracts = CONTRACT | (TABLES if channels else {}) | (CATALOG if catalog else {}) | (LEDGER if ledger else {}) | (SALES if sales else {})
+    check_publication(source, contracts, checkpoint)
     counts = dict(inserted=0, updated=0, deleted=0)
     rows = source.execute("""SELECT lsn::text,data FROM pg_logical_slot_peek_binary_changes(
         %s,NULL,%s,'proto_version','1','publication_names','lab_pub')""", (slot, BATCH_SIZE))
@@ -87,20 +90,16 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
             cur.execute('LOCK TABLE sales_taxrule IN SHARE ROW EXCLUSIVE MODE')
             if channels:
                 cur.execute('LOCK TABLE commissions_payee, sales_saleschannel IN SHARE ROW EXCLUSIVE MODE')
-            contracts = CONTRACT | TABLES if channels else CONTRACT
             if catalog:
                 cur.execute(f"LOCK TABLE {','.join(CATALOG)}, {POLICY} IN SHARE ROW EXCLUSIVE MODE")
-                contracts = contracts | CATALOG
             if ledger:
                 if not catalog:
                     raise ValueError('Ledger requires catalog')
                 cur.execute(f"LOCK TABLE {','.join(LEDGER)} IN SHARE ROW EXCLUSIVE MODE")
-                contracts = contracts | LEDGER
             if sales:
                 if not (ledger and channels):
                     raise ValueError('Sales require ledger and channels')
                 cur.execute(f"LOCK TABLE {','.join(map(destination, SALES))} IN SHARE ROW EXCLUSIVE MODE")
-                contracts = contracts | SALES
             for position, events in transactions(rows, contracts):
                 if observed is not None:
                     observed[:] = [position]
@@ -214,12 +213,13 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
     if (not source.autocommit or source.info.host != '127.0.0.1'
             or not source.info.dbname.startswith('test_mvet_cdc_') or not slot.startswith('lab_')):
         raise RuntimeError('Disposable source required')
+    extra = (TABLES if channels else {}) | (CATALOG if catalog else {}) | (LEDGER if ledger else {}) | (SALES if sales else {})
+    check_publication(source, CONTRACT | extra, checkpoint)
     fields = ','.join(COLUMNS)
     expected = source.execute(f'SELECT {fields} FROM sales_taxrule ORDER BY id').fetchall()
     linked = {}
-    extra = (TABLES if channels else {}) | (CATALOG if catalog else {}) | (LEDGER if ledger else {}) | (SALES if sales else {})
     def comparison_columns(columns):
-        return ','.join(f'"{c}"::text' if c in ('source','approved_source','review_overrides','error_ids','cancellation_snapshot','rows','report','terms','rule_snapshot','snapshot','category_snapshot','fiscal_components','tax_snapshot','commission_installments','before','after','before_snapshot','after_snapshot') else connection.ops.quote_name(c) for c in columns)
+        return ','.join(f'"{c}"::text' if c in ('rules','card_order','cursor','source','approved_source','review_overrides','error_ids','cancellation_snapshot','rows','report','terms','rule_snapshot','snapshot','category_snapshot','fiscal_components','tax_snapshot','commission_installments','before','after','before_snapshot','after_snapshot') else connection.ops.quote_name(c) for c in columns)
 
     if extra:
         for table, columns in extra.items():

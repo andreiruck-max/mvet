@@ -694,3 +694,8 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 
 - [x] Conferir histórico fiscal, vínculos, revisão e custo de venda recuperada no laboratório.
 - [ ] Homologar como os arquivos preservados serão consultados na transição e verificar a prevenção de reimportação por chave fiscal antes de liberar o Bling.
+
+### 29/12/2026 — Configurações da origem (ADR 0173)
+
+- [x] Preservar cinco históricos sem aplicar permissões ou agendamentos e validar a publicação antes do consumo.
+- [ ] Definir tratamento das três tabelas excluídas do Bling e homologar o acesso aos 25 arquivos isolados.

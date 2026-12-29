@@ -1,10 +1,5 @@
 {
-  "accounts_accesspolicy": ["id", "revision", "rules", "updated_at", "user_id"],
-  "core_company": ["cutover_date", "default_markup", "default_stock_location_id", "id", "minimum_margin", "name", "updated_at"],
-  "core_dashboardpreference": ["card_order", "id", "user_id"],
-  "integrations_blingbankrun": ["actor_id", "attempts", "created_at", "end", "finished_at", "id", "link_id", "message", "next_attempt", "page", "phase", "start", "status"],
   "integrations_blingbankstaging": ["data", "external_id", "id", "run_id"],
   "integrations_blingcomparisoncache": ["actor_id", "id", "payload"],
-  "integrations_blingconnection": ["expires_at", "id", "issuer", "last_request_at", "last_sync_at", "tokens"],
-  "integrations_blingschedule": ["actor_id", "cursor", "enabled", "errors", "id", "interval_hours", "kind", "last_finished_at", "last_started_at", "last_worker_seen", "lookback_days", "message", "next_run_at", "processed", "revision"]
+  "integrations_blingconnection": ["expires_at", "id", "issuer", "last_request_at", "last_sync_at", "tokens"]
 }

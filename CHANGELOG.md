@@ -747,3 +747,7 @@ Nove contratos para arquivo isolado da Mercadovet no laboratório de sincroniza�
 ### 29/12/2026 — Captura de documentos e recuperação de vendas
 
 Sete arquivos de importação e revisão por CNPJ e tratamento da recuperação de vendas no laboratório (ADR 0172).
+
+### 29/12/2026 — Configurações históricas
+
+O ensaio de migração preserva cinco históricos de configuração e execução e rejeita publicações incompletas ou com tabelas fora do escopo (ADR 0173).

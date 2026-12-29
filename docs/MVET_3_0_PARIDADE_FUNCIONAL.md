@@ -303,3 +303,11 @@ Referência 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. Incremento sobre o PR #266
 ### 29/12/2026 — Documentos fiscais e recuperação de vendas
 
 Origem 1f5bdaacc3941f3f66323458bb2a3999cedca4dd, sobre o PR #267. O laboratório preserva sete históricos de importação em arquivo isolado e aplica a recuperação de vendas com conferência de custo e autoria. ADR 0172. Foram aprovados 32 testes locais de captura, transição e paridade. Total previsto de 71 contratos, 20 em arquivo e oito tabelas pendentes. A integração externa continua bloqueada.
+
+### 29/12/2026 — Configurações e validação da publicação
+
+Origem 1f5bdaacc3941f3f66323458bb2a3999cedca4dd, sobre o PR #268. ADR 0173.
+O ensaio cobre 76 das 79 tabelas inventariadas, com 51 destinos diretos e 25 arquivos
+isolados. A conexão, a preparação da consulta bancária e o cache Bling continuam
+excluídos. Passaram os 33 testes de captura, transição e paridade em base nova e
+reutilizada, com 5.250 eventos no teste de fluxo de cada execução. Dados sintéticos.
