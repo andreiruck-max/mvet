@@ -344,3 +344,11 @@ vencidos da titular 1 e preferência somente por usuário. Corrigir na etapa 2.
 A baixa no vencimento da Agro está em agro_payment, a atualização de compras
 Bling em bling_agro_review e a confirmação e o cancelamento de vendas manuais
 em agro_manual_detail. Validar as diferenças antes de criar operações novas.
+
+### 29/12/2026 — Etapa 2, Dashboard individual (ADR 0177)
+
+Sobre o inventário do PR #272. Dashboard, API, evolução, preferências e exportação
+PDF e Excel por canal segregados por empresa. Testes locais em PostgreSQL com
+saldos diferentes, prejuízo, canais cruzados, aba antiga e revogação. A rota
+genérica de exportação continua restrita na Agro aos indicadores. A consulta
+de compras da Agro e o painel consolidado requerem entregas próprias.

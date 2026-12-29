@@ -1118,3 +1118,79 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertEqual(predicted + Decimal(summary['balance']),self.sale.commission)
         self.assertEqual(sections['Parcelas em aberto'].rows[0][-1],predicted)
         self.assertEqual(calculate(partner,month),summary)
+
+    def test_dashboard_company(self):
+        from decimal import Decimal
+        from apps.core.models import DashboardPreference
+        from apps.finance.models import FinancialAccount
+        from django.utils import timezone
+
+        page, api = reverse('dashboard'), reverse('dashboard_api')
+        order, evolution = reverse('dashboard_order'), reverse('report_evolution')
+        self.assertContains(self.client.get(reverse('company_context')), 'Dashboard da MVet Agro')
+        self.assertEqual(self.client.get(api).json()['sales']['count'], 0)
+        for owner, amount in ((1, 130), (2, 70)):
+            FinancialAccount.objects.create(company_id=owner, name='Banco', kind='BANK',
+                                            opening_balance=amount, opening_date=timezone.localdate())
+        self.data['products_amount'] = '15'
+        self.create()
+        self.assertRedirects(self.client.post(self.detail, self.post), self.detail)
+        result = self.client.get(page)
+        self.assertContains(result, 'MVet Agro')
+        self.assertContains(result, reverse('agro_sales_report'))
+        self.assertEqual(result.context['stock'], 10)
+        self.assertEqual(result.context['cash_today'], 70)
+        self.assertEqual(result.context['totals']['revenue'], 15)
+        self.assertLess(result.context['totals']['contribution'], 0)
+        self.assertEqual(result.context['dre']['sales']['revenue'], 15)
+        response = self.client.get(api, {'period':'month','channel':self.data['channel']}).json()
+        self.assertEqual(Decimal(response['sales']['revenue']),15)
+        self.assertEqual([row['id'] for row in response['channels']], [self.data['channel']])
+        self.assertEqual(self.client.get(evolution).context['analysis']['current']['revenue'],15)
+        from io import BytesIO
+        from zipfile import ZipFile
+        export = reverse('report_export',args=['dashboard','xlsx'])
+        with ZipFile(BytesIO(self.client.get(export).content)) as book:
+            sheet = book.read('xl/worksheets/sheet1.xml')
+            self.assertIn(b'Loja Agro',sheet)
+            self.assertIn(b'12345678000299',sheet)
+            self.assertNotIn(b'Canal teste',sheet)
+            self.assertIn(b'FF14532D',book.read('xl/styles.xml'))
+        self.assertTrue(self.client.get(reverse('report_export',args=['dashboard','pdf'])).content.startswith(b'%PDF'))
+        self.assertEqual(self.client.get(reverse('report_export',args=['sales','xlsx'])).status_code,403)
+        self.assertEqual(self.client.get(export,{'period':'month','channel':self.channel.pk}).status_code,400)
+        for url in (page, api, evolution):
+            self.assertEqual(self.client.get(url, {'period':'month','channel':self.channel.pk}).status_code,400)
+        def save(company, key):
+            return self.client.post(order, {'company':company,'order':[key]}, content_type='application/json')
+        self.assertEqual(save('2','stock').status_code,200)
+        self.select('1')
+        self.assertEqual(save('2','cash').status_code,409)
+        self.assertEqual(save('1','cash').status_code,200)
+        primary = self.client.get(page).context
+        self.assertEqual(primary['card_order'],['cash'])
+        self.assertEqual(primary['totals']['count'],0)
+        self.assertEqual(primary['cash_today'],130)
+        self.assertEqual(self.client.get(api, {'period':'month','channel':self.data['channel']}).status_code,400)
+        self.select('2')
+        self.assertEqual(self.client.get(page).context['card_order'],['stock'])
+        self.assertEqual(DashboardPreference.objects.filter(user=self.actor).count(),2)
+        self.select('group')
+        self.assertEqual(save('2','cash').status_code,403)
+
+    def test_dashboard_restricted_profile(self):
+        grant = UserCompanyAccess.objects.create(user=self.operator,company_id=2,
+                                                 rules={'core.view_dashboard':True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        page = self.client.get(reverse('dashboard'))
+        self.assertContains(page, 'Dashboard gerencial')
+        for key in ('stock','dre','cash_today','purchases'):
+            self.assertNotIn(key,page.context)
+        for url in ('dashboard_api', 'report_evolution'):
+            reply = self.client.get(reverse(url))
+            metrics = reply.json()['sales'] if url == 'dashboard_api' else reply.context['analysis']['current']
+            self.assertFalse({'cmv','contribution','margin'} & metrics.keys())
+        grant.active=False
+        grant.save()
+        self.assertEqual(self.client.get(reverse('dashboard_api')).status_code,403)

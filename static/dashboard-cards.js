@@ -13,7 +13,7 @@
   while(pending){
    pending=false;status.textContent='Salvando ordem…';retry.hidden=true;
    try{
-    const response=await fetch(config.dataset.url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':config.querySelector('[name=csrfmiddlewaretoken]').value},body:JSON.stringify({order:cards().map(c=>c.dataset.card)})});
+    const response=await fetch(config.dataset.url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':config.querySelector('[name=csrfmiddlewaretoken]').value},body:JSON.stringify({company:config.dataset.company,order:cards().map(c=>c.dataset.card)})});
     if(!response.ok || !(await response.json()).saved)throw new Error();
     status.textContent='Ordem salva na sua conta. Arraste pela alça ✥ ou use as setas do teclado.';
    }catch(_){status.textContent='Não foi possível salvar a ordem. Tente novamente.';retry.hidden=false;}

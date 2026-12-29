@@ -82,19 +82,24 @@ def build(kind, user, query):
         from apps.expenses.selectors import list_filters
         query = list_filters(query)
     if form_class:
-        form = form_class(query or {'period':'future' if kind == 'payables' else 'month'})
+        if kind == 'dashboard':
+            from .dashboard_scope import dashboard_company
+            company_id = dashboard_company(user)
+            form = forms.DashboardPeriodForm(query or {'period':'month'}, company_id=company_id)
+        else:
+            form = form_class(query or {'period':'future' if kind == 'payables' else 'month'})
         if not form.is_valid(): raise ValidationError('; '.join(f'{key}: {", ".join(errors)}' for key,errors in form.errors.items()))
         d = form.cleaned_data
     if kind == 'sales':
         if query.get('scope') != 'channel': d['channel'] = None
         result = sales_dataset(user,d)
     elif kind == 'dashboard':
-        rows = [metrics_for(user,x) for x in selectors.channel_summary(d)]
+        rows = [metrics_for(user,x) for x in selectors.channel_summary(d, company_id=company_id)]
         keys = ['name','count','products_amount','discount','shipping_received','revenue_adjustment','revenue','ticket']
         headers = ['Canal','Vendas','Produtos','Desconto','Frete recebido','Ajuste gerencial da receita','Receita operacional','Ticket médio']
         if user.has_perm('core.view_costs'): keys += ['cmv']; headers += ['CMV']
         if user.has_perm('core.view_margins'): keys += ['before_tax', 'contribution','margin']; headers += ['Resultado antes do imposto','Contribuição','Margem (pontos percentuais)']
-        result = Dataset('Faturamento por canal',headers,[[r.get(k) for k in keys] for r in rows],totals=metrics_for(user,selectors.sales_summary(selectors.sale_rows(d))))
+        result = Dataset('Faturamento por canal',headers,[[r.get(k) for k in keys] for r in rows],totals=metrics_for(user,selectors.sales_summary(selectors.sale_rows(d, company_id=company_id))))
     elif kind == 'stock':
         from apps.inventory.selectors import catalog, selected_location
         from apps.products.pricing import sale_price, retail_location

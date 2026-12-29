@@ -16,10 +16,12 @@ from apps.finance.selectors import cash_summary
 from apps.finance.models import FinancialTitle
 from apps.purchases.models import Purchase
 from . import forms, selectors
+from .dashboard_scope import dashboard_company
+from django.views.decorators.cache import never_cache
 from .datasets import metrics_for, sales_dataset
 
-def bind(request,cls):
-    form=cls(request.GET or {'period':'month'})
+def bind(request,cls, **kwargs):
+    form=cls(request.GET or {'period':'month'}, **kwargs)
     valid=form.is_valid()
     if valid:
         data = form.data.copy()
@@ -36,25 +38,29 @@ def links(d):
 @permission_required('core.view_dashboard',raise_exception=True)
 @require_GET
 @transaction.atomic
+@never_cache
 def dashboard(request):
-    domain_lock();form,d=bind(request,forms.PeriodForm);ctx={'form':form}
+    company_id = dashboard_company(request.user)
+    domain_lock()
+    form, d = bind(request, forms.DashboardPeriodForm, company_id=company_id)
+    ctx = {'form':form, 'dashboard_company':company_id, 'agro':company_id == 2}
     if d:
-        ctx.update(totals=metrics_for(request.user,selectors.sales_summary(selectors.sale_rows(d))),channels=[metrics_for(request.user,r) for r in selectors.channel_summary(d)],dates=links(d),channel=d.get('channel'),range=d)
-        if request.user.has_perm('core.view_dre'):ctx['dre']=selectors.dre({**d, 'channel': None})
+        ctx.update(totals=metrics_for(request.user,selectors.sales_summary(selectors.sale_rows(d, company_id=company_id))),channels=[metrics_for(request.user,r) for r in selectors.channel_summary(d, company_id=company_id)],dates=links(d),channel=d.get('channel'),range=d)
+        if request.user.has_perm('core.view_dre'):ctx['dre']=selectors.dre({**d, 'channel': None}, company_id=company_id)
         if request.user.has_perm('core.view_purchase_reports'):
-            ctx['purchases'] = Purchase.objects.filter(company_id=1,date__range=(d['start'],d['end']),status__in=['ORDERED','RECEIVED']).aggregate(amount=Sum('total'),count=Count('pk'))
-        if request.user.has_perm('core.view_costs'):ctx['stock']=StockBalance.objects.filter(company_id=1).aggregate(value=Sum('value'))['value'] or 0
+            ctx['purchases'] = Purchase.objects.filter(company_id=company_id,date__range=(d['start'],d['end']),status__in=['ORDERED','RECEIVED']).aggregate(amount=Sum('total'),count=Count('pk'))
+        if request.user.has_perm('core.view_costs'):ctx['stock']=StockBalance.objects.filter(company_id=company_id).aggregate(value=Sum('value'))['value'] or 0
         if request.user.has_perm('core.view_finance'):
             today=timezone.localdate();horizon=today+timedelta(days=30)
             ctx['forecast_dates']=links({'start':today,'end':horizon})
-            ctx['cash_today']=cash_summary(today,today)['actual']
-            projection=cash_summary(today,horizon)
+            ctx['cash_today']=cash_summary(today,today, company_id=company_id)['actual']
+            projection=cash_summary(today,horizon, company_id=company_id)
             ctx['cash_projected']=projection['projected']
             ctx['unallocated']=projection['unallocated']
-            ctx['overdue']=FinancialTitle.objects.filter(company_id=1,direction='PAY',status='OPEN',due_date__lt=today).aggregate(value=Sum(F('amount')-F('settled')))['value'] or selectors.ZERO
-            ctx['payables']=selectors.payable_totals(selectors.payables({**d,'status':'pending'}))
+            ctx['overdue']=FinancialTitle.objects.filter(company_id=company_id,direction='PAY',status='OPEN',due_date__lt=today).aggregate(value=Sum(F('amount')-F('settled')))['value'] or selectors.ZERO
+            ctx['payables']=selectors.payable_totals(selectors.payables({**d,'status':'pending'}, company_id=company_id))
     from apps.core.models import DashboardPreference
-    ctx['card_order'] = DashboardPreference.objects.filter(user=request.user).values_list('card_order',flat=True).first() or []
+    ctx['card_order'] = DashboardPreference.objects.filter(user=request.user, company_id=company_id).values_list('card_order',flat=True).first() or []
     template='reporting/dashboard.html'
     return render(request,template,ctx,status=200 if d else 400)
 
@@ -133,10 +139,13 @@ def purchase_payables(request):
 @permission_required('core.view_dashboard',raise_exception=True)
 @require_GET
 @transaction.atomic
+@never_cache
 def dashboard_api(request):
-    domain_lock();form,d=bind(request,forms.PeriodForm)
+    company_id = dashboard_company(request.user)
+    domain_lock()
+    form,d=bind(request, forms.DashboardPeriodForm, company_id=company_id)
     if not d:return JsonResponse({'errors':form.errors.get_json_data()},status=400)
-    return JsonResponse({'start':d['start'],'end':d['end'],'sales':metrics_for(request.user,selectors.sales_summary(selectors.sale_rows(d))),'channels':[metrics_for(request.user,r) for r in selectors.channel_summary(d)]})
+    return JsonResponse({'start':d['start'],'end':d['end'],'sales':metrics_for(request.user,selectors.sales_summary(selectors.sale_rows(d, company_id=company_id))),'channels':[metrics_for(request.user,r) for r in selectors.channel_summary(d, company_id=company_id)]})
 
 @login_required
 @permission_required('core.view_dre',raise_exception=True)
@@ -154,15 +163,18 @@ def dre_api(request):
 def dashboard_order(request):
     import json
     from apps.core.models import DashboardPreference
+    company_id = dashboard_company(request.user)
     allowed = {'revenue','cmv','before_tax','contribution','tax','result','expenses','purchases','cash','forecast','payables','stock'}
     try:
         data = json.loads(request.body)
+        if getattr(request, 'company_scope', None) and isinstance(data, dict) and data.get('company') != str(company_id):
+            return JsonResponse({'error':'Empresa alterada. Reabra os indicadores.'}, status=409)
         order = data.get('order') if isinstance(data, dict) else None
         if not isinstance(order, list) or len(order) > len(allowed) or any(not isinstance(key, str) or key not in allowed for key in order) or len(set(order)) != len(order):
             raise ValueError
     except (ValueError, UnicodeDecodeError):
         return JsonResponse({'error':'Ordem de cartões inválida.'}, status=400)
-    DashboardPreference.objects.update_or_create(user=request.user, defaults={'card_order':order})
+    DashboardPreference.objects.update_or_create(user=request.user, company_id=company_id, defaults={'card_order':order})
     return JsonResponse({'saved':True})
 
 
@@ -170,11 +182,12 @@ def dashboard_order(request):
 @permission_required('core.view_dashboard', raise_exception=True)
 @require_GET
 @transaction.atomic
+@never_cache
 def evolution(request):
     from .evolution import report
     domain_lock()
     data = {'as_of':timezone.localdate().isoformat(),'grouping':'month',**request.GET.dict()}
-    form = forms.EvolutionForm(data)
+    form = forms.EvolutionForm(data, company_id=dashboard_company(request.user))
     context = {'form':form}
     if form.is_valid():
         context['analysis'] = report(request.user,**form.cleaned_data)

@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Direct access through CompanyContextMiddleware for a master. Tested separately.
 BOTH = set("""
 login logout user_access_list employee_new employee_password user_access
+dashboard dashboard_api dashboard_order report_evolution
 bling_bank_overview bling_bank_statement bling_bank_settings bling_bank_status bling_bank_refresh
 bling_connection bling_connect bling_callback bling_disconnect bling_schedules bling_queue
 bling_purchase_queue bling_query bling_purchase_query notifications notifications_api notification_read
@@ -87,10 +88,7 @@ bling_purchase_decision bling_agro_review
 GROUP = dict(dre='group_dre', finance='group_cash', commissions='group_commissions',
              products='group_stock', bling_bank_overview='group_bank_status')
 GLOBAL = set('login logout user_access_list employee_new employee_password user_access'.split())
-DASH = dict(dashboard='Compras, estoque e vencidos fixados na empresa 1',
-            dashboard_api='API restrita à empresa 1 pelo contexto',
-            dashboard_order='Preferência por usuário sem separar contexto',
-            report_evolution='Evolução bloqueada pelo contexto')
+DASH = {'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
 FIELDS = ('ID','Módulo','Tipo','Operação','Referência 2.0','Mercadovet 3.0','Agro 3.0',
           'Grupo','Divergência','Implementação','PR','Teste','Resultado')
 PENDING = 'Implementada, pendente de homologação'
@@ -150,9 +148,13 @@ def route_rows(source, target, tests):
         group = 'Somente gerencial, sem operação individual'
         if name in GROUP:
             group = 'Conferir ' + GROUP[name]
+        if name == 'report_export':
+            agro = PARTIAL
+            issue = 'Rota compartilhada apenas para exportar o Dashboard'
+            action = 'Validar outros relatórios separadamente'
         if name in DASH:
-            issue = DASH[name]
-            group = 'Ausente' if name != 'dashboard_order' else 'Preferência sem contexto'
+            issue = 'Consolidação do Grupo pendente'
+            group = 'Ausente' if name != 'dashboard_order' else 'Sem ordem de cartões do Grupo'
             action = 'Etapa 2. Segregar dados e validar totais e permissões'
         if name in GLOBAL or name == 'django-admin':
             group = 'Global, fora da consolidação'

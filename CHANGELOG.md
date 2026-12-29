@@ -766,3 +766,9 @@ paridade exige tratamento para todas as tabelas inventariadas (ADR 0175).
 
 Matriz de rotas com verificação de contexto, índice técnico gerado em CI e
 registro de evidências separado por empresa e Grupo (ADR 0176).
+
+### 29/12/2026 — Dashboard da Agro
+
+Indicadores individuais, API, evolução e exportação por canal utilizam o titular
+selecionado. Ordem dos cartões por usuário e empresa com proteção contra troca
+de contexto em outra aba (core.0020, ADR 0177).

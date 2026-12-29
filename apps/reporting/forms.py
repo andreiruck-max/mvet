@@ -49,7 +49,18 @@ class PayablesForm(PeriodForm):
         return d
 
 
+class DashboardPeriodForm(PeriodForm):
+    def __init__(self, *args, company_id, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['channel'].queryset = SalesChannel.objects.filter(company_id=company_id)
+
+
 class EvolutionForm(forms.Form):
+    def __init__(self, *args, company_id=1, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.company_id = company_id
+        self.fields['channel'].queryset = SalesChannel.objects.filter(company_id=company_id)
+
     as_of = forms.DateField(label='Data de corte (inclusive)', widget=DateInput())
     grouping = forms.ChoiceField(label='Visão', choices=[('month','Mensal · últimos 12 meses'),('year','Anual · últimos 5 anos')])
     channel = forms.ModelChoiceField(label='Canal das vendas', queryset=SalesChannel.objects.filter(company_id=1), required=False)
@@ -57,7 +68,7 @@ class EvolutionForm(forms.Form):
     def clean_as_of(self):
         value = self.cleaned_data['as_of']
         from apps.core.models import Company
-        cutover = Company.objects.get(pk=1).cutover_date
+        cutover = Company.objects.get(pk=self.company_id).cutover_date
         if not cutover <= value <= timezone.localdate():
             raise forms.ValidationError(f'Informe uma data entre {cutover:%d/%m/%Y} e hoje.')
         return value

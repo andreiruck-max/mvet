@@ -33,12 +33,12 @@ def metrics(values):
 def sales_summary(rows):
     return metrics(rows.filter(status='CONFIRMED').aggregate(**{f:Sum(F('cmv') + F('cmv_adjustment') if f == 'cmv' else F(f)) for f in FIELDS},count=Count('pk')))
 
-def channel_summary(d):
-    rows=sale_rows({**d,'status':'CONFIRMED'}).order_by().values('channel_id','channel__name').annotate(**{f:Sum(F('cmv') + F('cmv_adjustment') if f == 'cmv' else F(f)) for f in FIELDS},count=Count('pk'))
+def channel_summary(d, *, company_id=1):
+    rows=sale_rows({**d,'status':'CONFIRMED'}, company_id=company_id).order_by().values('channel_id','channel__name').annotate(**{f:Sum(F('cmv') + F('cmv_adjustment') if f == 'cmv' else F(f)) for f in FIELDS},count=Count('pk'))
     return [{'name':r['channel__name'],'id':r['channel_id'],**metrics(r)} for r in rows.order_by('channel__name')]
 
-def payables(d):
-    rows=Title.objects.filter(company_id=1,purchase_installment__company_id=1,purchase_installment__isnull=False,status='OPEN').select_related('account','purchase_installment__purchase__supplier')
+def payables(d, *, company_id=1):
+    rows=Title.objects.filter(company_id=company_id,purchase_installment__company_id=company_id,purchase_installment__isnull=False,status='OPEN').select_related('account','purchase_installment__purchase__supplier')
     if d.get('start'):rows=rows.filter(due_date__gte=d['start'])
     if d.get('end'):rows=rows.filter(due_date__lte=d['end'])
     if d.get('supplier'):rows=rows.filter(purchase_installment__purchase__supplier=d['supplier'])

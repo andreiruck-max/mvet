@@ -714,3 +714,9 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [ ] Sincronização. Conferir acesso aos 25 arquivos e validar o consumidor operacional.
 - [ ] Infraestrutura. Dimensionar retenção do WAL e ensaiar a restauração isolada.
 - [ ] Autorização. Manter bloqueados dados reais, mudanças na origem e implantação.
+
+### 29/12/2026 — Dashboard individual (ADR 0177)
+
+- [x] Separar indicadores, API, evolução, exportação por canal e preferências dos dois CNPJs.
+- [ ] Consolidar o Dashboard do Grupo com as eliminações da DRE.
+- [ ] Conferir navegação e detalhamento de compras externas e obrigações da Agro.
