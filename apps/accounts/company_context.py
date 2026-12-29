@@ -58,7 +58,11 @@ class CompanyContextMiddleware:
             return None
         scope = resolve_scope(request.user, request.session.get('company_selection', '1'))
         # Legacy routes cannot serve secondary/group data before tenant migration.
-        if name in {'bling_bank_overview', 'bling_bank_statement', 'bling_bank_settings', 'bling_bank_status', 'bling_bank_refresh',
+        if (name in {'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
+                or (name == 'report_export' and view_kwargs.get('kind') == 'dashboard')):
+            if scope.group or scope.company_ids not in ((1,), (2,)):
+                raise PermissionDenied
+        elif name in {'bling_bank_overview', 'bling_bank_statement', 'bling_bank_settings', 'bling_bank_status', 'bling_bank_refresh',
                     'bling_connection', 'bling_connect', 'bling_callback', 'bling_disconnect',
                     'bling_agro_review', 'bling_schedules', 'bling_queue', 'bling_purchase_queue', 'bling_query', 'bling_purchase_query'}:
             if scope.group or scope.company_ids not in ((1,), (2,)):
@@ -200,6 +204,7 @@ def secondary_menu(request, selection):
         'show_agro_commissions': allowed('manage_commissions'),
         'show_agro_returns': all(allowed(code) for code in ('view_sales', 'operate_sales', 'cancel_sales')),
         'show_agro_manual': allowed('view_sales'),
+        'show_agro_dashboard': allowed('view_dashboard'),
         'show_agro_sales': allowed('view_sales_report'),
         'show_agro_channels': allowed('manage_channels'),
         'show_agro_taxes': allowed('manage_taxes'),

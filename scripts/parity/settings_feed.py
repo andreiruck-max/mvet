@@ -26,7 +26,7 @@ def prepare_settings(cur):
                 cur.execute(f'ALTER TABLE {target} DROP COLUMN {column}')
             cur.execute(f"""ALTER TABLE {target} ADD CHECK(id=1),
                 ADD FOREIGN KEY(default_stock_location_id) REFERENCES inventory_stocklocation(id)""")
-        if source != SCHEDULE:
+        if source not in (SCHEDULE, DASHBOARD):
             cur.execute(f'ALTER TABLE {target} ADD COLUMN company_id bigint NOT NULL')
         cur.execute(f'ALTER TABLE {target} ADD CHECK(company_id=1)')
         if source == BANK_RUN:

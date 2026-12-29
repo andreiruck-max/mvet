@@ -23,11 +23,16 @@ def export(request, kind, format):
         with transaction.atomic():
             domain_lock()
             dataset=build(kind,request.user,request.GET)
-            company=Company.objects.get(pk=1)
+            from .dashboard_scope import dashboard_company
+            company=Company.objects.get(pk=dashboard_company(request.user) if kind == 'dashboard' else 1)
         if format=='pdf' and len(dataset.rows)>2000:
             raise ValidationError('PDF limitado a 2.000 registros. Reduza os filtros ou exporte Excel; nenhum registro foi omitido.')
     except ValidationError as error:return HttpResponseBadRequest('; '.join(error.messages))
-    content=xlsx(dataset,company.name) if format=='xlsx' else pdf(dataset,company.name)
+    label, brand = company.name, None
+    if kind == 'dashboard':
+        label = ' · '.join(filter(None, [company.name, company.cnpj]))
+        brand = '#14532D' if company.pk == 2 else '#1B1C4A'
+    content=(xlsx if format=='xlsx' else pdf)(dataset,label,brand=brand)
     audit(request.user,company,'export_report',after={'report':kind,'format':format,'rows':len(dataset.rows),'filters':dict(request.GET.lists())})
     response=HttpResponse(content,content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' if format=='xlsx' else 'application/pdf')
     response['Content-Disposition']=f'attachment; filename="mvet-{kind}-{timezone.localdate().isoformat()}.{format}"'

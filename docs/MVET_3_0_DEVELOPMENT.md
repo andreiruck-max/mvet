@@ -93,3 +93,10 @@ Em cada entrega, revisar as rotas, os caminhos alternativos e os testes por
 empresa. Consultar a [ADR 0176](adr/0176-inventario-funcional.md) para gerar
 a matriz técnica e atualizar evidências. O teste do middleware valida o escopo
 da rota. Os testes dos serviços e da interface devem validar os efeitos.
+
+## Indicadores por empresa
+
+Na seleção de contexto da Agro, abra **Dashboard da MVet Agro**. As consultas e a
+ordem dos cartões pertencem ao contexto atual. Reabra a página se outra aba tiver
+mudado a seleção. O canal só filtra indicadores de vendas. A evolução usa a data
+de corte da empresa. Aplique core.0020 na cópia de desenvolvimento (ADR 0177).

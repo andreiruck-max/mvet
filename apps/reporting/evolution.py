@@ -49,8 +49,8 @@ def ranges(as_of, cutover, grouping):
     return periods
 
 
-def sales(start, end, channel):
-    return selectors.sales_summary(selectors.sale_rows(dict(start=start,end=end,channel=channel)))
+def sales(start, end, channel, *, company_id=1):
+    return selectors.sales_summary(selectors.sale_rows(dict(start=start,end=end,channel=channel), company_id=company_id))
 
 
 def estimate(current, previous, previous_to_date, *, as_of, cutover):
@@ -83,16 +83,20 @@ def estimate(current, previous, previous_to_date, *, as_of, cutover):
 
 def report(actor, as_of, grouping='month', channel=None):
     require(actor, 'core.view_dashboard')
-    cutover = Company.objects.get(pk=1).cutover_date
+    from .dashboard_scope import dashboard_company
+    company_id = dashboard_company(actor)
+    if channel and channel.company_id != company_id:
+        raise ValidationError('Canal de outra empresa.')
+    cutover = Company.objects.get(pk=company_id).cutover_date
     if grouping not in ('month','year') or not cutover <= as_of <= timezone.localdate():
         raise ValidationError('Informe uma data entre o início do histórico do MVet e hoje.')
     can_result = actor.has_perm('core.view_dre') and not channel
     rows = []
     previous = None
     for period in ranges(as_of,cutover,grouping):
-        full = sales(period['start'],period['end'],channel)
+        full = sales(period['start'],period['end'],channel,company_id=company_id)
         comparable = (full if period['end'] == period['comparable_end'] else
-                      sales(period['start'],period['comparable_end'],channel)) if period['comparable_available'] else None
+                      sales(period['start'],period['comparable_end'],channel,company_id=company_id)) if period['comparable_available'] else None
         row = {**period, 'full':full, 'comparable':comparable}
         row['change'] = (variation(comparable['revenue'],previous['comparable']['revenue'])
                          if previous and previous['complete_start'] and period['complete_start'] and comparable and previous['comparable'] else None)
@@ -102,7 +106,7 @@ def report(actor, as_of, grouping='month', channel=None):
                               period['end'] == (month_end(period['period']) if grouping == 'month' else date(period['period'].year,12,31)) else None)
         row['daily_average'] = full['revenue'] / Decimal((period['end']-period['start']).days+1)
         if can_result:
-            dre = selectors.dre(dict(start=period['start'],end=period['end']))
+            dre = selectors.dre(dict(start=period['start'],end=period['end']),company_id=company_id)
             row.update(result=dre['result'], provisional=dre['provisional'])
         rows.append(row)
         previous = row
@@ -124,13 +128,13 @@ def report(actor, as_of, grouping='month', channel=None):
         summary['average_result']=summary['result']/len(rows)
         summary['provisional']=any(r['provisional'] for r in rows)
     current_start = max(month_start(as_of),cutover)
-    current = sales(current_start,as_of,channel)
+    current = sales(current_start,as_of,channel,company_id=company_id)
     prev_start = month_start(as_of,-1)
     prev_end = month_end(prev_start)
     prev_cut = prev_start.replace(day=min(as_of.day,prev_end.day))
     if prev_end >= cutover:
-        prev_full = sales(max(prev_start,cutover),prev_end,channel)
-        prev_part = sales(max(prev_start,cutover),prev_cut,channel) if prev_cut >= cutover else selectors.metrics({})
+        prev_full = sales(max(prev_start,cutover),prev_end,channel,company_id=company_id)
+        prev_part = sales(max(prev_start,cutover),prev_cut,channel,company_id=company_id) if prev_cut >= cutover else selectors.metrics({})
     else:
         prev_full = prev_part = selectors.metrics({})
     projection = estimate(current,prev_full,prev_part,as_of=as_of,cutover=cutover)
@@ -139,7 +143,7 @@ def report(actor, as_of, grouping='month', channel=None):
         projection['values'] = metrics_for(actor,projected)
         if can_result:
             # Preserve the full month's already-recorded non-sales DRE components.
-            dre = selectors.dre(dict(start=current_start,end=month_end(as_of)))
+            dre = selectors.dre(dict(start=current_start,end=month_end(as_of)),company_id=company_id)
             charges = dre['sales']['contribution']-dre['result']
             projection.update(result=projected['contribution']-charges, recorded_charges=charges,
                               provisional=dre['provisional'])
