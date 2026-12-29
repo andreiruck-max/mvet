@@ -35,6 +35,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           path: target
+          fetch-depth: 0
+      - name: Check the audited main and historical source matrix
+        working-directory: target
+        run: |
+          python3 scripts/audit_parity.py --check > "$RUNNER_TEMP/parity.json"
+          grep -Fxq "          - $(git rev-parse origin/main)" .github/workflows/parity-history.yml
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.source_ref }}
@@ -55,6 +61,9 @@ jobs:
           python manage.py migrate --noinput
           python manage.py migrate --check
           python manage.py migrate --noinput
+          if [ "$(git -C ../source rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
+            export CHECK_CDC_SCHEMA=1
+          fi
           python scripts/parity/rehearse.py target "$RUNNER_TEMP/history"
       - uses: actions/checkout@v4
         with:

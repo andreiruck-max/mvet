@@ -99,6 +99,8 @@ def run():
     output = args.evidence / 'metrics.json'
     with patch('django.utils.timezone.localdate', return_value=DAY):
         if args.phase == 'source':
+            from coverage_schema import source_schema
+            (args.evidence / 'schema.json').write_text(json.dumps(source_schema()))
             with transaction.atomic():
                 seed()
             path = ROOT / 'apps/core/management/commands/check_company_history.py'
@@ -109,6 +111,9 @@ def run():
             with output.open('x', encoding='utf-8') as file:
                 json.dump(metrics(),file,default=str,sort_keys=True)
         else:
+            if os.environ.get('CHECK_CDC_SCHEMA') == '1':
+                from scripts.parity.coverage_schema import check
+                check(json.loads((args.evidence / 'schema.json').read_text()))
             call_command('check_company_history',compare=baseline)
             actual = json.loads(json.dumps(metrics(),default=str))
             expected = json.loads(output.read_text())

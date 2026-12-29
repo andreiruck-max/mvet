@@ -30,7 +30,13 @@ OPERATION = 'finance_financialoperation'
 ENTRY = 'finance_financialentry'
 DUE = 'finance_duepayment'
 ARCHIVE = 'lab_duepayment'
+INVENTORY_HISTORY = {
+    'inventory_openingimport': ('id', 'digest', 'created_at', 'report', 'actor_id'),
+    'inventory_inventoryreconciliation': ('id', 'base_date', 'digest', 'created_at', 'report', 'actor_id'),
+}
+
 SALES = {
+    **INVENTORY_HISTORY,
     SALE: tuple("""id key creation_fingerprint revision date invoice_number invoice_series products_amount
         discount shipping_received shipping_paid fees difal commission other_costs tax_override tax_reason
         notes status tax_snapshot tax_amount cmv minimum_margin created_at confirmed_at cancelled_at
@@ -82,7 +88,7 @@ def prepare_sales():
             cur.execute(f'CREATE TABLE {target} (LIKE {source} INCLUDING ALL)')
         crm_tables = [destination(name) for name in CRM if name != BATCH]
         cur.execute('CREATE TABLE lab_duepayment (LIKE finance_duepayment INCLUDING ALL)')
-        for table in (*crm_tables, SETTINGS, PLAN, PART, ARCHIVE, SALE, ITEM, EXTRA, ACCOUNT, TITLE, OPERATION, EXPENSE, RULE, *PURCHASES):
+        for table in (*INVENTORY_HISTORY, *crm_tables, SETTINGS, PLAN, PART, ARCHIVE, SALE, ITEM, EXTRA, ACCOUNT, TITLE, OPERATION, EXPENSE, RULE, *PURCHASES):
             cur.execute(f"""CREATE TRIGGER lab_sale_lock BEFORE UPDATE OR DELETE ON {table}
                             FOR EACH ROW EXECUTE FUNCTION lab_channel_guard()""")
 
@@ -126,7 +132,7 @@ def write_sale(table, old, new, database, position):
     key = (old or new)[0]
     conflict = TransitionFailure('conflict', position, 1)
     scope = '' if table in (SUPPLIER, LINK) else f'{owner_column(table)}=1 AND'
-    if (old and table in (USE, RATE, ENTRY, EDIT, OBLIGATION, REVISION, *HISTORY, *IMMUTABLE, *REVISIONS)) or (not new and table in (SALE, TITLE, OPERATION, ACCOUNT, PURCHASE, SUPPLIER, EXPENSE, PLAN, SETTINGS, CONTACT, REQUEST)) or (new and new[0] != key):
+    if (old and table in (*INVENTORY_HISTORY, USE, RATE, ENTRY, EDIT, OBLIGATION, REVISION, *HISTORY, *IMMUTABLE, *REVISIONS)) or (not new and table in (SALE, TITLE, OPERATION, ACCOUNT, PURCHASE, SUPPLIER, EXPENSE, PLAN, SETTINGS, CONTACT, REQUEST)) or (new and new[0] != key):
         raise conflict
     with connection.cursor() as cur:
         if new:

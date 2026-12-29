@@ -69,20 +69,23 @@ def transactions(messages, tables=TABLES):
                 read(buf, 1)
                 names.append(string(buf))
                 read(buf, 8)
-            if tuple(names) != tables[table]:
+            expected = tables[table]
+            if len(set(names)) != len(names) or sorted(names) != sorted(expected):
                 raise ValueError('Schema changed')
-            relations[oid] = table
+            relations[oid] = table, tuple(names.index(column) for column in expected)
         elif tag in (b'I', b'U', b'D') and batch is not None:
-            table = relations[integer(buf, 4)]
+            table, order = relations[integer(buf, 4)]
             old = new = None
             if tag != b'I':
                 if read(buf, 1) != b'O':
                     raise ValueError('Missing old row')
-                old = row(buf, tables[table])
+                values = row(buf, order)
+                old = [values[i] for i in order]
             if tag != b'D':
                 if read(buf, 1) != b'N':
                     raise ValueError('Missing new row')
-                new = row(buf, tables[table])
+                values = row(buf, order)
+                new = [values[i] for i in order]
             batch.append((table, old, new))
         else:
             raise ValueError('Unexpected pgoutput message')
