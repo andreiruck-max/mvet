@@ -393,7 +393,7 @@ class ChannelStream(TestCase):
 
 
 class CatalogScenario:
-    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False, integrated=False, crm=False):
+    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False, integrated=False, crm=False, inventory_history=False):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -439,6 +439,9 @@ class CatalogScenario:
                     if sales:
                         from . import sales_scenario
                         sales_scenario.seed(src)
+                        if inventory_history:
+                            from . import inventory_history_scenario
+                            inventory_history_scenario.seed(src)
                         if crm:
                             from . import crm_scenario
                             crm_scenario.seed(src)
@@ -493,6 +496,8 @@ class CatalogScenario:
                     return result
 
                 if sales:
+                    if inventory_history:
+                        return inventory_history_scenario.exercise(self, src, state, run)
                     if crm:
                         return crm_scenario.exercise(self, src, state, run)
                     if audit:
@@ -680,3 +685,8 @@ class IntegratedStream(CatalogScenario, TransactionTestCase):
 class CRMStream(CatalogScenario, TestCase):
     def test_contact_history(self):
         self.exercise_catalog(inconsistent=False, ledger=True, sales=True, crm=True)
+
+
+class InventoryHistoryStream(CatalogScenario, TestCase):
+    def test_evidence_does_not_replay_stock(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, inventory_history=True)

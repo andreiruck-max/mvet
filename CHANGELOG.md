@@ -719,3 +719,7 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 - MVet 3.0 — Planejamento de compras e cotações PDF e Excel por empresa com histórico de recebimento da Agro.
 
 - MVet 3.0 — Inventário da Agro, contagem por SKU e conferência de estoque e preços com Bling por empresa.
+
+### 28/12/2026 — Laboratório 3.0
+
+Leitura por nome das colunas replicadas, controle da cobertura do esquema e preservação do histórico de abertura e conciliação sem recalcular saldos (ADR 0166).

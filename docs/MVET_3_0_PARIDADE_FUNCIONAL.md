@@ -1,6 +1,6 @@
 # Paridade funcional do MVet 3.0
 
-Main auditada em 27/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
+Main auditada em 28/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
 
 O ensaio da ADR 0138 verifica o transporte com tabelas sintéticas. Não certifica a migração do ERP.
 
@@ -271,3 +271,7 @@ Referência da main consultada em 28/12/2026 `1f5bdaacc3941f3f66323458bb2a3999ce
 ## Estoque e preços — ADR 0165
 
 Referência consultada em 28/12/2026 `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`. Conciliação XLSX/JSON, histórico, contagens, preços e comparação Bling adaptados por titular. Testes sintéticos em apps.integrations.test_agro_stock, apps.integrations.test_stock_comparison e apps.inventory. Sem alteração do marco de auditoria geral.
+
+### 28/12/2026 — Cobertura do histórico de inventário
+
+Origem 2.0 em 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. ADR 0166. InventoryHistoryStream passou em PostgreSQL sintético e os dois testes de classificação e ordem de colunas passaram. Dos 79 modelos tabulares da aplicação, 54 têm contrato no laboratório, incluindo quatro arquivados. A verificação da referência e das colunas complementa a revisão funcional dos PRs.

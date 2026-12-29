@@ -662,3 +662,9 @@ Planejamento e cotações da Agro disponíveis no laboratório. Pendentes a conc
 ## Inventário e conferência da Agro — ADR 0165
 
 Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, custo por depósito, preço e mínimo da Agro, conferência e correções do Bling. Pendentes a conferência de saldos reais por titular e homologação externa autorizada.
+
+### 28/12/2026 — Transição e cobertura (ADR 0166)
+
+- [x] Incluir abertura e conciliação de estoque no ensaio lógico e verificar alterações nas colunas da origem.
+- [ ] Revisar 25 tabelas pendentes em scripts/parity/pending_tables.json. Definir por tabela se os dados devem ser transformados, arquivados ou mantidos exclusivamente no ambiente de origem.
+- [ ] Validar os quatro destinos de arquivo antes da transição, em especial o risco de pagamento duplicado no vencimento. Conferir notificações e agendamentos por CNPJ.
