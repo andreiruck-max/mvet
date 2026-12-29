@@ -129,9 +129,24 @@ class DurableTaxFeed(TransactionTestCase):
                 self.assertEqual(TaxRule.objects.get(pk=92001).rate, 4)
                 from .tax_feed import verify_tax_rules
                 previous = state.checkpoint
-                src.execute("INSERT INTO sales_taxrule VALUES(92002,'Outra',7,'2026-02-01',NULL,'REVENUE',true)")
+                from unittest.mock import Mock
+                probe = Mock(wraps=src, info=src.info, autocommit=True)
+                metrics = {}
+
+                def concurrent_commit(query, *args, **kwargs):
+                    rows = src.execute(query, *args, **kwargs)
+                    if 'FROM sales_taxrule ORDER BY id' in query:
+                        src.execute("INSERT INTO sales_taxrule VALUES(92002,'Outra',7,'2026-02-01',NULL,'REVENUE',true)")
+                    return rows
+
+                probe.execute.side_effect = concurrent_commit
                 with transaction.atomic():
-                    self.assertIsNone(verify_tax_rules(src, slot, previous))
+                    self.assertIsNone(verify_tax_rules(probe, slot, previous, metrics=metrics))
+                    self.assertEqual(metrics['pending'], 1)
+                    probe.reset_mock()
+                    self.assertIsNone(verify_tax_rules(probe, slot, previous))
+                    self.assertFalse(any('FROM sales_taxrule ORDER BY id' in call.args[0]
+                                         for call in probe.execute.call_args_list))
                 Transition.objects.update(command='refresh')
                 self.assertTrue(process_tax_request(src, slot))
                 state.refresh_from_db()
@@ -187,7 +202,6 @@ class DurableTaxFeed(TransactionTestCase):
                 self.assertEqual(TaxRule.objects.filter(pk__in=[92001,92002], rate=6).count(), 2)
 
                 from .worker import cycle, run
-                from unittest.mock import Mock
                 from django.utils import timezone
                 name = src.info.dbname
                 with self.assertRaises(ValueError):

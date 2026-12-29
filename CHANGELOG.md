@@ -751,3 +751,7 @@ Sete arquivos de importação e revisão por CNPJ e tratamento da recuperação 
 ### 29/12/2026 — Configurações históricas
 
 O ensaio de migração preserva cinco históricos de configuração e execução e rejeita publicações incompletas ou com tabelas fora do escopo (ADR 0173).
+
+### 29/12/2026 — Conferência da fila
+
+O laboratório adia a leitura integral de comparação enquanto houver eventos pendentes e mede novamente a fila após a leitura (ADR 0174).
