@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Compras · MVet Agro{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <h1>{% if installments %}Parcelas de compras a pagar{% else %}Compras confirmadas e recebidas{% endif %} · MVet Agro</h1>
+  <a href="{% url 'dashboard' %}{% if data %}?start={{ data.start|date:'Y-m-d' }}&amp;end={{ data.end|date:'Y-m-d' }}{% endif %}">Voltar aos indicadores</a>
+</header>
+{% include 'reporting/filter.html' %}
+{% if data %}
+<section class="panel table-wrap">
+  <p>{% if installments %}Saldo pendente por vencimento{% else %}Valor por data da compra{% endif %} <strong>R$ {{ total|floatformat:'2g' }}</strong></p>
+  <table>
+    {% if installments %}
+    <thead><tr><th>Vencimento</th><th>Parcela</th><th>Favorecido</th><th>Saldo</th></tr></thead>
+    <tbody>{% for item in page %}
+    <tr><td>{{ item.due_date|date:'d/m/Y' }}</td><td><a href="{% url 'agro_payment' item.pk %}">{{ item.description }}</a></td><td>{{ item.counterparty_display }}</td><td>{{ item.remaining|floatformat:'2g' }}</td></tr>
+    {% empty %}<tr><td colspan="4">Nenhuma parcela pendente.</td></tr>{% endfor %}</tbody>
+    {% else %}
+    <thead><tr><th>Compra</th><th>Fornecedor</th><th>Documento</th><th>Situação</th><th>Valor</th></tr></thead>
+    <tbody>{% for item in page %}
+    <tr><td>{{ item.date|date:'d/m/Y' }}</td><td>{{ item.supplier }}</td><td>{{ item.document }} · {{ item.series }}</td><td>{{ item.get_status_display }}</td><td>{{ item.total|floatformat:'2g' }}</td></tr>
+    {% empty %}<tr><td colspan="5">Nenhuma compra no período.</td></tr>{% endfor %}</tbody>
+    {% endif %}
+  </table>
+  {% include 'finance/pagination.html' %}
+</section>
+{% endif %}
+{% endblock %}

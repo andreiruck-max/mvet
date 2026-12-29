@@ -107,3 +107,11 @@ Selecione Grupo e abra **Indicadores do grupo**. Confira o resultado pela DRE
 do mesmo período. O caixa considera contas ativas. As obrigações pertencem a
 cada CNPJ. A API de consulta em /api/v1/grupo/indicadores/ segue as mesmas
 permissões e não aceita gravações. Consulte a ADR 0178.
+
+## Comparação no Dashboard do Grupo
+
+Preencha as duas datas de comparação ou deixe ambas em branco para usar o ano
+anterior. O segundo período não substitui o principal. Selecione o canal pelo
+nome e empresa. Use as setas para ordenar os indicadores neste navegador.
+Na Agro, clique no cartão de compras ou de compras a pagar para abrir as linhas
+que formam o total. Os filtros de data têm bases diferentes (ADR 0179).

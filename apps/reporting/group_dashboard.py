@@ -14,7 +14,8 @@ from apps.accounts.company_access import has_company_permission
 from apps.finance.selectors import group_daily_balances, titles
 from apps.inventory.models import StockBalance
 from apps.purchases.models import Purchase
-from .company_dre import StatementForm, project
+from .company_dre import project
+from .group_commercial import GroupForm, comparison
 from .selectors import ZERO
 
 
@@ -94,7 +95,10 @@ def indicators(data, scope, access):
 @require_GET
 def dashboard(request, *, api=False):
     scope = getattr(request, 'company_scope', None)
-    form = StatementForm(request.GET or {'period':'month'})
+    params = request.GET.copy()
+    if not any(key in params for key in ('period','start','end')):
+        params['period'] = 'month'
+    form = GroupForm(params)
     outermost = not connection.in_atomic_block
     with transaction.atomic():
         if outermost and connection.vendor == 'postgresql':
@@ -108,6 +112,8 @@ def dashboard(request, *, api=False):
             form.add_error(None, 'O consolidado exige todos os canais.')
             valid = False
         result = indicators(form.cleaned_data,scope,access) if valid else {}
+        if valid:
+            result.update(comparison(form.cleaned_data,scope,result))
     if api:
         return JsonResponse(result if valid else {'errors':form.errors.get_json_data()},status=200 if valid else 400)
     return render(request,'reporting/group_dashboard.html',dict(form=form, **result),status=200 if valid else 400)

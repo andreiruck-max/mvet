@@ -14,9 +14,9 @@ from apps.inventory.services import domain_lock
 from apps.products.models import Product
 from apps.finance.selectors import cash_summary
 from apps.finance.models import FinancialTitle
-from apps.purchases.models import Purchase
 from . import forms, selectors
 from .dashboard_scope import dashboard_company
+from .dashboard_detail import purchases as dashboard_purchases
 from django.views.decorators.cache import never_cache
 from .datasets import metrics_for, sales_dataset
 
@@ -48,7 +48,7 @@ def dashboard(request):
         ctx.update(totals=metrics_for(request.user,selectors.sales_summary(selectors.sale_rows(d, company_id=company_id))),channels=[metrics_for(request.user,r) for r in selectors.channel_summary(d, company_id=company_id)],dates=links(d),channel=d.get('channel'),range=d)
         if request.user.has_perm('core.view_dre'):ctx['dre']=selectors.dre({**d, 'channel': None}, company_id=company_id)
         if request.user.has_perm('core.view_purchase_reports'):
-            ctx['purchases'] = Purchase.objects.filter(company_id=company_id,date__range=(d['start'],d['end']),status__in=['ORDERED','RECEIVED']).aggregate(amount=Sum('total'),count=Count('pk'))
+            ctx['purchases'] = dashboard_purchases(d,company_id).aggregate(amount=Sum('total'),count=Count('pk'))
         if request.user.has_perm('core.view_costs'):ctx['stock']=StockBalance.objects.filter(company_id=company_id).aggregate(value=Sum('value'))['value'] or 0
         if request.user.has_perm('core.view_finance'):
             today=timezone.localdate();horizon=today+timedelta(days=30)

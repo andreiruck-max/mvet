@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static l10n %}
 {% block title %}Indicadores · Grupo MVet{% endblock %}
 {% block content %}
 <header class="page-heading">
@@ -7,19 +8,46 @@
 </header>
 {% include 'reporting/filter.html' %}
 {% if rows %}
+  <p>Comparação econômica com {{ compare_start|date:'d/m/Y' }} a {{ compare_end|date:'d/m/Y' }}. A diferença da margem está em pontos percentuais.</p>
+  {% if not comparable %}<p class="notice">Base anterior indisponível. Confira a data de corte e as pendências de consolidação.</p>{% endif %}
   {% if not consolidated %}<p class="notice">Consolidação econômica suspensa. Confira as pendências interempresas na DRE.</p>
   {% elif provisional %}<p class="notice">Resultado parcial. Há pendências na DRE.</p>{% endif %}
   <section class="panel table-wrap">
-    <table>
+    <div id="group-order-controls" hidden><button type="button">Restaurar ordem</button> <small id="group-order-status" role="status">Ordem pessoal neste navegador.</small></div>
+    <table id="group-indicators" data-user="{{ request.user.pk }}">
       <caption>{{ start|date:'d/m/Y' }} a {{ end|date:'d/m/Y' }} · Valores em reais, exceto margem percentual</caption>
-      <thead><tr><th>Indicador</th><th class="numeric">Mercadovet</th><th class="numeric">MVet Agro</th><th class="numeric">Grupo MVet</th></tr></thead>
+      <thead><tr><th>Indicador</th><th class="numeric">Mercadovet</th><th class="numeric">MVet Agro</th><th class="numeric">Grupo MVet</th><th class="numeric">Grupo anterior</th><th class="numeric">Diferença</th></tr></thead>
       <tbody>{% for row in rows %}
         <tr><th scope="row">{{ row.label }}</th><td class="numeric">{% if row.primary != None %}{{ row.primary|floatformat:'2g' }}{% else %}—{% endif %}</td>
           <td class="numeric">{% if row.agro != None %}{{ row.agro|floatformat:'2g' }}{% else %}—{% endif %}</td>
-          <td class="numeric"><strong>{% if row.total != None %}{{ row.total|floatformat:'2g' }}{% else %}—{% endif %}</strong></td></tr>
+          <td class="numeric"><strong>{% if row.total != None %}{{ row.total|floatformat:'2g' }}{% else %}—{% endif %}</strong></td>
+          <td class="numeric">{% if row.prior != None %}{{ row.prior|floatformat:'2g' }}{% else %}—{% endif %}</td>
+          <td class="numeric">{% if row.change != None %}{{ row.change|floatformat:'2g' }}{% else %}—{% endif %}</td></tr>
       {% endfor %}</tbody>
     </table>
     <p class="muted">O resultado e o estoque do Grupo descontam efeitos internos. Compras e obrigações aparecem por titular, sem compensação. Os vencimentos seguem o período selecionado, exceto os atrasados de hoje.</p>
   </section>
+  {% if consolidated %}
+  <section class="panel table-wrap">
+    <h2>Evolução comercial</h2>
+    <p>Vendas confirmadas por mês, em reais. A seleção de canal afeta apenas a análise comercial.</p>
+    <table><caption>Receita de vendas · {{ selected_channel|default:"Todos os canais" }}</caption>
+      <thead><tr><th>Mês</th><th>Mercadovet</th><th>MVet Agro</th><th>Seleção</th><th>Em relação ao pico</th></tr></thead>
+      <tbody>{% for item in months %}<tr><th scope="row">{{ item.month|date:'m/Y' }}</th>
+        <td>{{ item.primary|floatformat:'2g' }}</td><td>{{ item.agro|floatformat:'2g' }}</td><td>{{ item.total|floatformat:'2g' }}</td>
+        <td><meter min="0" max="{{ maximum|unlocalize }}" value="{{ item.total|unlocalize }}" aria-label="Receita {{ item.month|date:'m/Y' }}"></meter></td>
+      </tr>{% endfor %}</tbody>
+    </table>
+    <table><caption>Desempenho por titular e canal</caption>
+      <thead><tr><th>Empresa</th><th>Canal</th><th>Vendas</th><th>Ticket médio</th><th>Receita atual</th><th>Anterior</th><th>Variação</th></tr></thead>
+      <tbody>{% for item in channels %}<tr><td>{% if item.company_id == 1 %}Mercadovet{% else %}MVet Agro{% endif %}</td>
+        <th scope="row">{{ item.name }}</th><td>{{ item.count }}</td><td>{{ item.ticket|floatformat:'2g'|default:"—" }}</td>
+        <td>{{ item.revenue|floatformat:'2g' }}</td><td>{{ item.previous|floatformat:'2g'|default:"—" }}</td>
+        <td>{% if item.growth != None %}{{ item.growth|floatformat:2 }}%{% else %}—{% endif %}</td>
+      </tr>{% empty %}<tr><td colspan="7">Sem vendas nos períodos consultados.</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  {% endif %}
+  <script src="{% static 'group-indicators.js' %}" defer></script>
 {% endif %}
 {% endblock %}

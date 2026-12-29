@@ -5,3 +5,7 @@ rota.dashboard_order,Agro 3.0,"Implementada, pendente de homologação",#273,Man
 rota.report_evolution,Agro 3.0,"Implementada, pendente de homologação",#273,ManualAgroTests.test_dashboard_company,Canal e data de corte do titular
 rota.dashboard_api,Agro 3.0,"Implementada, pendente de homologação",#273,ManualAgroTests.test_dashboard_company,Separação de canais
 rota.dashboard_api,Grupo,Parcialmente implementada,#274,IntercompanyTests.test_group_dashboard_requires_both_grants,API independente com permissões por CNPJ
+rota.report_evolution,Grupo,Implementada,#275,IntercompanyTests.test_group_commercial,Comparação econômica e comercial com canal por titular
+rota.dashboard_order,Grupo,Implementada,#275,CompanyRegistryBrowser.test_personal_group_order,Ordem por usuário e navegador
+rota.purchase_payables,Agro 3.0,Parcialmente implementada,#275,AgroReviewTests.test_dashboard_purchase_sources,Detalhamento do cartão pelo período de vencimento
+rota.purchases,Agro 3.0,Parcialmente implementada,#275,AgroReviewTests.test_dashboard_purchase_sources,Detalhamento do cartão por data de compra
