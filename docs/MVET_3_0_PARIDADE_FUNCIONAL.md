@@ -295,3 +295,7 @@ Main 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. Serviços de títulos manuais, cl
 ### 29/12/2026 — Transferências e retiradas da Agro
 
 Main conferida em 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. Os serviços de transferência e o relatório de retiradas do Financeiro foram adaptados para a Agro sobre o PR #265. ADR 0170. Conferidas previsão, confirmação, reenvio, cancelamento, estorno, extrato, retirada líquida e isolamento de contas. PostgreSQL sintético com 117 testes aprovados e sete de navegador separados. A revisão não libera operação bancária externa ou migração de produção.
+
+### 29/12/2026 — Arquivo de notificações e conferências bancárias
+
+Referência 1f5bdaacc3941f3f66323458bb2a3999cedca4dd. Incremento sobre o PR #266, ADR 0171. Cinco contratos de notificações e quatro de conferência bancária publicada. O ensaio preserva a origem dos dados sem autorizar rotinas ou movimentar o Financeiro. A regressão local de transição, paridade e captura passou nos 28 testes após correção da limpeza do laboratório. Total de 63 contratos, sendo 13 em arquivo isolado, e 16 tabelas pendentes. Cobertura de esquema não implica homologação operacional.

@@ -739,3 +739,7 @@ Classificações, edição auditada, liquidações e estornos de títulos própr
 ### 29/12/2026 — Transferências e retiradas (ADR 0170)
 
 Transferências internas previstas ou realizadas e relatório de retiradas da Agro. Migração finance.0023. O extrato da Agro exibe o realizado.
+
+### 29/12/2026 — Histórico de notificações e conferência do Bling
+
+Nove contratos para arquivo isolado da Mercadovet no laboratório de sincronização (ADR 0171).

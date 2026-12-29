@@ -2,6 +2,8 @@
 from django.db import connection
 from apps.core.transition import TransitionFailure
 from .catalog_feed import PRODUCT, LOCATION
+from .bank_history_feed import BANK_HISTORY, BANK_TARGETS, prepare_bank_history
+from .notification_feed import NOTIFICATIONS, TARGETS, prepare_notifications, verify_notifications
 from .crm_feed import BATCH, archive_batch, CRM, ARCHIVES, HISTORY, CONTACT, REQUEST, owner_column, verify_crm
 from .audit_feed import AUDIT, FIELDS, append_audit, prepare_audit, reserve_ids
 from .commission_feed import (COMMISSIONS, IMMUTABLE, REFERENCES, SETTINGS, PLAN,
@@ -63,6 +65,8 @@ SALES = {
     ENTRY: ('id','amount','account_id','operation_id'),
     **COMMISSIONS,
     **CRM,
+    **NOTIFICATIONS,
+    **BANK_HISTORY,
     AUDIT: FIELDS,
     CORRECTION: tuple('id key created_at reason before_revision before after actor_id sale_id'.split()),
 }
@@ -76,6 +80,10 @@ PARENTS = {'contact_id': CONTACT, **REFERENCES, 'recurrence_of_id': EXPENSE, 'ex
 
 def destination(table):
     # Never expose a source schedule to the destination's payment worker.
+    if table in BANK_TARGETS:
+        return BANK_TARGETS[table]
+    if table in TARGETS:
+        return TARGETS[table]
     return ARCHIVE if table == DUE else ARCHIVES.get(table, table)
 
 
@@ -84,6 +92,8 @@ def prepare_sales():
     guard()
     with connection.cursor() as cur:
         prepare_audit(cur)
+        prepare_notifications(cur)
+        prepare_bank_history(cur)
         for source, target in ARCHIVES.items():
             cur.execute(f'CREATE TABLE {target} (LIKE {source} INCLUDING ALL)')
         crm_tables = [destination(name) for name in CRM if name != BATCH]
@@ -97,6 +107,8 @@ def mapped(table, row, database, position):
     if not row:
         return row
     actors = [f for f in SALES[table] if f.endswith('_by_id') or f in ('actor_id','owner_id')]
+    if table in NOTIFICATIONS and 'user_id' in SALES[table]:
+        actors.append('user_id')
     if not actors:
         return row
     result = list(row)
@@ -220,6 +232,7 @@ def snapshot_sales(copy, position):
 
 
 def verify_sales(cur, position):
+    verify_notifications(cur, position)
     verify_crm(cur, position)
     verify_commissions(cur, position)
     verify_purchases(cur, position)

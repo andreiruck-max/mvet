@@ -393,7 +393,7 @@ class ChannelStream(TestCase):
 
 
 class CatalogScenario:
-    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False, integrated=False, crm=False, inventory_history=False):
+    def exercise_catalog(self, *, inconsistent, ledger=False, invalid=False, sales=False, revisions=False, finance=False, purchases=False, consumption=False, commissions=False, audit=False, integrated=False, crm=False, inventory_history=False, notifications=False, bank_history=False):
         from apps.products.models import Product, ProductComposition, CompanyProductPolicy
         from .channel_feed import prepare_channels
         from .catalog_feed import prepare_catalog
@@ -439,6 +439,12 @@ class CatalogScenario:
                     if sales:
                         from . import sales_scenario
                         sales_scenario.seed(src)
+                        if bank_history:
+                            from . import bank_history_scenario
+                            bank_history_scenario.seed(src)
+                        if notifications:
+                            from . import notification_scenario
+                            notification_scenario.seed(src)
                         if inventory_history:
                             from . import inventory_history_scenario
                             inventory_history_scenario.seed(src)
@@ -496,6 +502,10 @@ class CatalogScenario:
                     return result
 
                 if sales:
+                    if bank_history:
+                        return bank_history_scenario.exercise(self, src, state, run)
+                    if notifications:
+                        return notification_scenario.exercise(self, src, state, run)
                     if inventory_history:
                         return inventory_history_scenario.exercise(self, src, state, run)
                     if crm:
@@ -677,6 +687,10 @@ class IntegratedStream(CatalogScenario, TransactionTestCase):
             with transaction.atomic(), connection.cursor() as cur:
                 from .tax_feed import guard
                 guard()
+                from .notification_feed import TARGETS
+                from .bank_history_feed import BANK_TARGETS
+                archives = [sql.Identifier(name) for name in (*TARGETS.values(), *BANK_TARGETS.values())]
+                cur.execute(sql.SQL('DROP TABLE IF EXISTS {}').format(sql.SQL(',').join(archives)))
                 cur.execute("""DROP FUNCTION IF EXISTS lab_channel_guard(), lab_tax_guard() CASCADE;
                     DROP TABLE IF EXISTS lab_crm_batch, lab_crm_rules, lab_crm_intake, lab_audit_origin, lab_actor, lab_duepayment, lab_running,
                         lab_primary, lab_identity, lab_imported, lab_tax_owner""")
@@ -690,3 +704,13 @@ class CRMStream(CatalogScenario, TestCase):
 class InventoryHistoryStream(CatalogScenario, TestCase):
     def test_evidence_does_not_replay_stock(self):
         self.exercise_catalog(inconsistent=False, ledger=True, sales=True, inventory_history=True)
+
+
+class NotificationStream(CatalogScenario, TestCase):
+    def test_isolated_history(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, notifications=True)
+
+
+class BankHistoryStream(CatalogScenario, TestCase):
+    def test_published_comparisons(self):
+        self.exercise_catalog(inconsistent=False, ledger=True, sales=True, bank_history=True)
