@@ -683,3 +683,9 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 
 - [x] Criação, classificação, edição auditada, pagamento, recebimento, cancelamento e estorno de títulos avulsos.
 - [x] Revisar transferências entre contas bancárias da Agro e a paridade dos relatórios de retiradas (ADR 0170).
+
+### 29/12/2026 — Histórico de notificações e Bling (ADR 0171)
+
+- [x] Preservar cinco tabelas de alertas e quatro de conferência publicada no laboratório sem ativar tarefas.
+- [ ] Conferir as 16 tabelas restantes, priorizando a rastreabilidade dos documentos importados e a recuperação de vendas. Tratar credenciais, permissões e filas separadamente.
+- [ ] Homologar o acesso ao histórico arquivado antes da migração operacional.

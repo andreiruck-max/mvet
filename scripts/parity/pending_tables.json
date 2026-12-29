@@ -2,10 +2,6 @@
   "accounts_accesspolicy": ["id", "revision", "rules", "updated_at", "user_id"],
   "core_company": ["cutover_date", "default_markup", "default_stock_location_id", "id", "minimum_margin", "name", "updated_at"],
   "core_dashboardpreference": ["card_order", "id", "user_id"],
-  "integrations_blingbankaccount": ["connection_id", "description", "external_id", "id"],
-  "integrations_blingbankday": ["checked_at", "date", "id", "link_id"],
-  "integrations_blingbankentry": ["amount", "checked_at", "counterparty", "date", "deleted", "description", "external_id", "id", "link_id", "notes", "present", "source_id", "source_type"],
-  "integrations_blingbanklink": ["account_id", "actor_id", "automatic", "external_id", "id", "opening_balance", "requested_through", "start_date"],
   "integrations_blingbankrun": ["actor_id", "attempts", "created_at", "end", "finished_at", "id", "link_id", "message", "next_attempt", "page", "phase", "start", "status"],
   "integrations_blingbankstaging": ["data", "external_id", "id", "run_id"],
   "integrations_blingcomparisoncache": ["actor_id", "id", "payload"],
@@ -18,10 +14,5 @@
   "integrations_purchaseimportissue": ["connection_id", "external_id", "id", "message", "updated_at"],
   "integrations_purchaseinvoiceimport": ["access_key", "approved_source", "checked_at", "connection_id", "discrepancy", "error", "external_id", "fingerprint", "id", "issued_on", "number", "purchase_id", "rejected", "review_overrides", "revision", "series", "source"],
   "integrations_reviewdefaults": ["default_channel_id", "default_location_id", "full_channel_id", "full_location_id", "full_store", "id"],
-  "notifications_alertconfiguration": ["backup", "backup_hours", "backup_started_at", "due", "due_days", "id", "last_refresh", "margin", "stock"],
-  "notifications_backupevidence": ["id", "occurred_at", "sha256", "size_bytes", "success"],
-  "notifications_notification": ["active", "created_at", "description", "entity_id", "fingerprint", "id", "kind", "resolved_at", "revision", "severity", "title", "updated_at"],
-  "notifications_notificationpreference": ["enabled", "id", "kind", "user_id"],
-  "notifications_notificationread": ["id", "notification_id", "read_at", "revision", "user_id"],
   "sales_salerecovery": ["actor_id", "after_fees", "before_fees", "before_revision", "cancellation_snapshot", "created_at", "id", "key", "original_operation_id", "reason", "recovery_operation_id", "returned_operation_id", "sale_id"]
 }
