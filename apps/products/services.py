@@ -7,8 +7,11 @@ from .models import Product, ProductComposition
 from .policies import sync_primary_policy
 
 @transaction.atomic
-def save_product(*,actor,data,pk=None):
-    _require_owner(1,actor)
+def save_product(*,actor,data,pk=None,company_id=1):
+    from apps.inventory.services import inventory_owner
+    inventory_owner(actor, company_id)
+    if company_id == 2 and (pk is not None or set(data) - {'sku','name','unit','kind'}):
+        raise ValidationError('Somente novos SKUs compartilhados podem ser cadastrados aqui.')
     require(actor,'core.manage_products')
     require(actor,'core.operate_stock')
     domain_lock()
@@ -23,7 +26,8 @@ def save_product(*,actor,data,pk=None):
         if k not in {'sku','name','unit','kind','brand','category','minimum','active'}: raise ValidationError('Campo não editável.')
         setattr(obj,k,v)
     obj.full_clean();obj.save()
-    sync_primary_policy(obj)
+    if company_id == 1:
+        sync_primary_policy(obj)
     audit(actor,obj,'update_product' if pk else 'create_product',before,{k:str(getattr(obj,k)) for k in data})
     return obj
 

@@ -2,5 +2,5 @@
 <h1>{{ title }}</h1>
 {% if operation %}<p class="muted">Movimentos confirmados ficam no histórico. Para corrigir, use ajuste ou estorno.</p>{% endif %}
 {% if operation and perms.core.transfer_stock %}<p><a class="button" href="{% url 'transfer_batch' %}">Transferir vários produtos</a></p>{% endif %}
-<form method="post" class="card form-card" id="stock-form">{% csrf_token %}{% include 'inventory/form_fields.html' %}<button class="primary">Confirmar</button></form>
+<form method="post" class="card form-card" id="stock-form">{% csrf_token %}<input type="hidden" name="inventory_company" value="{{ company_context_selection }}">{% include 'inventory/form_fields.html' %}<button class="primary">Confirmar</button></form>
 <script src="{% static 'inventory.js' %}" defer></script>{% endblock %}

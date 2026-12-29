@@ -50,7 +50,7 @@ def comparison(request):
     bulk_progress = None
     query_progress = None
     correct = CorrectForm(request.POST or None)
-    cache, _ = BlingComparisonCache.objects.get_or_create(actor=request.user)
+    cache, _ = BlingComparisonCache.objects.get_or_create(actor=request.user, company_id=service.owner(request.user))
     saved = cache.payload
     params = dict(saved.get('params', {}))
     params.update(request.GET.dict())
@@ -116,7 +116,7 @@ def comparison(request):
                            'approval': signing.dumps(data, salt='bling.correction.approval')}
         else:
             refresh = request.GET.get('refresh') == '1'
-            choices = service.deposits() if refresh or not saved.get('deposits') else saved['deposits']
+            choices = service.deposits(service.owner(request.user)) if refresh or not saved.get('deposits') else saved['deposits']
             form.fields['deposit'].choices = choices
             saved['deposits'] = choices
             cache.payload = saved
@@ -174,7 +174,7 @@ def comparison(request):
     response = render(request, 'inventory/bling_comparison.html', {'form': form, 'correct': correct, 'rows': rows,
         'consulted_at': consulted_at, 'page': page, 'preview': preview, 'scope': params.get('scope', 'all'),
         'query_progress': query_progress, 'legacy_query': bool(saved.get('rows') is not None and not saved.get('complete')), 'total_consulted': saved.get('count', 0),
-        'bulk_preview': bulk_preview, 'bulk_progress': bulk_progress, 'error': error, 'history': BlingStockCorrection.objects.select_related('product', 'actor').order_by('-pk')[:30]})
+        'bulk_preview': bulk_preview, 'bulk_progress': bulk_progress, 'error': error, 'history': BlingStockCorrection.objects.filter(company_id=cache.company_id).select_related('product', 'actor').order_by('-pk')[:30]})
     response['Cache-Control'] = 'private, no-store'
     return response
 
@@ -243,7 +243,7 @@ def update_saved_correction(cache, result, actor):
     for row in saved.get('rows', []):
         if not row.get('token') or service.decode(actor, row['token']) != snapshot:
             continue
-        current = service.local(Product.objects.get(pk=result.product_id), StockLocation.objects.get(pk=snapshot['location']))
+        current = service.local(Product.objects.get(pk=result.product_id), StockLocation.objects.get(pk=snapshot['location']), service.owner(actor))
         remote = dict(snapshot['remote'])
         if result.direction == 'bling': remote[result.field] = snapshot['local'][result.field]
         fresh = dict(snapshot, local=current, remote=remote, key=str(uuid4()))
@@ -284,10 +284,12 @@ def catalog(request):
             if form.is_valid():
                 product = service.create_product(actor=request.user, **form.cleaned_data)
                 messages.success(request, f'Produto {product.sku} cadastrado no MVet.')
+                if service.owner(request.user) == 2:
+                    return redirect('agro_inventory')
                 return redirect('product_detail', pk=product.pk)
             if request.POST.get('token'): preview = service.decode_new(request.user, request.POST['token'])
         else:
-            search.fields['deposit'].choices = service.deposits()
+            search.fields['deposit'].choices = service.deposits(service.owner(request.user))
             if request.GET and search.is_valid():
                 values = search.cleaned_data
                 page_number = values['page'] or 1

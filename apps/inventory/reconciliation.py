@@ -6,14 +6,14 @@ from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Sum, Max
+from django.db.models import Sum, Max, Count
 from django.utils import timezone
 from apps.accounts.access import master
 from apps.core.services import audit
 from apps.products.models import Product
 from apps.products.services import save_product
 from .models import StockLocation, StockBalance, StockMovement, StockOperation, InventoryReconciliation
-from .services import domain_lock, number, QTY, MONEY, quant, _apply, _date, _require_owner
+from .services import domain_lock, number, QTY, MONEY, quant, _apply, _check_stock_date, inventory_owner
 
 
 def parse_snapshot(raw):
@@ -61,10 +61,10 @@ def parse_snapshot(raw):
         raise ValidationError('Arquivo de conciliação inválido. Confira SKU, depósitos, data e decimais.') from exc
 
 
-def revision(*, company_id=1):
-    _require_owner(company_id)
+def revision(*, company_id=1, actor=None):
+    inventory_owner(actor, company_id)
     # Capture projection/catalog state as well as the immutable ledger watermark.
-    content = [StockMovement.objects.filter(company_id=company_id).aggregate(last=Max('pk'))['last'],
+    content = [company_id, StockMovement.objects.filter(company_id=company_id).aggregate(last=Max('pk'))['last'],
                list(Product.objects.order_by('pk').values_list('pk','sku','active','kind','unit')),
                list(StockLocation.objects.order_by('pk').values_list('pk','name','active')),
                list(StockBalance.objects.filter(company_id=company_id).order_by('pk').values_list('product_id','location_id','quantity','value','average_cost'))]
@@ -73,7 +73,7 @@ def revision(*, company_id=1):
 
 @transaction.atomic
 def reconcile(*, actor, raw, commit=False, expected_revision=None, company_id=1):
-    _require_owner(company_id, actor)
+    inventory_owner(actor, company_id)
     master(actor)
     day, payload, digest = parse_snapshot(raw)
     domain_lock()
@@ -90,23 +90,30 @@ def reconcile(*, actor, raw, commit=False, expected_revision=None, company_id=1)
                 raise ValidationError('Este depósito já tem uma conciliação nesta data-base. Para corrigir novamente, envie uma contagem com Substituir a posição atual.')
         if StockMovement.objects.filter(company_id=company_id, location__name__in=names,operation__date__gt=day,operation__kind='RECONCILE').exists():
             raise ValidationError('Há conciliação posterior nesta posição. Use Substituir a posição atual para evitar reaplicar ajustes antigos.')
-    _date(day, [],company_id=company_id)
-    current_revision = revision(company_id=company_id)
+    _check_stock_date(day, [],company_id=company_id)
+    current_revision = revision(company_id=company_id, actor=actor)
     if commit and expected_revision != current_revision:
         raise ValidationError('O estoque mudou desde a prévia. Confira novamente antes de aplicar.')
     products = {p.sku:p for p in Product.objects.select_for_update().order_by('pk')}
     plan = []
-    report = dict(date=str(day), digest=digest, revision=current_revision, committed=False, mode=mode, locations=[], new_products=[], changes=[])
+    report = dict(company_id=company_id, date=str(day), digest=digest, revision=current_revision, committed=False, mode=mode, locations=[], new_products=[], changes=[])
     for source in payload['locations']:
         try:
             location = StockLocation.objects.get(name=source['location'], active=True)
         except StockLocation.DoesNotExist as exc:
             raise ValidationError(f"Depósito ativo não encontrado: {source['location']}. Ajuste o nome no arquivo; nenhum depósito será criado.") from exc
         items = {i['sku']:i for i in source['items']}
+        balances = {b.product_id: b for b in StockBalance.objects.filter(
+            company_id=company_id, location=location).select_related('product')}
+        subsequent = {}
+        if mode == 'historical':
+            subsequent = {row['product_id']: row for row in StockMovement.objects.filter(
+                company_id=company_id, location=location, operation__date__gt=day
+            ).order_by().values('product_id').annotate(q=Sum('quantity'), v=Sum('value'), count=Count('pk'))}
         omitted = []
         if source['complete']:
             # A complete snapshot explicitly means absent SKUs have zero at base date.
-            for balance in StockBalance.objects.filter(company_id=company_id, location=location).select_related('product'):
+            for balance in balances.values():
                 p = balance.product
                 if p.sku not in items:
                     items[p.sku] = dict(sku=p.sku,name=p.name,unit=p.unit,quantity='0',value='0',cost=str(balance.average_cost))
@@ -118,9 +125,9 @@ def reconcile(*, actor, raw, commit=False, expected_revision=None, company_id=1)
                 raise ValidationError(f'{sku}: kit virtual não pode receber saldo físico.')
             qty, value, cost = (Decimal(item[k]) for k in ('quantity','value','cost'))
             total_q += qty; total_v += value
-            current = StockBalance.objects.filter(company_id=company_id, product=p,location=location).first() if p else None
-            moves = StockMovement.objects.filter(company_id=company_id, product=p,location=location,operation__date__gt=day) if p and mode == 'historical' else StockMovement.objects.none()
-            later = moves.aggregate(q=Sum('quantity'),v=Sum('value'))
+            product_id = p.pk if p else None
+            current = balances.get(product_id)
+            later = subsequent.get(product_id, {'q':0, 'v':0, 'count':0})
             target_q = qty + (later['q'] or Decimal(0))
             target_v = value + (later['v'] or Decimal(0))
             residual = target_v if target_q == 0 else Decimal(0)
@@ -135,7 +142,7 @@ def reconcile(*, actor, raw, commit=False, expected_revision=None, company_id=1)
             changed = (before_q,before_v,current.average_cost if current else Decimal(0)) != (target_q,target_v,reference)
             if not p and sku not in report['new_products']:
                 report['new_products'].append(sku)
-            entry = dict(sku=sku, name=p.name if p else item['name'], unit=p.unit if p else item['unit'], new_product=not bool(p), location=location.name, before_quantity=str(before_q), quantity=str(target_q), before_value=str(before_v), value=str(target_v), cost=str(reference), later_movements=moves.count(), exhausted_value_adjustment=str(residual))
+            entry = dict(sku=sku, name=p.name if p else item['name'], unit=p.unit if p else item['unit'], new_product=not bool(p), location=location.name, before_quantity=str(before_q), quantity=str(target_q), before_value=str(before_v), value=str(target_v), cost=str(reference), later_movements=later['count'], exhausted_value_adjustment=str(residual))
             if changed or not p:
                 report['changes'].append(entry)
             plan.append((item, location, target_q, target_v, reference, changed))
@@ -145,7 +152,7 @@ def reconcile(*, actor, raw, commit=False, expected_revision=None, company_id=1)
     for item, location, qty, value, cost, changed in plan:
         p = products.get(item['sku'])
         if p is None:
-            p = save_product(actor=actor, data={k:item[k] for k in ('sku','name','unit')})
+            p = save_product(actor=actor, company_id=company_id, data={k:item[k] for k in ('sku','name','unit')})
             products[p.sku] = p
         if not changed:
             continue

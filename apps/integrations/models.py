@@ -5,6 +5,7 @@ from django.db import models
 
 class BlingStockCorrection(models.Model):
     """Durable intent; remote calls may succeed even when their response is lost."""
+    company = models.ForeignKey('core.Company', default=1, editable=False, on_delete=models.PROTECT)
     key = models.UUIDField(unique=True)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     product = models.ForeignKey('products.Product', on_delete=models.PROTECT)
@@ -134,8 +135,12 @@ class PurchaseInvoiceImport(models.Model):
 
 class BlingComparisonCache(models.Model):
     """Last consulted page per master; never an authority for writes."""
-    actor = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    company = models.ForeignKey('core.Company', default=1, editable=False, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     payload = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['company','actor'], name='bling_comparison_owner_actor')]
 
 
 class BlingSchedule(models.Model):

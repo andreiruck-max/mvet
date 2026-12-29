@@ -1,0 +1,22 @@
+{% extends 'base.html' %}{% load l10n %}
+{% block title %}Estoque e preços · MVet Agro{% endblock %}
+{% block content %}
+<header class="page-heading"><h1>Estoque e preços · MVet Agro</h1>
+{% if user.is_superuser %}<div class="actions">
+<a class="button" href="{% url 'inventory_reconcile' %}">Conciliar inventário</a>
+<a class="button" href="{% url 'bling_stock_comparison' %}">Conferir com Bling</a>
+<a class="button" href="{% url 'stock_pricing' %}">Markup geral</a></div>{% endif %}</header>
+<form class="filters card" method="get">
+<label>Depósito<select name="location">{% for loc in locations %}<option value="{{ loc.pk|unlocalize }}"{% if loc == location %} selected{% endif %}>{{ loc }}</option>{% endfor %}</select></label>
+<label>SKU ou nome<input name="q" value="{{ request.GET.q }}"></label><button class="primary">Consultar</button></form>
+<p>Saldo do depósito selecionado. {% if retail %}Preço de venda calculado com o custo da Agro em {{ retail }}, salvo preço fixo.{% else %}Configure o depósito de referência para consultar preços.{% endif %}</p>
+<div class="card table-wrap"><table><thead><tr><th>SKU</th><th>Produto</th><th>Saldo</th><th>Mínimo</th>
+{% if show_costs %}<th>Custo médio</th>{% endif %}<th>Preço de venda</th>{% if can_count %}<th>Ações</th>{% endif %}</tr></thead>
+<tbody>{% for item in page %}<tr><td data-label="SKU">{{ item.sku }}</td><td data-label="Produto">{{ item.name }}</td>
+<td data-label="Saldo">{{ item.stock_quantity|floatformat:'4g' }} {{ item.unit }}</td><td data-label="Mínimo">{{ item.commercial_minimum|floatformat:'4g' }}</td>
+{% if show_costs %}<td data-label="Custo médio">R$ {{ item.stock_cost|floatformat:6 }}</td>{% endif %}
+<td data-label="Preço de venda">{% if item.list_price != None %}R$ {{ item.list_price|floatformat:2 }}{% else %}—{% endif %}</td>
+{% if can_count %}<td data-label="Ações"><a class="button" href="{% url 'product_count' item.pk location.pk %}">Contar</a>
+{% if user.is_superuser %}<a class="button" href="{% url 'product_pricing' item.pk %}">Preço e mínimo</a>{% endif %}</td>{% endif %}</tr>
+{% empty %}<tr><td colspan="7">Nenhum produto simples neste filtro.</td></tr>{% endfor %}</tbody></table></div>
+{% include 'inventory/pagination.html' %}{% endblock %}

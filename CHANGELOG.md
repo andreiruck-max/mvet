@@ -717,3 +717,5 @@ Laboratório do 3.0 — teste de reinício do PostgreSQL com lote confirmado e e
 - MVet 3.0 — Carteiras operacionais do CRM separadas por empresa, com importação, histórico, distribuição, relatórios e aprovações da Agro.
 
 - MVet 3.0 — Planejamento de compras e cotações PDF e Excel por empresa com histórico de recebimento da Agro.
+
+- MVet 3.0 — Inventário da Agro, contagem por SKU e conferência de estoque e preços com Bling por empresa.

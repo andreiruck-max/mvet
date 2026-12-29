@@ -14,6 +14,11 @@
 {% if show_agro_taxes %}<a href="{% url 'agro_sales_configuration' 'impostos' %}">Regras tributárias</a>{% endif %}
 </details>
 {% endif %}
+{% if show_agro_inventory %}<details class="nav-submenu" data-menu="inventory"><summary>Estoque</summary>
+<a href="{% url 'agro_inventory' %}">Saldos e preços</a>
+{% if user.is_superuser %}<a href="{% url 'inventory_reconcile' %}">Conciliar inventário</a>
+<a href="{% url 'bling_stock_comparison' %}">Conferir com Bling</a>
+<a href="{% url 'stock_pricing' %}">Markup geral</a>{% endif %}</details>{% endif %}
 {% if show_agro_intake or show_agro_planning %}
 <details class="nav-submenu" data-menu="purchases"><summary>Compras</summary>
 {% if user.is_superuser %}<a href="{% url 'agro_needs' %}">Faltas da Agro</a>{% endif %}

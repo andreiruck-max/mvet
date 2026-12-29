@@ -70,6 +70,17 @@ class CompanyContextMiddleware:
                 if request.headers.get('Accept') == 'application/json':
                     return JsonResponse({'message': message}, status=409)
                 return HttpResponse(message, content_type='text/plain; charset=utf-8', status=409)
+        elif name in {'inventory_reconcile', 'inventory_template', 'stock_pricing', 'product_pricing',
+                      'bling_stock_comparison', 'bling_product_catalog', 'product_count', 'agro_inventory'}:
+            if scope.group or scope.company_ids not in ((1,), (2,)):
+                raise PermissionDenied
+            if name == 'agro_inventory' and scope.company_ids != (2,):
+                raise PermissionDenied
+            if scope.company_ids == (2,) and name not in {'agro_inventory', 'product_count'} and not request.user.is_superuser:
+                raise PermissionDenied
+            if request.method == 'POST' and request.POST.getlist('inventory_company') != [str(scope.company_ids[0])]:
+                from django.http import HttpResponse
+                return HttpResponse('Empresa alterada. Reabra a conferência.', status=409)
         elif name in {'crm_intake', 'crm_rules', 'crm_contacts', 'crm_queue', 'crm_new', 'crm_edit',
                      'crm_detail', 'crm_interaction', 'crm_state', 'crm_approvals', 'crm_decide',
                      'crm_report', 'crm_import', 'crm_import_preview'}:
@@ -186,6 +197,7 @@ def secondary_menu(request, selection):
         'show_agro_channels': allowed('manage_channels'),
         'show_agro_taxes': allowed('manage_taxes'),
         'show_agro_chart': allowed('manage_expense_rules'),
+        'show_agro_inventory': allowed('view_stock'),
         'show_agro_planning': allowed('view_stock') and (allowed('operate_purchases') or allowed('view_purchase_reports')),
         'show_agro_intake': allowed('operate_purchases'),
         'show_agro_connection': request.user.is_superuser,
