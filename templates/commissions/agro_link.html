@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Comissões e Financeiro · MVet Agro{% endblock %}
+{% block content %}
+<a href="{% url 'agro_commission_partner' person.pk %}">← Extrato de comissões</a>
+<h1>Título de comissão · {{ person }}</h1>
+<p>O saldo pendente será ajustado para R$ {{ target|floatformat:2 }}. As baixas anteriores serão preservadas. Saldo zero encerra a obrigação.</p>
+<form method="post" class="panel">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
+{% if pending %}
+{{ form.non_field_errors }}
+{% for title in pending %}<p><a href="{% url 'agro_payment' title.pk %}">Título #{{ title.pk }} · {{ title.description }}</a> · R$ {{ title.remaining|floatformat:2 }}</p>{% endfor %}
+<button name="action" value="refresh">Atualizar saldo do título</button>
+{% else %}
+<p>Selecione apenas o título manual consolidado deste parceiro da MVet Agro. Depois do vínculo, registre os pagamentos no Financeiro.</p>
+{{ form.as_p }}<button>Vincular e atualizar saldo</button>
+{% endif %}
+</form>
+{% endblock %}

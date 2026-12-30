@@ -80,7 +80,12 @@ def change_rate(*,actor,rule_id,rate,effective_from,base,reason,revision,company
     finally:
         if connection.vendor=='postgresql':
             with connection.cursor() as cursor:cursor.execute("SELECT set_config('mvet.tax_revision', '', true)")
-    if deferred:
+    if deferred and rule.company_id == 2:
+        from apps.commissions.models import AgroPartner
+        from apps.commissions.agro_obligations import reconcile
+        for partner in AgroPartner.objects.filter(pk__in=deferred, title_links__isnull=False).distinct():
+            reconcile(partner, actor, deferred[partner.pk])
+    elif deferred:
         from apps.commissions.models import Payee
         from apps.commissions.obligations import reconcile
         for payee in Payee.objects.filter(pk__in=deferred):

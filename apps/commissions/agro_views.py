@@ -174,7 +174,10 @@ def partner(request, pk):
         else:
             messages.error(request, 'Confira o valor e a referência da operação.')
         return redirect('agro_commission_partner', pk=pk)
+    from .agro_obligations import outstanding, partners
     state = agro.statement(obj)
+    state['linked'] = outstanding(obj).exists()
+    state['can_link'] = request.user.is_superuser and (state['linked'] or partners().filter(pk=pk).exists())
     filter_rows(request, state)
     changes = {}
     for correction in SaleCorrection.objects.filter(
@@ -311,3 +314,37 @@ def check_history(request):
         return HttpResponse('Comissionado inválido.', status=400)
     person = get_object_or_404(AgroPartner, pk=pk) if pk else None
     return render(request, 'commissions/agro_check.html', check(request.user, person))
+
+
+@login_required
+@never_cache
+@require_http_methods(['GET', 'POST'])
+def link_title(request, pk):
+    from . import agro_obligations as obligations
+    from .agro_forms import AgroLinkForm
+    obligations.authorize(request.user)
+    conflict = stale(request)
+    if conflict:
+        return conflict
+    person = get_object_or_404(AgroPartner, pk=pk)
+    pending = obligations.outstanding(person)
+    if not pending.exists():
+        person = get_object_or_404(obligations.partners(), pk=pk)
+    form = AgroLinkForm(request.POST or None)
+    if request.method == 'POST':
+        if request.POST.get('action') == 'refresh' and pending.exists():
+            obligations.refresh(request.user, person)
+            messages.success(request, 'Saldo do título conferido.')
+            return redirect('agro_commission_partner', pk=pk)
+        if form.is_valid():
+            title_id, revision = map(int, form.cleaned_data['title'].split(':'))
+            try:
+                obligations.bind(request.user, pk, title_id, revision, form.cleaned_data['reason'])
+            except ValidationError as exc:
+                form.add_error(None, ' '.join(exc.messages))
+            else:
+                messages.success(request, 'Título vinculado. Registre a baixa pelo Financeiro.')
+                return redirect('agro_commission_partner', pk=pk)
+    balance = agro.positions([person])[pk]['balance']
+    return render(request, 'commissions/agro_link.html', dict(
+        person=person, target=max(balance, 0), pending=pending, form=form))

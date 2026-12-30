@@ -8,7 +8,8 @@
 <p>{{ title.get_direction_display }} · {{ title.get_category_display }} · Origem {{ title.date|date:'d/m/Y' }} · {{ title.notes }}</p>
 {% if title.status == 'OPEN' %}
 {% if user.is_superuser %}<a href="{% url 'agro_title_edit' title.pk %}">Editar ou reclassificar</a>{% endif %}
-{% if not title.settled and perms.core.cancel_financial_titles and perms.core.operate_finance %}
+{% if title.agro_commission_link %}<p>Comissão vinculada. Para pagar, use o valor líquido e a data efetiva. O lançamento atualiza o livro de comissões.</p>
+{% elif not title.settled and perms.core.cancel_financial_titles and perms.core.operate_finance %}
 <details><summary>Cancelar título</summary>
 <form method="post" action="{% url 'agro_title_cancel' title.pk %}">{% csrf_token %}
 <input type="hidden" name="company" value="2"><input type="hidden" name="revision" value="{{ title.revision }}">
@@ -20,7 +21,7 @@
 <p>Valor R$ {{ title.amount }} · Liquidado R$ {{ title.settled }}{% if title.status == 'OPEN' %} · Saldo R$ {{ title.remaining }}{% endif %}</p>
 {% if due_form.errors %}<p class="notice">Pagamento não registrado. Confira o vencimento, a conta e o saldo antes de tentar novamente.</p>{% endif %}
 {% if can_pay and title.remaining and title.status == 'OPEN' %}
-{% if can_due %}
+{% if can_due and not title.agro_commission_link %}
 <details{% if due_form.errors %} open{% endif %}><summary>Pagar no vencimento</summary>
 <p>A confirmação registra o saldo de R$ {{ title.remaining }} no realizado em {{ title.due_date|date:'d/m/Y' }}. O agendamento no banco é feito separadamente.</p>
 <form method="post">{% csrf_token %}<input type="hidden" name="company" value="2">{{ due_form.as_p }}<button>Confirmar pagamento no vencimento</button></form>

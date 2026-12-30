@@ -141,3 +141,17 @@ O administrador pode selecionar um comissionado ou todos em **Conferir
 histórico**. A conferência dos planos sobre lucro separa fixos e automáticos
 e aponta diferenças no custo e na liberação. Confira cada divergência antes
 de ajustar o plano. A consulta registra o resultado e preserva os lançamentos.
+
+### Vínculo financeiro na Agro
+
+Como administrador, abra um parceiro sobre lucro e escolha **Vincular título
+a pagar**. Confira o favorecido e as liquidações anteriores. Se houve baixa
+antes do vínculo, confirme o registro correspondente no livro. Estornar
+uma baixa anterior ao vínculo não estorna automaticamente um pagamento
+manual sem referência comprovada. Confira os dois históricos.
+
+Com saldo aberto, use **Conferir título vinculado**. Quando uma baixa futura
+de venda se tornar efetiva apenas pela passagem da data, use **Atualizar saldo
+do título** antes de pagar. A baixa desse título substitui o registro de
+pagamento avulso. O Financeiro controla o estorno. A memória de auditoria
+identifica livro, título, operação, data efetiva e valor.

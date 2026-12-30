@@ -90,3 +90,16 @@ class AgroAdjustForm(AdjustForm):
 
 class AgroScheduleForm(ScheduleActionForm):
     sale_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+
+class AgroLinkForm(forms.Form):
+    title = forms.ChoiceField(label='Título de comissões já apropriadas')
+    confirmed = forms.BooleanField(label='Conferi o favorecido e as baixas anteriores no livro da Agro.')
+    reason = forms.CharField(label='Motivo do vínculo', max_length=500)
+
+    def __init__(self, *args, **kwargs):
+        from .agro_obligations import candidates
+        super().__init__(*args, **kwargs)
+        self.fields['title'].choices = [('', 'Selecione o título consolidado')] + [
+            (f'{t.pk}:{t.revision}', f'#{t.pk} · {t.counterparty} · {t.description} · {t.due_date:%d/%m/%Y} · R$ {t.remaining:.2f}')
+            for t in candidates()]

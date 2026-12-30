@@ -63,7 +63,8 @@ def edit_title(*, actor, pk, revision, reason, data, company_id=1):
 
 
 def save_revision(title, actor, reason, before, fields, *, commission_sync=False):
-    if not commission_sync and hasattr(title, 'commission_link') and any(
+    if not commission_sync and (hasattr(title, 'commission_link') or
+            (title.company_id == 2 and hasattr(title, 'agro_commission_link'))) and any(
             snapshot(title)[key] != before[key] for key in ('amount', 'category', 'direction', 'opening')):
         raise ValidationError('Valor e classificação pertencem à apuração de comissões vinculada.')
     title.revision+=1

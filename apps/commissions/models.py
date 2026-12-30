@@ -253,7 +253,21 @@ class AgroPlanRevision(Immutable):
         ]
 
 
+class AgroTitleLink(Immutable):
+    partner = models.ForeignKey(AgroPartner, on_delete=models.PROTECT, related_name='title_links')
+    title = models.OneToOneField('finance.FinancialTitle', on_delete=models.PROTECT,
+                                 related_name='agro_commission_link')
+    reason = models.CharField(max_length=500)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        default_permissions = ()
+
+
 class AgroPayment(Immutable):
+    title_operation = models.OneToOneField('finance.FinancialOperation', on_delete=models.PROTECT,
+                                           null=True, blank=True, related_name='agro_title_payment')
     partner = models.ForeignKey(AgroPartner, on_delete=models.PROTECT)
     key = models.UUIDField(unique=True, default=uuid.uuid4)
     amount = money()

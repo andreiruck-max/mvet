@@ -160,3 +160,11 @@ comissões e contextos. Em navegador, AgroManualBrowser.test_agro_explicit_zero
 percorre cadastro, venda com zero, ajuste, reprogramação e conferência.
 O vínculo de títulos de comissão e a homologação cruzada dos demonstrativos
 continuam na etapa 4. Nenhum procedimento de produção foi liberado.
+
+### 29/12/2026 — Etapa 4, vínculo financeiro (#281)
+
+Aplicar commissions 0014 após 0013. A ADR 0185 descreve titularidade,
+reconciliação, exigências de baixa e tratamento de históricos sem vínculo.
+Reproduzir os casos test_agro_linked de ManualAgroTests em PostgreSQL
+isolado. A mudança não inclui agendador, integração externa ou criação
+automática de dívida. A matriz mapeia commission_link_title à rota da Agro.

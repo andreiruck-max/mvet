@@ -1,6 +1,7 @@
 from django.urls import path
 from . import agro_views, views
 urlpatterns=[
+    path('agro/parceiro/<int:pk>/titulo/', agro_views.link_title, name='agro_commission_link_title'),
     path('agro/plano/<int:pk>/condicoes/', agro_views.revise, name='agro_commission_adjust'),
     path('agro/plano/<int:pk>/parcelas/', agro_views.revise, {'scheduling': True}, name='agro_commission_schedule'),
     path('agro/conferir/', agro_views.check_history, name='agro_commission_check_history'),
