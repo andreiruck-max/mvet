@@ -42,7 +42,11 @@ class BrowserAcceptance(StaticLiveServerTestCase):
             page.locator('#id_product_search').fill(product.sku)
             page.get_by_role('button', name=str(product), exact=True).click()
             page.locator('#id_quantity').fill('3')
-            page.locator('#id_cost').fill('8')
+            # The money widget interprets typed digits as cents.
+            cost = page.locator('#id_cost')
+            cost.click()
+            cost.press_sequentially('800')
+            self.assertEqual(cost.input_value(), '8,00')
             page.locator('#id_reason').fill('Entrada exclusiva da Agro')
             page.locator('#stock-form button.primary').click()
             page.get_by_text('Movimento confirmado.', exact=True).wait_for()
@@ -52,7 +56,8 @@ class BrowserAcceptance(StaticLiveServerTestCase):
             self.assertEqual(page.locator('.company-banner').evaluate(
                 '(el) => getComputedStyle(el).backgroundColor'), 'rgb(20, 83, 45)')
             browser.close()
-        self.assertEqual(StockBalance.objects.get(product=product).company_id, 2)
+        row = StockBalance.objects.get(product=product)
+        self.assertEqual((row.company_id, row.quantity, row.average_cost, row.value), (2, 3, 8, 24))
 
     def test_desktop_mobile_and_manual_stock_flow(self):
         from playwright.sync_api import sync_playwright
