@@ -445,7 +445,8 @@ def agro_accounts(request, pk=None):
 
 def agro_payment_title(request, pk):
     services.require_payment_context(request.user, 2)
-    return get_object_or_404(Title, Q(source='manual') | Q(source='group_invoice') | Q(source='expense', expense__company_id=2) | Q(
+    return get_object_or_404(Title, Q(source='purchase_tax', purchase_tax_obligation__company_id=2,
+        purchase_tax_obligation__purchase__company_id=2) | Q(source='manual') | Q(source='group_invoice') | Q(source='expense', expense__company_id=2) | Q(
         source='purchase', purchase_installment__purchase__status__in=('ORDERED', 'RECEIVED'),
         purchase_installment__purchase__source__in=('bling', 'manual'), purchase_installment__company_id=2,
         purchase_installment__purchase__company_id=2), company_id=2, pk=pk)
@@ -462,7 +463,7 @@ def agro_payment(request, pk):
     due = post is not None and 'action' in post
     if due and (post.getlist('action') != ['pay'] or 'key' in post or 'principal' in post):
         return HttpResponse('Ação inválida. Reabra o título.', status=409)
-    if post is not None and (due or title.source in ('expense', 'manual')) and post.getlist('company') != ['2']:
+    if post is not None and (due or title.source in ('expense', 'manual', 'purchase_tax')) and post.getlist('company') != ['2']:
         return HttpResponse('Confira a empresa e reabra o título.', status=409)
     initial = {'revision': title.revision,
                'account': title.account_id if title.account_id and title.account.active else None}
@@ -505,7 +506,7 @@ def agro_payment(request, pk):
 @require_POST
 def agro_payment_reverse(request, pk, operation_id):
     title = agro_payment_title(request, pk)
-    if title.source in ('expense', 'manual') and request.method == 'POST' and request.POST.getlist('company') != ['2']:
+    if title.source in ('expense', 'manual', 'purchase_tax') and request.method == 'POST' and request.POST.getlist('company') != ['2']:
         return HttpResponse('Confira a empresa e reabra o título.', status=409)
     if not request.user.has_perms(['core.operate_finance', 'core.reverse_finance']):
         raise PermissionDenied
@@ -715,7 +716,7 @@ def agro_title_cancel(request, pk):
     services.require_payment_context(request.user, 2)
     if request.POST.getlist('company') != ['2']:
         return HttpResponse('Empresa alterada. Reabra o título.', status=409)
-    title = get_object_or_404(Title, pk=pk, company_id=2, source='manual')
+    title = get_object_or_404(Title, pk=pk, company_id=2, source__in=('manual','purchase_tax'))
     if request.POST.getlist('revision') != [str(title.revision)]:
         return HttpResponse('Reabra o título atualizado.', status=409)
     try:

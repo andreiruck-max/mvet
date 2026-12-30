@@ -230,5 +230,9 @@ após uma baixa, estorne o pagamento primeiro e informe o motivo.
 
 Os filtros da lista também definem os arquivos PDF e Excel. O relatório
 mostra uma linha por parcela e inclui compras sem parcelas. Notas do Bling
-continuam no fluxo próprio de conferência. ST e DIFAL externos entram no
-custo, mas a geração de seus títulos fiscais na Agro segue pendente.
+continuam no fluxo próprio de conferência. Para ST e DIFAL externos, abra a compra confirmada e escolha Registrar título fiscal.
+Selecione o tributo, informe credor e vencimento e confira a conta prevista.
+O sistema calcula o valor pelos itens, sem alterar o total devido ao fornecedor.
+Pagar é uma ação separada. Para cancelar a compra, estorne as baixas e cancele
+cada título fiscal aberto. Um cancelamento não libera nova emissão do mesmo
+tributo na mesma compra.

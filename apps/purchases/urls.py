@@ -3,6 +3,7 @@ from . import agro_invoices, agro_needs, agro_transfers, views
 from . import agro_suppliers
 from . import agro_views
 urlpatterns=[
+    path('agro/compras/<int:pk>/tributos/', agro_views.tax, name='agro_purchase_tax'),
     path('agro/compras/', agro_views.listing, name='agro_purchases'),
     path('agro/compras/produtos/', agro_views.products, name='agro_purchase_products'),
     path('agro/compras/nova/', agro_views.edit, name='agro_purchase_new'),

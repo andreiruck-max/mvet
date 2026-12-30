@@ -10,8 +10,8 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 
 from apps.expenses.services import require_owner
 from apps.products.models import Product
-from . import agro_manual, views
-from .forms import FilterForm, ReceiveForm
+from . import agro_manual, services, views
+from .forms import FilterForm, ReceiveForm, TaxObligationForm
 from .models import Purchase
 from .selectors import agro_purchases
 
@@ -62,11 +62,37 @@ def edit(request, pk=None):
 def detail(request, pk):
     check(request)
     order = get_object_or_404(Purchase, pk=pk, company_id=2)
+    return show_detail(request, order)
+
+
+def show_detail(request, order, form=None):
     return render(request, 'purchases/agro_detail.html', dict(
+        tax_form=form if form is not None else TaxObligationForm(company_id=2),
+        taxes=order.tax_obligations.filter(company_id=2, title__company_id=2).select_related('title'),
         p=order, items=order.items.filter(company_id=2).select_related('category','expense_override__category'),
         terms=order.installments.filter(company_id=2).select_related('financial_title'),
         stock=order.items.filter(moves_stock=True).exists(),
         receive=ReceiveForm(initial={'revision':order.revision})))
+
+
+@login_required
+@never_cache
+@require_POST
+def tax(request, pk):
+    check(request, True)
+    require_owner(request.user, 2, 'core.view_finance', 'core.operate_finance', 'core.create_financial_titles')
+    order = get_object_or_404(Purchase, company_id=2, pk=pk)
+    form = TaxObligationForm(request.POST, company_id=2)
+    if form.is_valid():
+        try:
+            if request.POST.getlist('revision') != [str(order.revision)]:
+                raise ValidationError('Reabra a compra atualizada.')
+            title = services.create_tax_obligation(actor=request.user, purchase_id=pk, company_id=2,
+                revision=order.revision, **form.cleaned_data)
+            return redirect('agro_payment', pk=title.pk)
+        except ValidationError as exc:
+            form.add_error(None, ' '.join(exc.messages))
+    return show_detail(request, order, form)
 
 
 @login_required

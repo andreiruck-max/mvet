@@ -3,11 +3,16 @@
  · <a href="{% url 'agro_cash_flow' %}">Fluxo de caixa</a>
 {% if title.source == 'expense' %}{% if perms.core.operate_expenses or perms.core.view_expense_reports %} · <a href="{% url 'agro_expense_detail' title.expense.pk %}">Abrir despesa</a>{% endif %}{% endif %}
 <h1>{{ title.description }}</h1>
-{% if title.source == 'manual' %}
+{% if title.source == 'purchase_tax' %}
+<p>Tributo externo da Agro · {{ title.purchase_tax_obligation.get_kind_display }}</p>
+{% if perms.core.operate_purchases or perms.core.view_purchase_reports %}<a href="{% url 'agro_purchase_detail' title.purchase_tax_obligation.purchase_id %}">Abrir compra</a>{% endif %}
+{% elif title.source == 'manual' %}
 <a href="{% url 'agro_titles' %}">Títulos manuais</a>
+{% endif %}
+{% if title.source == 'manual' or title.source == 'purchase_tax' %}
 <p>{{ title.get_direction_display }} · {{ title.get_category_display }} · Origem {{ title.date|date:'d/m/Y' }} · {{ title.notes }}</p>
 {% if title.status == 'OPEN' %}
-{% if user.is_superuser %}<a href="{% url 'agro_title_edit' title.pk %}">Editar ou reclassificar</a>{% endif %}
+{% if user.is_superuser and title.source == 'manual' %}<a href="{% url 'agro_title_edit' title.pk %}">Editar ou reclassificar</a>{% endif %}
 {% if title.agro_commission_link %}<p>Comissão vinculada. Para pagar, use o valor líquido e a data efetiva. O lançamento atualiza o livro de comissões.</p>
 {% elif not title.settled and perms.core.cancel_financial_titles and perms.core.operate_finance %}
 <details><summary>Cancelar título</summary>

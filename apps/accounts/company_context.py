@@ -109,7 +109,7 @@ class CompanyContextMiddleware:
         elif name in {'agro_commission_link_title', 'agro_commission_schedule', 'agro_commission_adjust', 'agro_commission_check_history',
                        'agro_commission_mine', 'agro_commission_settings', 'agro_commission_edit',
                        'agro_purchases', 'agro_purchase_products', 'agro_purchase_new', 'agro_purchase_edit',
-                       'agro_purchase_detail', 'agro_purchase_action', 'agro_suppliers', 'agro_supplier_detail', 'agro_supplier_summary', 'agro_supplier_new', 'agro_supplier_edit',
+                       'agro_purchase_detail', 'agro_purchase_tax', 'agro_purchase_action', 'agro_suppliers', 'agro_supplier_detail', 'agro_supplier_summary', 'agro_supplier_new', 'agro_supplier_edit',
                        'agro_dashboard_purchases', 'agro_dashboard_payables', 'agro_bank_transfers', 'agro_bank_action', 'agro_withdrawals', 'agro_titles', 'agro_title_new', 'agro_title_edit', 'agro_title_cancel', 'agro_purchase_planning', 'agro_commission_closing', 'agro_return', 'agro_commissions', 'agro_commission_channel', 'agro_commission_partner', 'agro_receivables', 'agro_receivable', 'agro_batch_receipts', 'agro_reschedule', 'agro_receive_reverse', 'agro_manual', 'agro_manual_new', 'agro_manual_edit', 'agro_manual_detail',
                        'agro_manual_products', 'agro_manual_cost', 'agro_dre', 'agro_needs', 'agro_sales_report', 'agro_sales_configuration', 'agro_sales_configuration_edit', 'agro_tax_change',
                        'agro_expense_new', 'agro_expense_rule_new', 'agro_expense_rule_edit', 'agro_expense_detail',

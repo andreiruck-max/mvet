@@ -13,7 +13,18 @@
 <dt>Outras despesas</dt><dd>R$ {{ p.other_costs|floatformat:2 }}</dd>
 <dt>Tributos externos</dt><dd>R$ {{ p.external_tax_total|floatformat:2 }}</dd>
 </dl>
-{% if p.external_tax_total %}<p>Os tributos externos compõem o custo. Não são lançados como títulos nesta tela.</p>{% endif %}
+{% if p.external_tax_total %}
+<h2>Obrigações fiscais externas</h2>
+<p>ST e DIFAL externos já compõem o custo. Cada tributo tem título próprio e não altera as parcelas do fornecedor.</p>
+{% if perms.core.view_finance %}
+{% for tax in taxes %}<p><a href="{% url 'agro_payment' tax.title_id %}">{{ tax.get_kind_display }} · R$ {{ tax.title.amount }} · {{ tax.title.display_status }}</a> · {{ tax.title.counterparty }} · {{ tax.title.due_date|date:"d/m/Y" }}</p>{% endfor %}
+{% if p.status == 'ORDERED' or p.status == 'RECEIVED' %}
+{% if perms.core.operate_purchases and perms.core.operate_finance and perms.core.create_financial_titles %}
+<details {% if tax_form.errors %}open{% endif %}><summary>Registrar título fiscal</summary>
+<form method="post" action="{% url 'agro_purchase_tax' p.pk %}">{% csrf_token %}
+<input type="hidden" name="purchase_company" value="2"><input type="hidden" name="revision" value="{{ p.revision }}">
+<div class="form-grid">{{ tax_form.as_div }}</div><button>Registrar obrigação sem pagar</button></form></details>
+{% endif %}{% endif %}{% endif %}{% endif %}
 {{ p.notes|linebreaks }}
 </section>
 <h2>Itens</h2>

@@ -537,3 +537,15 @@ obrigações fiscais externas e a homologação com dados reais seguem pendentes
 
 PostgreSQL isolado com 263 testes aprovados na seleção ampliada, incluindo
 os nove casos de ManualPurchaseTests. Matriz e verificações Django aprovadas.
+
+### Etapa 5 — Tributos externos (#285, ADR 0189)
+
+Complemento do #284 para a rota purchase_tax_obligation. Referência
+`1f5bdaacc3941f3f66323458bb2a3999cedca4dd` da main.
+A Agro reutiliza a obrigação por compra e tributo com autorização local,
+controle de revisão e validação PostgreSQL. Testes sintéticos com ST e
+DIFAL separados do título do fornecedor, incluindo rejeição de conta
+estranha e título sem origem. Sem acesso à base real.
+
+Regressão local de 265 testes aprovada no PostgreSQL isolado, incluindo
+os dois casos fiscais. Matriz e verificações Django aprovadas.

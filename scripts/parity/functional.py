@@ -35,6 +35,7 @@ purchase_planning agro_purchase_planning
 purchase_payables agro_dashboard_payables
 purchases agro_purchases
 purchase_detail agro_purchase_detail
+purchase_tax_obligation agro_purchase_tax
 purchase_edit agro_purchase_edit
 purchase_new agro_purchase_new
 purchase_confirm agro_purchase_action

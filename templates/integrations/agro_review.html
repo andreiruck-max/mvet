@@ -60,6 +60,7 @@
 {% if bonus %}<h3>Bonificação sem financeiro</h3>
 <p>Valor fiscal aprovado de R$ {{ invoice.approved_source.total }}. A entrada aumenta a quantidade com custo zero. Nenhuma parcela será gerada.</p>{% endif %}
 {% if invoice.purchase_id %}
+<a class="button" href="{% url 'agro_purchase_detail' invoice.purchase_id %}">Compra, parcelas e tributos externos</a>
 {% if invoice.purchase.status == 'CANCELLED' %}
 <h2>Compra #{{ invoice.purchase_id }} cancelada · MVet Agro</h2>
 <p>{{ invoice.purchase.cancelled_at|date:"d/m/Y H:i" }} · {{ invoice.purchase.cancelled_by }} · {{ invoice.purchase.cancellation_reason }}</p>
