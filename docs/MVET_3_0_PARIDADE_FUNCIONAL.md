@@ -549,3 +549,22 @@ estranha e título sem origem. Sem acesso à base real.
 
 Regressão local de 265 testes aprovada no PostgreSQL isolado, incluindo
 os dois casos fiscais. Matriz e verificações Django aprovadas.
+
+### 30/12/2026 — Etapa 5, compras e fornecedores
+
+Referência main 1f5bdaacc3941f3f66323458bb2a3999cedca4dd.
+Base develop/mvet-3.0 5927ffb4fa64b5dd8c8380359eb2d87fb4cee4c5.
+Fornecedores (#283), compras externas (#284), obrigações fiscais (#285)
+e complementos (#286, ADR 0190). O rateio da Mercadovet é reutilizado na
+Agro com validação por NCM e por item. As notas comerciais, os vínculos
+de planejamento e as obrigações permanecem segregados por empresa.
+
+Regressão local de 300 testes aprovada em PostgreSQL isolado, incluindo
+reclassificação de consumo na DRE, edição de rascunho Bling sintético,
+rateio, cancelamento, cotação e permissões. Verificações Django e matriz
+de rotas aprovadas. Evidências por ação em docs/parity_evidence.csv.
+A homologação com dados reais e a implantação continuam pendentes.
+
+O primeiro ensaio de atualização do laboratório anterior apontou diferença
+em auth.permission pela geração automática de permissões da nota. A 0028
+desativa essa geração. O comparador histórico permanece inalterado.

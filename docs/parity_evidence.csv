@@ -32,12 +32,14 @@ rota.suppliers,Agro 3.0,"Implementada, pendente de homologação",#283,AgroRevie
 rota.supplier_detail,Agro 3.0,"Implementada, pendente de homologação",#283,AgroReviewTests.test_agro_supplier_history,Preços e obrigações isolados por empresa
 rota.supplier_summary,Agro 3.0,"Implementada, pendente de homologação",#283,AgroReviewTests.test_agro_supplier_history,Resumo JSON após baixa parcial
 rota.supplier_new,Agro 3.0,"Implementada, pendente de homologação",#283,AgroReviewTests.test_agro_supplier_permissions,Criação com permissão da Agro
-rota.supplier_edit,Agro 3.0,Parcialmente implementada,#283,AgroReviewTests.test_agro_supplier_permissions,Edição compartilhada sem acesso às observações legadas
-rota.purchase_new,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_scope,Entrada manual por titular
 rota.purchase_edit,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_precision_and_partial,Edição com preço fiscal e preservação de parcelas
 rota.purchase_detail,Agro 3.0,"Implementada, pendente de homologação",#284 e #285,ManualPurchaseTests.test_tax_independent,Itens e histórico com títulos fiscais distintos
 rota.purchase_confirm,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_consumption_no_stock,Obrigação sem entrada de consumo no estoque
 rota.purchase_receive,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_precision_and_partial,Recebimento após confirmação
 rota.purchase_confirm_receive,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_direct_and_reverse,Recebimento atômico com rollback
-rota.purchase_cancel,Agro 3.0,Parcialmente implementada,#284,ManualPurchaseTests.test_precision_and_partial,Cancelamento após estorno da baixa em compra confirmada
 rota.purchase_tax_obligation,Agro 3.0,"Implementada, pendente de homologação",#285,ManualPurchaseTests.test_tax_independent,ST e DIFAL externos com baixa e estorno sem repetir o custo
+rota.supplier_edit,Agro 3.0,"Implementada, pendente de homologação",#286,ManualPurchaseTests.test_company_supplier_notes,Identidade compartilhada protegida e notas segregadas por empresa
+rota.purchase_cancel,Agro 3.0,"Implementada, pendente de homologação",#286,ManualPurchaseTests.test_cancel_manual_draft,Cancelamento de rascunho com motivo sem gerar obrigações
+rota.purchase_new,Agro 3.0,"Implementada, pendente de homologação",#286,ManualPurchaseTests.test_ncm_cost_and_payables,Rateio por NCM na compra manual e conferência de custos e títulos
+rota.purchase_planning,Agro 3.0,"Implementada, pendente de homologação",#286,ManualPurchaseTests.test_manual_supplier_quote,Último fornecedor por SKU e cotação da própria empresa
+rota.purchase_expense_edit,Agro 3.0,"Implementada, pendente de homologação",#286,ManualPurchaseTests.test_manual_reclassification_history,Reclassificação de consumo e competência com conferência na DRE

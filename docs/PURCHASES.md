@@ -236,3 +236,15 @@ O sistema calcula o valor pelos itens, sem alterar o total devido ao fornecedor.
 Pagar é uma ação separada. Para cancelar a compra, estorne as baixas e cancele
 cada título fiscal aberto. Um cancelamento não libera nova emissão do mesmo
 tributo na mesma compra.
+
+## Etapa 5 — Conferência da Agro
+
+Na compra manual ou na conferência de entrada Bling, informe ST e DIFAL
+externos por NCM quando disponíveis. Confira os valores por item no rascunho.
+Para zerar um rateio existente, informe zero para o NCM. Deixar o campo
+em branco mantém os valores individuais. Confira a classificação e a
+competência do consumo em Despesas e o efeito no mês correspondente da DRE.
+
+Na ficha do fornecedor, salve condições comerciais nas observações da Agro.
+A lista de SKUs e a cotação dependem de acesso ao planejamento e da última
+compra comercial recebida pela própria empresa. Ver ADR 0190.

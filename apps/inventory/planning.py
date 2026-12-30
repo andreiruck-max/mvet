@@ -28,6 +28,16 @@ def planning_access(actor, company_id, *, export=False):
             (not export or allowed('core.export_purchases')))
 
 
+def last_suppliers(company_id, today):
+    # Select the latest owner-specific purchase before filtering by supplier.
+    return PurchaseItem.objects.filter(
+        company_id=company_id, purchase__company_id=company_id, moves_stock=True,
+        product__active=True, product__kind='SIMPLE', purchase__status='RECEIVED',
+        purchase__acquisition_kind='NORMAL', purchase__date__lte=today,
+        purchase__received_date__lte=today,
+    ).order_by('product_id', '-purchase__date', '-purchase_id', '-pk').distinct('product_id')
+
+
 class PlanningForm(forms.Form):
     location = forms.ModelChoiceField(label='Depósito', queryset=StockLocation.objects.filter(active=True))
     zero_days = forms.IntegerField(label='Fora de linha após (dias zerado)', min_value=1, max_value=3650, initial=30)
@@ -43,8 +53,8 @@ class PlanningForm(forms.Form):
         super().__init__(*args, **kwargs)
         suppliers = Supplier.objects.all()
         if company_id == 2:
-            suppliers = suppliers.filter(purchases__company_id=2, purchases__status='RECEIVED',
-                                         purchases__acquisition_kind='NORMAL').distinct()
+            suppliers = suppliers.filter(pk__in=last_suppliers(2, timezone.localdate()).values(
+                'purchase__supplier_id'))
         self.fields['supplier'].choices = [('', 'Todos os fornecedores'), ('unknown', 'Sem histórico de fornecedor')] + [
             (str(s.pk), str(s)) for s in suppliers]
 
@@ -70,11 +80,8 @@ def purchase_plan(*, location, zero_days, history_days, coverage_days, q='', sho
         purchase__location=location, purchase__status='ORDERED')
         .values('product_id').annotate(qty=Sum('quantity')).values_list('product_id', 'qty'))
     # One query for all products; latest commercial purchase across all locations.
-    last_purchases = {item.product_id: item for item in PurchaseItem.objects.filter(company_id=company_id,purchase__company_id=company_id,
-        product_id__in=ids, moves_stock=True, purchase__status='RECEIVED',
-        purchase__acquisition_kind='NORMAL', purchase__date__lte=today,
-        purchase__received_date__lte=today).select_related('purchase__supplier')
-        .order_by('product_id', '-purchase__date', '-purchase_id', '-pk').distinct('product_id')}
+    last_purchases = {item.product_id: item for item in last_suppliers(company_id, today).filter(
+        product_id__in=ids).select_related('purchase__supplier')}
     if supplier:
         products = [p for p in products if (p.pk not in last_purchases if supplier == 'unknown' else
             p.pk in last_purchases and str(last_purchases[p.pk].purchase.supplier_id) == str(supplier))]

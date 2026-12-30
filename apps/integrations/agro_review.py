@@ -14,7 +14,7 @@ from apps.core.services import require
 from apps.finance.models import FinancialAccount
 from apps.inventory.models import StockLocation
 from apps.products.models import Product
-from apps.purchases.forms import Installments
+from apps.purchases.forms import Installments, ncm_field
 from .purchase_services import (agro_draft, edit_agro_draft, confirm_agro_draft,
                                 receive_agro_purchase, cancel_agro_purchase, bonus_lines)
 from . import agro_sales, bling, services
@@ -23,6 +23,8 @@ from .forms import AliasForm, DecisionForm
 
 
 class DraftForm(forms.Form):
+    st_by_ncm = ncm_field('ICMS-ST')
+    difal_by_ncm = ncm_field('DIFAL')
     location = forms.ModelChoiceField(label='Depósito de destino', queryset=StockLocation.objects.filter(active=True))
     revision = forms.IntegerField(widget=forms.HiddenInput, min_value=1)
 
@@ -220,6 +222,8 @@ def review(request, kind, pk):
             'external_freight': order.external_freight, 'revision': invoice.revision,
             'purchase_revision': order.revision})
         if bonus:
+            editor.fields.pop('st_by_ncm')
+            editor.fields.pop('difal_by_ncm')
             editor.fields.pop('account')
             editor.fields.pop('external_freight')
         else:
@@ -243,6 +247,8 @@ def review(request, kind, pk):
             try:
                 order = agro_draft(actor=request.user, invoice_id=pk, **form.cleaned_data,
                                    bonus=request.POST.get('bonus') == 'yes',
+                                   ncms={i:request.POST.get(f'ncm_{i}', '').strip()
+                                         for i in range(len(invoice.source.get('items', [])))},
                                    expenses=expense_choices(request.POST, invoice),
                                    selections={i: request.POST[f'sku_{i}'] for i in range(len(invoice.source.get('items', [])))
                                                if request.POST.get(f'sku_{i}')})

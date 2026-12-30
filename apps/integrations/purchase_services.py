@@ -259,13 +259,17 @@ def create_draft(*, actor, invoice_id, revision, supplier, location, products, d
 
 
 @transaction.atomic
-def agro_draft(*, actor, invoice_id, revision, location, selections=None, bonus=False, expenses=None):
+def agro_draft(*, actor, invoice_id, revision, location, selections=None, bonus=False, expenses=None,
+               st_by_ncm='', difal_by_ncm='', ncms=None):
     invoice = _lock_agro_invoice(actor, invoice_id)
     if invoice.purchase_id:
         return invoice.purchase
     kind = 'BONUS' if bonus is True else 'NORMAL'
     _check_agro_source(invoice, revision, kind)
-    return _import_agro_invoice(actor, invoice, location, selections or {}, kind, expenses or {})
+    if bonus and (st_by_ncm or difal_by_ncm):
+        raise ValidationError('Bonificação não admite rateio de tributos externos.')
+    return _import_agro_invoice(actor, invoice, location, selections or {}, kind, expenses or {},
+                                st_by_ncm, difal_by_ncm, ncms or {})
 
 
 def _lock_agro_invoice(actor, invoice_id):
@@ -309,7 +313,8 @@ def _agro_product_matches(invoice, index, product, row):
     return link == {'id': product.pk, 'sku': product.sku, 'code': row['code']}
 
 
-def _import_agro_invoice(actor, invoice, location, selections, kind, expenses):
+def _import_agro_invoice(actor, invoice, location, selections, kind, expenses,
+                         st_by_ncm, difal_by_ncm, ncms):
     from .services import compatible_units
     from apps.purchases.models import Supplier
     source = invoice.source
@@ -352,12 +357,15 @@ def _import_agro_invoice(actor, invoice, location, selections, kind, expenses):
         if not product or not compatible_units(product.unit, row['unit']):
             raise ValidationError('Confira o SKU e a unidade de ' + row['name'] + '.')
         products.append(product)
+    for index, treatment in enumerate(treatments):
+        treatment['ncm'] = ncms.get(index, '')
     if links:
         invoice.review_overrides = {**invoice.review_overrides, 'agro_products': links}
         audit(actor, invoice, 'bling_agro_link_products', after={'links': links})
     return _build_draft(actor=actor,invoice=invoice,supplier=supplier,location=location,products=products,
         discount=Decimal(source.get('discount','0'))-sum(Decimal(r.get('discount','0')) for r in rows),
         freight=Decimal(source.get('freight','0')),other_costs=Decimal(source.get('other_costs','0')),
+        st_by_ncm=st_by_ncm, difal_by_ncm=difal_by_ncm,
         treatments=treatments, acquisition_kind=kind, installments=[] if kind == 'BONUS' else [(date.fromisoformat(i['date']),Decimal(i['amount']),'') for i in source.get('installments',[])])
 
 
@@ -448,7 +456,7 @@ def receive_agro_purchase(*, actor, invoice_id, revision, purchase_revision, dat
 
 @transaction.atomic
 def edit_agro_draft(*, actor, invoice_id, revision, purchase_revision, location, account,
-                    external_freight, notes, installments):
+                    external_freight, notes, installments, st_by_ncm='', difal_by_ncm=''):
     from apps.purchases.models import Purchase, Supplier
 
     invoice = _lock_agro_invoice(actor, invoice_id)
@@ -483,7 +491,8 @@ def edit_agro_draft(*, actor, invoice_id, revision, purchase_revision, location,
     data = {field: getattr(order, field) for field in purchases.FIELDS}
     data.update(location=location, account=account, external_freight=external_freight, notes=notes)
     return purchases._save_draft(actor=actor, company_id=2, key=order.key, data=data, items=items,
-                                 installments=installments, purchase_id=order.pk, revision=purchase_revision)
+                                 installments=installments, purchase_id=order.pk, revision=purchase_revision,
+                                 st_by_ncm=st_by_ncm, difal_by_ncm=difal_by_ncm)
 
 
 def _build_draft(*,actor,invoice,supplier,location,products,discount,freight,other_costs,installments,

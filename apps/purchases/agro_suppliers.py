@@ -1,4 +1,6 @@
 """Shared supplier directory with Agro-only commercial information."""
+from django import forms
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -11,9 +13,35 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from apps.accounts.company_access import has_company_permission
 from .forms import SupplierForm
-from .models import Purchase, Supplier
+from .models import Purchase, Supplier, SupplierNote
 from .selectors import _supplier_report
 from .services import _save_directory_entry
+
+
+class NoteForm(forms.Form):
+    text = forms.CharField(label='Observações exclusivas da Agro', required=False, max_length=3000,
+                           widget=forms.Textarea(attrs={'rows': 3}))
+    revision = forms.IntegerField(min_value=0, widget=forms.HiddenInput)
+
+
+@transaction.atomic
+def save_note(actor, supplier, text, revision):
+    from apps.core.services import audit
+    from apps.expenses.services import require_owner
+    from apps.inventory.services import domain_lock
+    require_owner(actor, 2, 'core.operate_purchases', 'core.manage_suppliers')
+    domain_lock()
+    note = SupplierNote.objects.select_for_update().filter(company_id=2, supplier=supplier).first()
+    if not note:
+        note = SupplierNote(company_id=2, supplier=supplier)
+    if note.revision != revision:
+        raise ValidationError('Observações alteradas em outra sessão. Reabra o fornecedor.')
+    if note.text != text:
+        note.text = text
+        note.revision += 1
+        note.save()
+        audit(actor, note, 'supplier_note', {'revision':revision},
+              {'revision':note.revision, 'company':2, 'supplier':supplier.pk})
 
 
 def access(request):
@@ -51,11 +79,35 @@ def directory(request):
 
 @login_required
 @never_cache
-@require_GET
+@require_http_methods(['GET', 'POST'])
 def detail(request, pk):
     context = access(request)
     supplier = get_object_or_404(Supplier, pk=pk)
     context['supplier'] = supplier
+    note = SupplierNote.objects.filter(company_id=2, supplier=supplier).first()
+    context['note'] = note
+    if request.method == 'POST' and (not context['can_create'] or request.POST.getlist('supplier_company') != ['2']):
+        raise PermissionDenied
+    if context['can_create']:
+        form = NoteForm(request.POST if request.method == 'POST' else None,
+                        initial={'text': note.text if note else '', 'revision': note.revision if note else 0})
+        context['note_form'] = form
+        if request.method == 'POST' and form.is_valid():
+            try:
+                save_note(request.user, supplier, **form.cleaned_data)
+            except ValidationError as exc:
+                form.add_error(None, ' '.join(exc.messages))
+            else:
+                messages.success(request, 'Observações da Agro atualizadas.')
+                return redirect('agro_supplier_detail', pk=pk)
+    from django.utils import timezone
+    from apps.inventory.planning import last_suppliers, planning_access
+    if planning_access(request.user, 2):
+        latest = last_suppliers(2, timezone.localdate()).values('pk')
+        from .models import PurchaseItem
+        links = PurchaseItem.objects.filter(pk__in=latest, purchase__supplier=supplier,
+            company_id=2).select_related('product', 'purchase').order_by('product__sku')
+        context['links'] = Paginator(links, 20).get_page(request.GET.get('links'))
     if context['reports']:
         totals, prices, outstanding = _supplier_report(supplier, 2)
         orders = Purchase.objects.filter(company_id=2, supplier=supplier).order_by('-date', '-pk')

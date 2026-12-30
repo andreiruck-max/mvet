@@ -84,7 +84,8 @@ def _edit(request, pk, owner):
                     if item_form.cleaned_data.get('original_line'):
                         line['original_line'] = item_form.cleaned_data['original_line']
                 dates=[(f.cleaned_data['due_date'],f.cleaned_data['amount'],f.cleaned_data['notes']) for f in installments if f.cleaned_data and not f.cleaned_data.get('DELETE')]
-                p=persist(actor=request.user,key=form.cleaned_data['key'],data={k:form.cleaned_data[k] for k in FIELDS if k in form.cleaned_data},items=lines,installments=dates,purchase_id=pk,revision=form.cleaned_data['revision'])
+                taxes = {name: form.cleaned_data[name] for name in ('st_by_ncm','difal_by_ncm')} if agro else {}
+                p=persist(actor=request.user,**taxes,key=form.cleaned_data['key'],data={k:form.cleaned_data[k] for k in FIELDS if k in form.cleaned_data},items=lines,installments=dates,purchase_id=pk,revision=form.cleaned_data['revision'])
                 messages.success(request,'Rascunho salvo. Confira o total, o rateio e as parcelas.');return redirect(detail,pk=p.pk)
             except ValidationError as exc:form.add_error(None,'; '.join(exc.messages))
             except IntegrityError:form.add_error(None,'Documento e série já utilizados para este fornecedor.')

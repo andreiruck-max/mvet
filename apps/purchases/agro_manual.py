@@ -67,8 +67,8 @@ def transition(actor, pk, action, revision, date=None, reason=''):
     if order.revision != revision:
         raise ValidationError('A compra mudou. Confira a versão atual.')
     if action == 'cancel':
-        if order.status not in ('ORDERED', 'RECEIVED'):
-            raise ValidationError('Selecione uma compra confirmada ou recebida.')
+        if order.status not in ('DRAFT', 'ORDERED', 'RECEIVED'):
+            raise ValidationError('Compra já cancelada.')
         return services._cancel_agro_locked(order, actor, reason)
     supplier = validate_supplier(order.supplier)
     if supplier.document != order.supplier_document_snapshot:

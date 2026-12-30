@@ -9,6 +9,22 @@
   </div>
   {% if can_edit %}<a class="button" href="{% url 'agro_supplier_edit' supplier.pk %}">Editar fornecedor</a>{% endif %}
 </div>
+{% if note_form %}
+<form method="post" class="panel">{% csrf_token %}
+<input type="hidden" name="supplier_company" value="2">
+{{ note_form.as_p }}<button>Salvar observações da Agro</button>
+</form>
+{% elif note.text %}<section class="panel"><h2>Observações da Agro</h2>{{ note.text|linebreaks }}</section>{% endif %}
+{% if links %}
+<section class="panel"><h2>Produtos da última compra por SKU</h2>
+<p>Este fornecedor foi o último a fornecer cada produto abaixo à Agro. O histórico inclui também compras anteriores.</p>
+<a class="button" href="{% url 'agro_purchase_planning' %}?supplier={{ supplier.pk|stringformat:'d' }}&amp;grouping=supplier&amp;need=all">Planejar compra e cotar</a>
+<div class="table-wrap"><table><thead><tr><th>Produto</th><th>Compra</th><th>Preço unitário</th></tr></thead>
+<tbody>{% for item in links %}<tr><td>{{ item.product }}</td>
+<td><a href="{% url 'agro_purchase_detail' item.purchase_id %}">{{ item.purchase.document }} · {{ item.purchase.date|date:"d/m/Y" }}</a></td>
+<td>R$ {{ item.unit_cost|floatformat:"-6" }}</td></tr>{% endfor %}</tbody></table></div>
+{% include 'purchases/agro_pages.html' with page=links key='links' %}</section>
+{% endif %}
 {% if reports %}
 <section class="panel">
   <h2>Compras da MVet Agro</h2>

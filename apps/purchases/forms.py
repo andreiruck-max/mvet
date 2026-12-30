@@ -15,6 +15,13 @@ class SupplierForm(forms.ModelForm):
         fields=['legal_name','trade_name','document','contact','phone','email','notes','active']
         widgets={'notes':forms.Textarea(attrs={'rows':2})}
 
+def ncm_field(label):
+    return forms.CharField(label=label + ' externo por NCM', required=False, max_length=5000,
+        widget=forms.Textarea(attrs={'rows': 2, 'placeholder':'85437092=510,82'}),
+        help_text='Uma linha por NCM. Substitui o tributo das linhas desse código pelo rateio proporcional. '
+                  'Em branco, mantém os valores por item. Use zero para retirar o tributo.')
+
+
 class PurchaseForm(forms.ModelForm):
     key=forms.UUIDField(widget=forms.HiddenInput,initial=uuid.uuid4)
     revision=forms.IntegerField(widget=forms.HiddenInput,initial=0)
@@ -25,6 +32,9 @@ class PurchaseForm(forms.ModelForm):
     def __init__(self,*args,**kwargs):
         super().__init__(*args,**kwargs)
         from apps.finance.models import FinancialAccount
+        if self.instance.company_id == 2:
+            self.fields['st_by_ncm'] = ncm_field('ICMS-ST')
+            self.fields['difal_by_ncm'] = ncm_field('DIFAL')
         self.fields['account'].queryset=FinancialAccount.objects.filter(company_id=self.instance.company_id,active=True)
         self.fields['supplier'].queryset=Supplier.objects.filter(active=True)
         self.fields['location'].queryset=StockLocation.objects.filter(active=True)
