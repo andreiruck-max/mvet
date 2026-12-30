@@ -9,7 +9,8 @@ from django.utils import timezone
 
 from apps.core.models import Company
 from apps.core.services import audit
-from apps.finance.models import FinancialOperation
+from .agro_commercial import commercial, forecast, receipts
+from .closing import LABELS
 from apps.sales.models import SaleCorrection, SaleItem, SaleTaxRevision
 from .exports import issuer
 from .models import AgroPayment, AgroPlan
@@ -17,45 +18,31 @@ from .statement_pdf import render
 from .statements import Section, MODES, workbook, rate
 
 
-def forecast(partner, end, detailed):
-    from .agro import effective_terms, release
-    from .agro_closing import as_of
-    contracts = []
-    as_of(partner,end,contracts=contracts)
-    monthly = defaultdict(lambda: [D(0),D(0)])
-    parts = []
-    for sale, rule, received in contracts:
-        face = sale.products_amount - sale.discount + sale.shipping_received
-        if sale.status != 'CONFIRMED' or face <= received:
-            continue
-        dates = effective_terms(sale, rule.terms)
-        cumulative = D(0)
-        for n,(due,amount) in enumerate(dates,1):
-            start = max(cumulative,received)
-            cumulative = min(face,cumulative+amount)
-            if cumulative <= start:
-                continue
-            value = (release(sale, cumulative, rule.basis, terms=rule.terms)
-                     - release(sale, start, rule.basis, terms=rule.terms))
-            bucket = due.replace(day=1)
-            monthly[bucket][0] += cumulative-start
-            monthly[bucket][1] += value
-            parts.append([sale.reference,n,due,cumulative-start,value])
-    yield Section('Previsão mensal',['Mês contratual','Saldo','Comissão prevista'],
-        [[m.strftime('%m/%Y'),*monthly[m]] for m in sorted(monthly)],[2,1,1],
-        'Prazos do plano de comissão da venda. A previsão não libera pagamento e não altera a agenda financeira.')
-    if detailed:
-        yield Section('Parcelas em aberto',['Venda','Parcela','Vencimento contratual','Saldo','Comissão prevista'],
-                      parts,[3,1,2,1,1])
+def enabled(options, name):
+    return str(options.get(name, '')).lower() in ('1', 'true', 'on', 'yes')
 
 
 def project(partner, month, summary, saved, mode, options, *, show_tax=False):
     end = date.fromisoformat(summary['end'])
     position = D(summary['balance'])
-    finance = Section('Composição do pagamento',['Descrição','Valor'],[
-        ['Saldo anterior',D(summary['opening'])], ['Liberações e acréscimos',D(summary['positive'])],
-        ['Reduções',D(summary['negative'])], ['Pagamentos líquidos',-D(summary['paid'])],
-        ['Valor líquido a pagar',max(position,D(0))], ['Saldo devedor a transportar',max(-position,D(0))]], [3,1])
+    sales, indicators = commercial(partner, month, end)
+    detailed = enabled(options, 'parts')
+    received = receipts(sales, detailed, show_tax)
+    revised = received.rows[-1][-1] if received.rows else D(0)
+    opening, paid = D(summary['opening']), D(summary['paid'])
+    movement = D(summary['positive']) + D(summary['negative'])
+    # Keep credits and debits from different sales separate. The saved ledger is authoritative.
+    differences = {line['sale']: D(line['difference']) for line in summary['lines']}
+    for pk, sale in sales.items():
+        differences[pk] = differences.get(pk, D(0)) - sale['month_released']
+    positive = sum((v for v in differences.values() if v > 0), D(0))
+    negative = sum((v for v in differences.values() if v < 0), D(0))
+    absorbed = min(max(-opening, D(0)), max(movement, D(0)))
+    values = (max(opening, D(0)), max(-opening, D(0)), revised, positive, negative,
+              absorbed, paid, max(position, D(0)), max(-position, D(0)))
+    finance = Section('Composição do pagamento', ['Descrição','Valor'], list(zip(LABELS, values)), [3,1],
+        'Liberações líquidas de estornos nas condições do corte. A compensação do débito anterior '
+        'já está incluída no saldo e não deve ser descontada novamente.')
     scope = dict(company_id=2, sale__company_id=2, sale__agro_plan__rule__partner=partner)
     changes = SaleCorrection.objects.filter(**scope, created_at__date__range=(month,end)).select_related('sale').order_by('pk')
     # Fold each sale separately before grouping equal rate paths by month.
@@ -82,36 +69,34 @@ def project(partner, month, summary, saved, mode, options, *, show_tax=False):
         'Variação da comissão contratada. Só a parte liberada integra o saldo. Não somar novamente.')
     lines = summary['lines']
     rows = [[r['reference'],*[D(r[k]) for k in ('principal','previous','released','difference')]] for r in lines]
-    sections = [finance,adjustments,Section('Movimento Agro',['Indicador','Valor'],[
-        ['Liberações e acréscimos',D(summary['positive'])],['Principal líquido no mês',sum((r[1] for r in rows),D(0))]],
-        [3,1]), Section('Variação por venda',['Venda','Principal no mês','Anterior','Acumulado','Variação'],rows,[3,1,1,1,1])]
-    if 'parts' in options or mode=='audit':
-        receipts = FinancialOperation.objects.filter(company_id=2,title__company_id=2,
-            title__sale__company_id=2,title__sale__agro_plan__rule__partner=partner,kind='SETTLEMENT',
-            status='POSTED',date__lte=end,created_at__date__lte=end).filter(
-                Q(date__gte=month)|Q(created_at__date__gte=month)|Q(reversal__date__gte=month)|
-                Q(reversal__created_at__date__gte=month)).select_related('title__sale','reversal').order_by('date','pk')
-        detail = []
-        for op in receipts:
-            start = max(op.date,timezone.localdate(op.created_at))
-            undo = getattr(op,'reversal',None)
-            stop = max(undo.date,timezone.localdate(undo.created_at),start) if undo else None
-            if month <= start <= end:
-                detail.append([start,op.title.sale.reference,op.receipt_number or 'Única',op.principal])
-            if stop and month <= stop <= end:
-                detail.append([stop,op.title.sale.reference,op.receipt_number or 'Única',-op.principal])
-        sections.append(Section('Recebimentos do período',['Reconhecimento','Venda','Parcela','Principal'],detail,[1,3,1,1]))
+    sections = [finance, adjustments, indicators]
+    if received.rows or movement or opening or paid:
+        sections.append(Section('Conferência do líquido', ['Componente', 'Valor'], [
+            ['Comissão revisada dos recebimentos', revised],
+            ['Pagamentos líquidos', -paid],
+            ['Saldo anterior e ajustes de outras parcelas', opening + movement - revised],
+        ], [3, 1], 'Conferência informativa. Os valores já integram o fechamento acima.'))
+    if received.rows:
+        sections.append(received)
     if mode in ('full','audit'):
-        sections.extend(forecast(partner,end,'parts' in options or mode=='audit'))
+        sections.extend(forecast(partner, end, detailed, sales=sales))
         payments = AgroPayment.objects.filter(partner=partner,created_at__date__range=(month,end)).order_by('pk')
         if mode == 'audit':
             payments = payments.select_related('title_operation__reversal_of')
-        sections.append(Section('Pagamentos e estornos',['Data','Operação','Valor'],
-            [[timezone.localdate(p.created_at),p.pk,p.amount] for p in payments],[1,2,1]))
-    if 'products' in options or mode=='audit':
-        items = SaleItem.objects.filter(**scope,sale_id__in=[r['sale'] for r in lines]).select_related('sale').order_by('pk')
-        sections.append(Section('Produtos vendidos',['Venda','SKU','Produto','Quantidade'],
-            [[i.sale.reference,i.sku_snapshot,i.name_snapshot,str(i.quantity)] for i in items],[2,1,5,1]))
+        if payments:
+            sections.append(Section('Pagamentos e estornos',['Data','Operação','Valor'],
+                [[timezone.localdate(p.created_at),p.pk,p.amount] for p in payments],[1,2,1]))
+    if mode == 'audit' and rows:
+        sections.append(Section('Variação por venda', ['Venda', 'Principal no mês', 'Anterior',
+            'Acumulado', 'Variação'], rows, [3, 1, 1, 1, 1]))
+    if enabled(options, 'products') or mode=='audit':
+        selected = {r['sale'] for r in lines} | {pk for pk, row in sales.items()
+            if row['days'] or (mode != 'payment' and (row['in_period'] or row['outstanding']))}
+        items = SaleItem.objects.filter(**scope,sale_id__in=selected).select_related('sale').order_by('pk')
+        if items:
+            sections.append(Section('Produtos vendidos',['Venda','Cliente','SKU','Produto','Quantidade'],
+                [[i.sale.reference,i.sale.customer_name,i.sku_snapshot,i.name_snapshot,str(i.quantity)]
+                 for i in items],[2,3,1,5,1]))
     if mode == 'audit':
         linked = []
         for payment in payments:
@@ -152,10 +137,10 @@ def project(partner, month, summary, saved, mode, options, *, show_tax=False):
         if revisions:
             sections.append(Section('Revisões do plano', ['Data', 'Venda', 'Rev.', 'Condição', 'Liberado antes',
                 'Liberado após'], revisions, [2, 3, 1, 3, 2, 2], 'Valores acumulados na data da revisão.'))
-    if 'history' in options or mode=='audit':
+    if history and (enabled(options, 'history') or mode=='audit'):
         sections.append(Section('Revisões da Agro',['Data','Venda','Motivo','Variação contratual'],history,[1,2,2,1]))
     status = 'Fechado' if saved else 'Prévia'
-    return MODES[mode], f'{partner} · MVet Agro · {month:%d/%m/%Y} a {end:%d/%m/%Y} · {status}', sections
+    return MODES[mode], f'{partner} · MVet Agro · {month:%d/%m/%Y} a {end:%d/%m/%Y} · {status} · Emissão {timezone.localdate():%d/%m/%Y}', sections
 
 
 def download(request, partner, month, summary, saved):

@@ -1116,7 +1116,7 @@ class ManualAgroTests(Fixture, TestCase):
         summary = calculate(partner,month)
         report = project(partner,month,summary,None,'full',{'parts':'on'})
         sections = {section.title:section for section in report[2]}
-        due, predicted = sections['Previsão mensal'].rows[0][1:]
+        due, predicted = sections['Previsão mensal'].rows[0][-2:]
         self.assertEqual(due,60)
         self.assertEqual(predicted + Decimal(summary['balance']),self.sale.commission)
         self.assertEqual(sections['Parcelas em aberto'].rows[0][-1],predicted)
@@ -1778,9 +1778,9 @@ class ManualAgroTests(Fixture, TestCase):
             self.assertEqual(AgroClosing.objects.get().snapshot['balance'], '1.75')
             prior = list(forecast(partner, following-timedelta(days=1), True))[1].rows
             current = list(forecast(partner, following, True))[1].rows
-            self.assertEqual([p[3] for p in prior], [10, 80])
-            self.assertEqual([p[3] for p in current], [30, 60])
-            self.assertEqual(sum(p[4] for p in current), D('6.12'))
+            self.assertEqual([p[-2] for p in prior], [10, 80])
+            self.assertEqual([p[-2] for p in current], [30, 60])
+            self.assertEqual(sum(p[-1] for p in current), D('6.12'))
             self.assertFalse(SaleCorrection.objects.exists())
             self.assertEqual(FinancialTitle.objects.values().get(), old_title)
             self.assertContains(self.client.post(self.schedule_url, dict(data, key=uuid4())), 'Reabra a página')
@@ -2147,3 +2147,103 @@ class ManualAgroTests(Fixture, TestCase):
                 self.assertFalse(refs)
         other.refresh_from_db()
         self.assertEqual((other.amount, other.settled), (25, 0))
+
+    def agro_report(self, mode='payment', *, month=None, costs=True, **options):
+        from apps.commissions.agro_closing import calculate
+        from apps.commissions.agro_statements import project
+        partner = self.plan.rule.partner
+        month = month or self.sale.date.replace(day=1)
+        summary = calculate(partner, month)
+        return project(partner, month, summary, None, mode, options, show_tax=costs)
+
+    def test_agro_statement_commercial_parts(self):
+        from decimal import Decimal as D
+        from apps.commissions.statement_pdf import render
+        from apps.reporting.test_pdf_layout import render_with_text
+        self.data['customer_name'] = 'Comprador de teste'
+        self.commission_terms()
+        self.receive_agro(50)
+        report = self.agro_report(parts='on')
+        sections = {s.title:s for s in report[2]}
+        self.assertEqual([r[1] for r in sections['Indicadores comerciais'].rows], [100,50,50,7])
+        table = sections['Recebimentos do período']
+        self.assertEqual([r[4] for r in table.rows[:-1]], ['1/2','2/2'])
+        self.assertEqual(table.rows[0][1], 'Comprador de teste')
+        self.assertEqual(table.rows[0][5:9], [100,23,7,70])
+        self.assertEqual(table.rows[1][5:9], [None]*4)
+        self.assertEqual(table.rows[-1][-2:], [50,D('4.81')])
+        self.assertEqual(sum(r[1] for r in sections['Conferência do líquido'].rows), D('4.81'))
+        self.assertNotIn('Variação por venda', sections)
+        self.assertNotIn('Previsão mensal', sections)
+        _, drawn = render_with_text(render, [report], 'Emissor de teste')
+        self.assertIn((1,'VENDAS DO PERÍODO'), drawn)
+        self.assertIn((1,'R$ 4,81'), drawn)
+        compact = {s.title:s for s in self.agro_report('full', costs=False, parts='false', products='false')[2]}
+        lines = compact['Recebimentos do período']
+        self.assertEqual(len(lines.rows), 2)
+        self.assertNotIn('Custos NF', lines.headers)
+        self.assertNotIn('Impostos NF', lines.headers)
+        self.assertNotIn('Produtos vendidos', compact)
+        self.assertEqual(lines.rows[-1][-2:], [50,D('4.81')])
+        self.assertEqual(compact['Vendas em aberto'].rows[0][-2:], [50, D('2.19')])
+        audit = {s.title:s for s in self.agro_report('audit', parts='on')[2]}
+        self.assertIn('Variação por venda', audit)
+        self.assertIn('Produtos vendidos', audit)
+        self.assertEqual(audit['Parcelas em aberto'].rows[0][3], '2/2')
+
+    def test_agro_statement_credit_next_month(self):
+        from datetime import timedelta
+        from decimal import Decimal as D
+        from unittest.mock import patch
+        from django.utils import timezone
+        self.commission_payable(50)
+        self.bind_commission()
+        self.client.post(self.bill_url, self.commission_settlement('3.50'))
+        data = self.plan_request(rate=5)
+        self.client.post(self.adjust_url, data)
+        month = (self.sale.date.replace(day=1)+timedelta(days=32)).replace(day=1)
+        days = (month-self.sale.date).days
+        with patch('django.utils.timezone.now', return_value=timezone.now()+timedelta(days=days)):
+            self.client.force_login(self.actor)
+            self.select('2')
+            self.receive_agro(20, days)
+            for mode in ('payment','full','audit'):
+                report = self.agro_report(mode, month=month, parts='on')
+                finance = dict(report[2][0].rows)
+                self.assertEqual(finance['Saldo devedor anterior'], D('1.75'))
+                self.assertEqual(finance['Compensações realizadas'], D('0.70'))
+                self.assertEqual(finance['Saldo devedor a transportar'], D('1.05'))
+                self.assertEqual([r[1] for r in report[2][2].rows],[0,20,30,0])
+                self.assertEqual(sum(r[1] for r in report[2][3].rows), D('-1.05'))
+
+    def test_agro_statement_historical_cost_tax_and_reversal(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.utils import timezone
+        self.commission_sale()
+        self.receive_agro(100)
+        original = self.agro_report(parts='on')
+        month = (self.sale.date.replace(day=1)+timedelta(days=32)).replace(day=1)
+        days = (month-self.sale.date).days
+        with patch('django.utils.timezone.now', return_value=timezone.now()+timedelta(days=days)):
+            self.client.force_login(self.actor)
+            self.select('2')
+            self.client.post(reverse('agro_tax_change', args=[self.data['tax_rule']]),
+                dict(sales_company=2, effective_from=self.sale.date, rate=9, base='REVENUE', reason='Revisão', revision=0))
+            self.sale.refresh_from_db()
+            self.assertEqual(self.sale.tax_amount, 9)
+            url = reverse('sale_correct_cost', args=[self.sale.pk])
+            data = {'key': uuid4(), 'revision': self.sale.revision, 'reason': 'Ajustar CMV', 'sales_company': '2',
+                    f'cost_{self.sale.items.get().pk}': '12'}
+            preview = self.client.post(url, data)
+            self.assertEqual(self.client.post(url, dict(data, confirm=1,
+                preview_token=preview.context['preview_token'])).status_code, 302)
+            op = FinancialTitle.objects.get(sale=self.sale).operations.get()
+            self.client.post(reverse('agro_receive_reverse', args=[self.sale.pk, op.pk]),
+                             dict(sales_company=2, date=month, reason='Estorno'))
+            self.assertEqual(self.agro_report(parts='on')[2], original[2])
+            report = self.agro_report('full', month=month, parts='on')
+            sections = {s.title:s for s in report[2]}
+            self.assertEqual(sections['Recebimentos do período'].rows[-1][-2], -100)
+            self.assertEqual(sections['Parcelas em aberto'].rows[0][-2], 100)
+            self.assertEqual(sum(r[1] for r in sections['Conferência do líquido'].rows), 0)

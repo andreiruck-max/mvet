@@ -71,8 +71,8 @@ def cards(finance, indicators):
     amounts = [v for _,v in finance.rows]
     debt = amounts[-1]
     values = [('SALDO DEVEDOR A COMPENSAR' if debt else 'VALOR LÍQUIDO A PAGAR',debt or amounts[-2]),
-              ('PRINCIPAL RECEBIDO' if indicators.title == 'Movimento Agro' else 'RECEBIDO DOS CLIENTES',indicators.rows[1][1]),
-              ('LIBERAÇÕES' if indicators.title == 'Movimento Agro' else 'VENDAS DO PERÍODO',indicators.rows[0][1])]
+              ('RECEBIDO DOS CLIENTES',indicators.rows[1][1]),
+              ('VENDAS DO PERÍODO',indicators.rows[0][1])]
     cells = []
     style = [('VALIGN',(0,0),(-1,-1),'MIDDLE'),('LEFTPADDING',(0,0),(-1,-1),11),
              ('TOPPADDING',(0,0),(-1,-1),9),('BOTTOMPADDING',(0,0),(-1,-1),9)]
