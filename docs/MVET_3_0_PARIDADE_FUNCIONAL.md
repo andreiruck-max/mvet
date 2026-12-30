@@ -520,3 +520,20 @@ Planejamento, cotações e compras manuais permanecem no backlog da etapa.
 
 Regressão local da etapa com 230 testes aprovados em PostgreSQL isolado.
 Verificações do Django e da matriz sem erros e sem novas migrations.
+
+### Etapa 5 — Compras manuais da Agro (#284, ADR 0188)
+
+Referência 2.0 `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`. Base do 3.0
+`7a8fb801613f2b20df1678eff9693841c00caa91`. Mantidos os serviços de
+rateio e o livro financeiro. Origem manual independente do Bling.
+A lista permite pesquisar ambas as origens e exportar por titular.
+O Grupo não efetua compras. A matriz mapeia as transições para a ação
+protegida da Agro.
+
+ManualPurchaseTests cobre reenvio, edição incompleta, data inválida com
+rollback, recebimento direto e separado, baixa parcial, reversão, estoque,
+consumo, bonificação, segregação, precisão, filtros, PDF e Excel. A emissão de
+obrigações fiscais externas e a homologação com dados reais seguem pendentes.
+
+PostgreSQL isolado com 263 testes aprovados na seleção ampliada, incluindo
+os nove casos de ManualPurchaseTests. Matriz e verificações Django aprovadas.

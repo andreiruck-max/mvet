@@ -128,7 +128,7 @@ def _save_draft(*,actor,key,data,items,installments,company_id,purchase_id=None,
     items=[dict(product_id=i[0],quantity=i[1],unit_cost=i[2],moves_stock=True) if not isinstance(i,dict) else dict(i) for i in items]
     if purchase_id:
         originals = {i.pk:i for i in purchase.items.all()}
-        verified = {pk for pk,i in originals.items() if i.fiscal_components}
+        verified = {pk for pk,i in originals.items() if i.fiscal_components and not (company_id == 2 and purchase.source == 'manual')}
         seen = set()
         for item in items:
             pk = item.get('original_line')
@@ -425,7 +425,7 @@ def create_tax_obligation(*,actor,purchase_id,kind,counterparty,due_date,account
 
 
 def _cancel_agro_locked(order, actor, reason):
-    """The caller locks the Bling origin and the linked Agro purchase."""
+    """The caller locks the Agro purchase and, for imports, its Bling origin."""
     from apps.finance.models import FinancialTitle
     from apps.finance.services import _cancel_titles
     from apps.sales.supply_postings import require_unposted

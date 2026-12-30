@@ -215,3 +215,20 @@ Na Agro, o master pode filtrar por depósito, SKU ou nome, abrir as vendas de or
 Para simular o preço, selecionar a regra vigente da Mercadovet. Conferir os totais por linha e o resíduo de arredondamento. A consulta não emite NF, reserva estoque ou cria títulos. A transferência exige conferência separada com os valores reais da nota.
 
 Após a transferência, conferir na fornecedora o imposto da nota conforme a ADR 0125. Estornar o estoque não cancela a NF no Bling nem liquida duplicatas. A posição do grupo exibe a diferença interna remanescente e o valor sem essa diferença para quem pode consultar os custos dos dois CNPJs.
+
+## Compras manuais na Agro
+
+Em Compras → Compras da Agro, use Nova compra manual para compras externas.
+Selecione o fornecedor, o depósito e os itens. Para consumo, escolha a
+categoria da Agro. Sem competência preenchida vale a data da compra.
+Confira frete, descontos, tributos e parcelas antes de confirmar.
+
+Confirmar compra registra a obrigação. Receber registra a entrada física.
+Confirmar e receber executa as duas ações juntas. Notas só de consumo
+dispensam recebimento. A baixa parcial exige conta da Agro. Para cancelar
+após uma baixa, estorne o pagamento primeiro e informe o motivo.
+
+Os filtros da lista também definem os arquivos PDF e Excel. O relatório
+mostra uma linha por parcela e inclui compras sem parcelas. Notas do Bling
+continuam no fluxo próprio de conferência. ST e DIFAL externos entram no
+custo, mas a geração de seus títulos fiscais na Agro segue pendente.

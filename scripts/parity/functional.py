@@ -33,7 +33,14 @@ sales_sheet agro_sales_report
 dre agro_dre
 purchase_planning agro_purchase_planning
 purchase_payables agro_dashboard_payables
-purchases agro_dashboard_purchases
+purchases agro_purchases
+purchase_detail agro_purchase_detail
+purchase_edit agro_purchase_edit
+purchase_new agro_purchase_new
+purchase_confirm agro_purchase_action
+purchase_confirm_receive agro_purchase_action
+purchase_receive agro_purchase_action
+purchase_cancel agro_purchase_action
 suppliers agro_suppliers
 supplier_new agro_supplier_new
 supplier_edit agro_supplier_edit

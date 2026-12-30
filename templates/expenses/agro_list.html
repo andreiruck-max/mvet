@@ -35,6 +35,7 @@
 {% endif %}</td>{% endif %}<td>{{ row.competence|date:'d/m/Y' }}</td><td>{% firstof row.counterparty row.supplier '—' %}<br>
 {% if row.origin == 'Compra' %}
 {% if perms.core.operate_purchases and row.purchase.bling_import %}<a href="{% url 'bling_agro_review' 'compra' row.purchase.bling_import.pk %}">NF {{ row.purchase.document }} / {{ row.purchase.series }}</a>
+{% elif perms.core.operate_purchases or perms.core.view_purchase_reports %}<a href="{% url 'agro_purchase_detail' row.purchase.pk %}">NF {{ row.purchase.document }} / {{ row.purchase.series }}</a>
 {% else %}NF {{ row.purchase.document }} / {{ row.purchase.series }}{% endif %}
 {% else %}{{ row.origin }}{% endif %}</td>
 <td>{% if row.origin == 'Compra' %}{{ row.description }}{% else %}<a href="{% url 'agro_expense_detail' row.pk %}">{{ row.description }}</a>{% endif %}<br>{% with category=row.category_snapshot.path|last %}{{ category.code }} · {{ category.name|default:'A classificar' }}{% endwith %}</td>

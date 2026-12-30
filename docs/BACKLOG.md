@@ -745,6 +745,7 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 ### Etapa 5 — Compras e fornecedores
 
 - [x] Diretório compartilhado, edição protegida, consulta, preços, parcelas e resumo JSON da Agro (#283, ADR 0187).
-- [ ] Compras manuais externas da Agro, incluindo as restrições de origem, transições, reversões e exportação.
-- [ ] Conferir custos por item, impostos externos, notas mistas, bonificações e classificação de consumo no fluxo manual.
+- [x] Compras manuais externas da Agro, restrições de origem, transições, reversões e exportação (#284, ADR 0188).
+- [x] Testar compra mista, bonificação, consumo, frete e precisão fiscal na Agro (#284).
+- [ ] Concluir títulos fiscais externos de ST e DIFAL, conferir rateio por NCM e homologar correções de competência e classificação no fluxo manual.
 - [ ] Revisar vínculos de produtos, cotações e planejamento por fornecedor e empresa.

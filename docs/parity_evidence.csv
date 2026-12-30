@@ -8,7 +8,7 @@ rota.dashboard_api,Grupo,Parcialmente implementada,#274,IntercompanyTests.test_g
 rota.report_evolution,Grupo,Implementada,#275,IntercompanyTests.test_group_commercial,Comparação econômica e comercial com canal por titular
 rota.dashboard_order,Grupo,Implementada,#275,CompanyRegistryBrowser.test_personal_group_order,Ordem por usuário e navegador
 rota.purchase_payables,Agro 3.0,Parcialmente implementada,#275,AgroReviewTests.test_dashboard_purchase_sources,Detalhamento do cartão pelo período de vencimento
-rota.purchases,Agro 3.0,Parcialmente implementada,#275,AgroReviewTests.test_dashboard_purchase_sources,Detalhamento do cartão por data de compra
+rota.purchases,Agro 3.0,"Implementada, pendente de homologação",#275 e #284,ManualPurchaseTests.test_filtered_exports,Lista e exportações segregadas
 rota.sales,Agro 3.0,Implementada,#276,AgroReviewTests.test_agro_bling_register,Consulta das duas origens por empresa
 rota.sale_detail,Agro 3.0,Implementada,#276,ManualAgroTests.test_agro_register_permissions,Detalhe com permissões independentes
 rota.sale_result,Agro 3.0,Implementada,#276,ManualAgroTests.test_agro_register_permissions,Resultado sem CMV para leitura apenas de margem
@@ -33,3 +33,10 @@ rota.supplier_detail,Agro 3.0,"Implementada, pendente de homologação",#283,Agr
 rota.supplier_summary,Agro 3.0,"Implementada, pendente de homologação",#283,AgroReviewTests.test_agro_supplier_history,Resumo JSON após baixa parcial
 rota.supplier_new,Agro 3.0,"Implementada, pendente de homologação",#283,AgroReviewTests.test_agro_supplier_permissions,Criação com permissão da Agro
 rota.supplier_edit,Agro 3.0,Parcialmente implementada,#283,AgroReviewTests.test_agro_supplier_permissions,Edição compartilhada sem acesso às observações legadas
+rota.purchase_new,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_scope,Entrada manual por titular
+rota.purchase_edit,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_precision_and_partial,Edição com preço fiscal e preservação de parcelas
+rota.purchase_detail,Agro 3.0,Parcialmente implementada,#284,ManualPurchaseTests.test_direct_and_reverse,Itens e histórico sem geração dos títulos fiscais externos
+rota.purchase_confirm,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_consumption_no_stock,Obrigação sem entrada de consumo no estoque
+rota.purchase_receive,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_precision_and_partial,Recebimento após confirmação
+rota.purchase_confirm_receive,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_direct_and_reverse,Recebimento atômico com rollback
+rota.purchase_cancel,Agro 3.0,Parcialmente implementada,#284,ManualPurchaseTests.test_precision_and_partial,Cancelamento após estorno da baixa em compra confirmada

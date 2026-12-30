@@ -12,7 +12,18 @@ def current_installments(*, company_id=1):
     return PurchaseInstallment.objects.filter(company_id=_require_owner(company_id)).annotate(current_due_date=Coalesce('financial_title__due_date','due_date'))
 
 def purchases(data, *, company_id=1):
-    rows=owned_purchases(company_id=company_id).select_related('supplier','location')
+    return filter_purchases(data, owned_purchases(company_id=company_id), current_installments(company_id=company_id))
+
+
+def agro_purchases(data):
+    terms = PurchaseInstallment.objects.filter(company_id=2, purchase__company_id=2).filter(
+        Q(financial_title__isnull=True) | Q(financial_title__company_id=2)
+    ).annotate(current_due_date=Coalesce('financial_title__due_date', 'due_date'))
+    return filter_purchases(data, Purchase.objects.filter(company_id=2), terms), terms
+
+
+def filter_purchases(data, orders, terms):
+    rows=orders.select_related('supplier','location')
     if data.get('q'):
         q=data['q'];rows=rows.filter(Q(document__icontains=q)|Q(items__sku_snapshot__icontains=q)|Q(items__name_snapshot__icontains=q)|Q(items__product__sku__icontains=q)|Q(items__product__name__icontains=q)).distinct()
     for field in ['supplier','location','status']:
@@ -28,7 +39,7 @@ def purchases(data, *, company_id=1):
     if end:rows=rows.filter(date__lte=end)
     # A single installment must satisfy the complete due/status filter.
     if data.get('due_start') or data.get('due_end') or data.get('pending'):
-        installments=current_installments(company_id=company_id)
+        installments=terms
         if data.get('due_start'):installments=installments.filter(current_due_date__gte=data['due_start'])
         if data.get('due_end'):installments=installments.filter(current_due_date__lte=data['due_end'])
         if data.get('pending'):installments=installments.filter(status='PENDING',purchase__status__in=['ORDERED','RECEIVED'])
