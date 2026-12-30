@@ -10,7 +10,7 @@
  function total(){
   if(form.elements.namedItem('acquisition_kind')?.value==='BONUS')return 0n;
   let sum=0n;const count=Number(form.elements.namedItem('form-TOTAL_FORMS').value);
-  for(let i=0;i<count;i++){if(form.elements.namedItem(`form-${i}-DELETE`)?.checked)continue;const gross=(value(`form-${i}-quantity`,4)*value(`form-${i}-unit_cost`,6)+50000000n)/100000000n;const discount=value(`form-${i}-discount`,2);if(discount>gross)throw new Error();sum+=gross-discount+value(`form-${i}-ipi`,2)+value(`form-${i}-invoice_st`,2)+value(`form-${i}-invoice_other_tax`,2);}
+  for(let i=0;i<count;i++){if(form.elements.namedItem(`form-${i}-DELETE`)?.checked)continue;const gross=(value(`form-${i}-quantity`,4)*value(`form-${i}-unit_cost`,10)+500000000000n)/1000000000000n;const discount=value(`form-${i}-discount`,2);if(discount>gross)throw new Error();sum+=gross-discount+value(`form-${i}-ipi`,2)+value(`form-${i}-invoice_st`,2)+value(`form-${i}-invoice_other_tax`,2);}
   return sum-value('discount',2)+value('freight',2)+value('other_costs',2);
  }
  function update(){try{

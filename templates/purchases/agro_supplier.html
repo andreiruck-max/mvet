@@ -25,7 +25,7 @@
 <div class="panel table-wrap"><table>
 <thead><tr><th>Data</th><th>Documento</th><th>Situação</th><th>Total</th></tr></thead>
 <tbody>{% for row in orders %}
-<tr><td>{{ row.date|date:"d/m/Y" }}</td><td>{{ row.document }} {{ row.series }}</td>
+<tr><td>{{ row.date|date:"d/m/Y" }}</td><td><a href="{% url 'agro_purchase_detail' row.pk %}">{{ row.document }} {{ row.series }}</a></td>
 <td>{{ row.get_status_display }}</td><td>R$ {{ row.total|floatformat:2 }}</td></tr>
 {% empty %}<tr><td colspan="4">Nenhuma compra.</td></tr>{% endfor %}</tbody></table></div>
 {% include 'purchases/agro_pages.html' with page=orders key='orders' %}

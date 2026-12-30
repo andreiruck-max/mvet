@@ -185,3 +185,12 @@ saldo em aberto no formato do resumo original. Ver ADR 0187. Reproduzir
 com `python manage.py test apps.integrations.test_agro_review -k test_agro_supplier`
 em laboratório isolado. Sem migration. O fluxo manual externo ainda precisa
 de compatibilização das restrições de origem e dos serviços de estoque.
+
+### Etapa 5 — Compras externas manuais (#284)
+
+ADR 0188 e migration purchases 0025. Em laboratório sem rede Bling,
+executar `python manage.py test apps.purchases.test_agro_manual`.
+Conferir também os testes de importação, baixas, estornos, exportações e
+compatibilidade histórica. A compra manual usa as ações da Agro e mantém
+as restrições das rotas originais. Não habilitar pagamentos automáticos
+ou importações reais em laboratório.

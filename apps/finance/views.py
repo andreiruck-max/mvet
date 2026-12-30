@@ -447,7 +447,8 @@ def agro_payment_title(request, pk):
     services.require_payment_context(request.user, 2)
     return get_object_or_404(Title, Q(source='manual') | Q(source='group_invoice') | Q(source='expense', expense__company_id=2) | Q(
         source='purchase', purchase_installment__purchase__status__in=('ORDERED', 'RECEIVED'),
-        purchase_installment__purchase__source='bling'), company_id=2, pk=pk)
+        purchase_installment__purchase__source__in=('bling', 'manual'), purchase_installment__company_id=2,
+        purchase_installment__purchase__company_id=2), company_id=2, pk=pk)
 
 
 @login_required

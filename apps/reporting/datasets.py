@@ -78,6 +78,10 @@ def build(kind, user, query):
     if kind == 'titles' and user.has_perm('core.view_finance'): pass
     else: require(user,'core.'+permissions[kind])
     d = {}
+    agro_orders = False
+    if kind == 'purchases':
+        from .dashboard_scope import dashboard_company
+        agro_orders = dashboard_company(user) == 2
     if kind == 'expenses':
         from apps.expenses.selectors import list_filters
         query = list_filters(query)
@@ -86,6 +90,8 @@ def build(kind, user, query):
             from .dashboard_scope import dashboard_company
             company_id = dashboard_company(user)
             form = forms.DashboardPeriodForm(query or {'period':'month'}, company_id=company_id)
+        elif agro_orders:
+            form = form_class(query)
         else:
             form = form_class(query or {'period':'future' if kind == 'payables' else 'month'})
         if not form.is_valid(): raise ValidationError('; '.join(f'{key}: {", ".join(errors)}' for key,errors in form.errors.items()))
@@ -165,19 +171,24 @@ def build(kind, user, query):
     elif kind in ('purchases','payables'):
         from apps.purchases.selectors import purchases, current_installments
         if kind == 'purchases':
-            ids = bound(purchases(d)).values('pk')
-            rows = current_installments().filter(purchase_id__in=ids).select_related('purchase__supplier','financial_title').prefetch_related('purchase__items__product','purchase__installments')
+            if agro_orders:
+                from apps.purchases.selectors import agro_purchases
+                orders, terms = agro_purchases(d)
+            else:
+                orders, terms = purchases(d), current_installments()
+            ids = bound(orders).values('pk')
+            rows = terms.filter(purchase_id__in=ids).select_related('purchase__supplier','financial_title').prefetch_related('purchase__items__product','purchase__installments')
         else:
             rows = current_installments().filter(pk__in=bound(selectors.payables(d)).values('purchase_installment_id')).select_related('purchase__supplier','financial_title').prefetch_related('purchase__items__product','purchase__installments')
         result = Dataset('Compras',['DATA COMPRA','NF','FORNECEDOR','PARCELA','VCTO','VALOR','PRODUTOS','SITUAÇÃO','PENDENTE'],[],'Uma linha por parcela; não somar o valor total da compra repetidamente.')
         commitments=dict(bound(selectors.payables(d)).values_list('purchase_installment_id','commitment')) if kind=='payables' else {}
         for i in bound(rows).order_by('current_due_date','pk'):
-            p=i.purchase; result.rows.append([p.date,p.document,str(p.supplier),f'{i.number}/{len(p.installments.all())}',i.effective_due_date,i.effective_amount,' + '.join(f'{j.quantity} × {j.name_snapshot or j.product.name}' for j in p.items.all()),i.display_status,commitments.get(i.pk,i.remaining)])
+            p=i.purchase; result.rows.append([p.date,p.document,str(p.supplier),f'{i.number}/{len(p.installments.all())}',i.effective_due_date,i.effective_amount,' + '.join(f'{j.quantity} × {j.name_snapshot or j.product.name}' for j in p.items.all()),i.display_status,0 if agro_orders and i.status=='CANCELLED' else commitments.get(i.pk,i.remaining)])
         if kind=='payables':
             result.headers[-1]='COMPROMISSO'
             result.notes+=' Inclui baixas de hoje e futuras; pagamentos anteriores a hoje são retirados dos compromissos.'
         if kind=='purchases':
-            for p in purchases(d).filter(installments__isnull=True).prefetch_related('items__product'):
+            for p in orders.filter(installments__isnull=True).prefetch_related('items__product'):
                 result.rows.append([p.date,p.document,str(p.supplier),'Sem parcelas',None,p.total,' + '.join(f'{j.quantity} × {j.name_snapshot or j.product.name}' for j in p.items.all()),p.get_status_display(),None])
             if len(result.rows)>10000: raise ValidationError('Reduza os filtros (máximo 10.000 linhas).')
     else:

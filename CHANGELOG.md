@@ -825,3 +825,5 @@ lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sal
 30/12/2026 — MVet 3.0. Demonstrativos da Agro com fechamento, recebimentos por parcela ou venda, previsão e recuperação de custos e impostos por competência. ADR 0186.
 
 30/12/2026 — MVet 3.0. Fornecedores na Agro com consulta comercial por empresa e edição protegida do cadastro compartilhado. ADR 0187.
+
+30/12/2026 — MVet 3.0. Compras manuais externas da Agro com parcelamento, entrada, estornos, pesquisa e exportação. ADR 0188.

@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Compra {{ p.document }} · MVet Agro{% endblock %}
+{% block content %}
+<a href="{% url 'agro_purchases' %}">Compras da Agro</a>
+<h1>{{ p.document }} {{ p.series }} · {{ p.supplier }}</h1>
+<p>{{ p.date|date:"d/m/Y" }} · {{ p.location }} · {{ p.get_acquisition_kind_display }} · {{ p.get_status_display }}</p>
+<section class="panel">
+<dl class="sale-values">
+<dt>Nota</dt><dd>R$ {{ p.total|floatformat:2 }}</dd>
+<dt>Desconto geral</dt><dd>R$ {{ p.discount|floatformat:2 }}</dd>
+<dt>Frete na nota</dt><dd>R$ {{ p.freight|floatformat:2 }}</dd>
+<dt>Frete externo</dt><dd>R$ {{ p.external_freight|floatformat:2 }}</dd>
+<dt>Outras despesas</dt><dd>R$ {{ p.other_costs|floatformat:2 }}</dd>
+<dt>Tributos externos</dt><dd>R$ {{ p.external_tax_total|floatformat:2 }}</dd>
+</dl>
+{% if p.external_tax_total %}<p>Os tributos externos compõem o custo. Não são lançados como títulos nesta tela.</p>{% endif %}
+{{ p.notes|linebreaks }}
+</section>
+<h2>Itens</h2>
+<div class="panel table-wrap"><table><thead><tr><th>Item</th><th>Destino</th><th>Quantidade</th><th>Unitário</th><th>Subtotal</th><th>Desconto</th><th>IPI</th><th>ST externa</th><th>DIFAL</th><th>Total com rateio</th></tr></thead>
+<tbody>{% for i in items %}<tr><td>{{ i.sku_snapshot }} {{ i.name_snapshot }}<small>{{ i.ncm }}</small></td>
+<td>{% if i.moves_stock %}Estoque{% else %}{% if i.expense_override %}{{ i.expense_override.category }} · {{ i.expense_override.competence|date:"d/m/Y" }}{% else %}{{ i.category }} · {{ i.expense_date|date:"d/m/Y" }}{% endif %}
+{% if request.user.is_superuser and p.status != 'DRAFT' and p.status != 'CANCELLED' %}<a href="{% url 'agro_expense_edit' i.pk %}">Corrigir classificação</a>{% endif %}{% endif %}</td>
+<td>{{ i.quantity|floatformat:4 }}</td><td>{{ i.fiscal_components.fiscal_price|default:i.unit_cost|floatformat:"-10" }}</td>
+<td>{{ i.subtotal }}</td><td>{{ i.discount }}</td><td>{{ i.ipi }}</td><td>{{ i.st }}</td><td>{{ i.difal }}</td>
+<td>{% if i.moves_stock %}{{ i.allocated_total }}{% else %}{{ i.nonstock_total }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+<h2>Parcelas do fornecedor</h2>
+<div class="panel table-wrap"><table><thead><tr><th>Parcela</th><th>Vencimento</th><th>Valor</th><th>Situação</th><th>Saldo</th></tr></thead>
+<tbody>{% for t in terms %}<tr><td>{{ t.number }}</td><td>{{ t.effective_due_date|date:"d/m/Y" }}</td><td>{{ t.effective_amount }}</td>
+<td>{{ t.display_status }}</td><td>{% if t.status != 'CANCELLED' %}{{ t.remaining }}
+{% if t.financial_title and perms.core.view_finance and perms.core.operate_finance and perms.core.pay_titles %}<a href="{% url 'agro_payment' t.financial_title.pk %}">{% if t.remaining %}Pagar{% else %}Ver pagamento{% endif %}</a>{% endif %}
+{% else %}—{% endif %}</td></tr>{% empty %}<tr><td colspan="5">Sem parcelas.</td></tr>{% endfor %}</tbody></table></div>
+<p>Cadastro por {{ p.created_by }} · Revisão {{ p.revision }}</p>
+{% if p.confirmed_at %}<p>Confirmação por {{ p.confirmed_by }} em {{ p.confirmed_at }}</p>{% endif %}
+{% if p.received_at %}<p>Recebimento por {{ p.received_by }} em {{ p.received_date }}</p>{% endif %}
+{% if p.cancelled_at %}<p>Cancelamento por {{ p.cancelled_by }} em {{ p.cancelled_at }} · {{ p.cancellation_reason }}</p>{% endif %}
+{% if perms.core.operate_purchases %}
+{% if p.source == 'bling' and p.bling_import %}<a class="button" href="{% url 'bling_agro_review' 'compra' p.bling_import.pk %}">Conferir no Bling</a>
+{% elif p.source == 'manual' and p.status != 'CANCELLED' %}
+<form class="panel" action="{% url 'agro_purchase_action' p.pk %}" method="post">{% csrf_token %}
+<input type="hidden" name="purchase_company" value="2"><input type="hidden" name="revision" value="{{ p.revision }}">
+{% if p.status == 'DRAFT' %}
+<a class="button" href="{% url 'agro_purchase_edit' p.pk %}">Editar rascunho</a>
+{% if perms.core.confirm_purchases %}<button name="action" value="confirm">Confirmar compra</button>
+{% if stock and perms.core.receive_purchases %}{{ receive.date.as_field_group }}<button name="action" value="direct">Confirmar e receber</button>{% endif %}{% endif %}
+{% else %}
+{% if p.status == 'ORDERED' and stock and perms.core.receive_purchases %}{{ receive.date.as_field_group }}<button name="action" value="receive">Receber</button>{% endif %}
+{% if perms.core.cancel_purchases %}<label>Motivo do cancelamento<input name="reason" maxlength="500"></label><button name="action" value="cancel">Cancelar compra</button>{% endif %}
+{% endif %}</form>
+{% endif %}{% endif %}
+{% endblock %}
