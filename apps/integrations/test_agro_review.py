@@ -1701,3 +1701,89 @@ class AgroReviewTests(Fixture, TestCase):
         plan.sale.refresh_from_db()
         self.assertEqual((plan.sale.commission, plan.contract.fixed_total), (0, 0))
         self.assertEqual(str(plan.rule.fixed_total), '4.25')
+
+    def test_agro_supplier_history(self):
+        from decimal import Decimal
+        from apps.purchases.models import PurchaseInstallment
+        url, data = self.receipt_data()
+        order = Purchase.objects.get()
+        supplier = order.supplier
+        supplier.notes = 'Condição privada'
+        supplier.save()
+        other = Purchase.objects.create(company_id=1, supplier=supplier, created_by=self.actor,
+            document='Documento privado', date=order.date, status='DRAFT',
+            location=order.location, total=500, products_total=500)
+        PurchaseInstallment.objects.create(purchase=other, number=1, due_date=order.date, amount=500)
+        other.status = 'ORDERED'
+        other.save(update_fields=['status'])
+        detail = reverse('agro_supplier_detail', args=[supplier.pk])
+        api = reverse('agro_supplier_summary', args=[supplier.pk])
+        listing = reverse('agro_suppliers')
+        self.assertContains(self.client.get(listing, {'q':supplier.document}), detail)
+        self.assertNotContains(self.client.get(listing, {'q':'inexistente'}), detail)
+        response = self.client.get(detail, {'company_id':1})
+        self.assertNotContains(response, 'Documento privado')
+        self.assertNotContains(response, 'Condição privada')
+        self.assertEqual(len(response.context['prices']), 0)
+        self.assertEqual(len(response.context['outstanding']), 2)
+        self.assertEqual(response.context['summary']['total'], order.total)
+        totals = self.client.get(api, {'company_id':1}).json()
+        self.assertEqual(totals['count'], '1')
+        self.assertEqual(Decimal(totals['outstanding']), 100)
+        self.client.post(url, data)
+        self.assertEqual(len(self.client.get(detail).context['prices']), order.items.count())
+        self.assertEqual(self.client.get(api).json(), totals)
+        from uuid import uuid4
+        from apps.finance.models import FinancialAccount
+        title = FinancialTitle.objects.filter(company_id=2).first()
+        account = FinancialAccount.objects.create(company_id=2, name='Conta teste', kind='BANK', opening_date=title.date)
+        self.client.post(reverse('agro_payment', args=[title.pk]), dict(key=uuid4(), revision=title.revision,
+            account=account.pk, date=title.date, principal='15', actual='15', discount='0', interest='0'))
+        self.assertEqual(Decimal(self.client.get(api).json()['outstanding']), 85)
+        self.assertEqual(sum(t.remaining for t in self.client.get(detail).context['outstanding']), 85)
+        for selection in ('1','group'):
+            self.select(selection)
+            for path in (listing, detail, api, reverse('agro_supplier_new'),
+                         reverse('agro_supplier_edit', args=[supplier.pk])):
+                self.assertEqual(self.client.get(path).status_code, 403)
+
+    def test_agro_supplier_permissions(self):
+        from django.contrib.auth import get_user_model
+        from apps.accounts.models import UserCompanyAccess
+        from apps.purchases.models import Supplier
+        user = get_user_model().objects.create_user('comprador-agro')
+        grant = UserCompanyAccess.objects.create(user=user, company_id=2, rules={'core.operate_purchases': True})
+        self.client.force_login(user)
+        self.select('2')
+        create = reverse('agro_supplier_new')
+        data = dict(supplier_company='2', legal_name='Fornecedor local', active='on',
+                    document='12.345.678/0001-11', notes='Não importar')
+        self.assertEqual(self.client.post(create, data).status_code, 403)
+        grant.rules['core.manage_suppliers'] = True
+        grant.save()
+        self.assertEqual(self.client.post(create, dict(data, supplier_company='1')).status_code, 403)
+        result = self.client.post(create, data)
+        supplier = Supplier.objects.get(document='12345678000111')
+        self.assertEqual(supplier.notes, '')
+        detail = reverse('agro_supplier_detail', args=[supplier.pk])
+        edit = reverse('agro_supplier_edit', args=[supplier.pk])
+        api = reverse('agro_supplier_summary', args=[supplier.pk])
+        self.assertRedirects(result, detail)
+        self.assertNotContains(self.client.get(detail), 'Ticket médio')
+        self.assertEqual(self.client.get(api).status_code, 403)
+        self.assertEqual(self.client.post(edit, data).status_code, 403)
+        UserCompanyAccess.objects.create(user=user, company_id=1, rules=grant.rules)
+        supplier.notes = 'Termos privados'
+        supplier.save()
+        self.assertNotContains(self.client.get(edit), 'Termos privados')
+        self.assertRedirects(self.client.post(edit, dict(data, legal_name='Novo nome')), detail)
+        supplier.refresh_from_db()
+        self.assertEqual((supplier.legal_name, supplier.notes), ('Novo nome','Termos privados'))
+        grant.rules = {'core.view_purchase_reports': True}
+        grant.save()
+        self.assertContains(self.client.get(detail), 'Ticket médio')
+        self.assertEqual(self.client.get(api).status_code, 200)
+        self.assertEqual(self.client.get(edit).status_code, 403)
+        grant.active = False
+        grant.save()
+        self.assertEqual(self.client.get(api).status_code, 403)

@@ -22,9 +22,10 @@
 {% if user.is_superuser %}<a href="{% url 'inventory_reconcile' %}">Conciliar inventário</a>
 <a href="{% url 'bling_stock_comparison' %}">Conferir com Bling</a>
 <a href="{% url 'stock_pricing' %}">Markup geral</a>{% endif %}</details>{% endif %}
-{% if show_agro_intake or show_agro_planning %}
+{% if show_agro_intake or show_agro_planning or show_agro_suppliers %}
 <details class="nav-submenu" data-menu="purchases"><summary>Compras</summary>
 {% if user.is_superuser %}<a href="{% url 'agro_needs' %}">Faltas da Agro</a>{% endif %}
+{% if show_agro_suppliers %}<a href="{% url 'agro_suppliers' %}">Fornecedores</a>{% endif %}
 {% if show_agro_planning %}<a href="{% url 'agro_purchase_planning' %}">Planejar compra</a>{% endif %}
 {% if show_agro_intake %}<a href="{% url 'bling_purchase_queue' %}">Conferir entradas do Bling</a>
 <a href="{% url 'agro_invoice_intake' %}">Importar NF-e da Mercadovet</a>{% endif %}

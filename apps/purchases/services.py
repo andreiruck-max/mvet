@@ -67,10 +67,17 @@ def validate_schedule(purchase):
 def save_supplier(*,actor,data,pk=None):
     _require_owner(1, actor)
     require(actor,'core.manage_suppliers')
-    require(actor,'core.operate_purchases');domain_lock()
+    require(actor,'core.operate_purchases')
+    return _save_directory_entry(actor, data, pk)
+
+
+def _save_directory_entry(actor, data, pk, *, shared=False):
+    domain_lock()
     obj=Supplier.objects.select_for_update().get(pk=pk) if pk else Supplier()
     before={k:str(getattr(obj,k)) for k in data}
     allowed={'legal_name','trade_name','document','contact','phone','email','notes','active'}
+    if shared:
+        allowed.remove('notes')
     if set(data)-allowed:raise ValidationError('Campo de fornecedor inválido.')
     for key,value in data.items():setattr(obj,key,value)
     obj.document=''.join(c for c in obj.document if c not in './- ')

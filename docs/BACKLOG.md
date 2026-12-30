@@ -741,3 +741,10 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Vínculo de títulos da Agro, baixas, estornos e compensações em várias competências (#281, ADR 0185).
 - [x] Comparar os três modelos em cenários sintéticos e conferir o layout de referência (#282, ADR 0186).
 - [ ] Homologar com base histórica somente após autorização e validação da migração.
+
+### Etapa 5 — Compras e fornecedores
+
+- [x] Diretório compartilhado, edição protegida, consulta, preços, parcelas e resumo JSON da Agro (#283, ADR 0187).
+- [ ] Compras manuais externas da Agro, incluindo as restrições de origem, transições, reversões e exportação.
+- [ ] Conferir custos por item, impostos externos, notas mistas, bonificações e classificação de consumo no fluxo manual.
+- [ ] Revisar vínculos de produtos, cotações e planejamento por fornecedor e empresa.

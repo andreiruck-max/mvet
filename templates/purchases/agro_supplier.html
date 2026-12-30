@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Fornecedor · MVet Agro{% endblock %}
+{% block content %}
+<a href="{% url 'agro_suppliers' %}">Fornecedores</a>
+<div class="page-heading">
+  <div><p class="eyebrow">Cadastro compartilhado · {{ supplier.active|yesno:"Ativo,Inativo" }}</p>
+    <h1>{{ supplier }}</h1><p>{{ supplier.legal_name }} · {{ supplier.document|default:"Documento não informado" }}</p>
+    <p>{{ supplier.contact }} {{ supplier.phone }} {{ supplier.email }}</p>
+  </div>
+  {% if can_edit %}<a class="button" href="{% url 'agro_supplier_edit' supplier.pk %}">Editar fornecedor</a>{% endif %}
+</div>
+{% if reports %}
+<section class="panel">
+  <h2>Compras da MVet Agro</h2>
+  <p class="muted">O resumo considera as compras confirmadas e recebidas.</p>
+  <dl class="sale-values">
+    <dt>Total comprado</dt><dd>R$ {{ summary.total|default_if_none:0|floatformat:2 }}</dd>
+    <dt>Compras</dt><dd>{{ summary.count }}</dd>
+    <dt>Ticket médio</dt><dd>R$ {{ summary.average|default_if_none:0|floatformat:2 }}</dd>
+    <dt>Última compra</dt><dd>{{ summary.last|date:"d/m/Y"|default:"—" }}</dd>
+    <dt>Parcelas em aberto</dt><dd>R$ {{ summary.outstanding|default_if_none:0|floatformat:2 }}</dd>
+  </dl>
+</section>
+<h2>Histórico de compras</h2>
+<div class="panel table-wrap"><table>
+<thead><tr><th>Data</th><th>Documento</th><th>Situação</th><th>Total</th></tr></thead>
+<tbody>{% for row in orders %}
+<tr><td>{{ row.date|date:"d/m/Y" }}</td><td>{{ row.document }} {{ row.series }}</td>
+<td>{{ row.get_status_display }}</td><td>R$ {{ row.total|floatformat:2 }}</td></tr>
+{% empty %}<tr><td colspan="4">Nenhuma compra.</td></tr>{% endfor %}</tbody></table></div>
+{% include 'purchases/agro_pages.html' with page=orders key='orders' %}
+<h2>Preços recebidos</h2>
+<div class="panel table-wrap"><table>
+<thead><tr><th>Recebimento</th><th>Documento</th><th>Produto</th><th>Quantidade</th><th>Unitário</th><th>Custo com rateio</th></tr></thead>
+<tbody>{% for item in prices %}
+<tr><td>{{ item.purchase.received_date|date:"d/m/Y" }}</td><td>{{ item.purchase.document }}</td>
+<td>{{ item.sku_snapshot }} · {{ item.name_snapshot }}</td><td>{{ item.quantity|floatformat:4 }}</td>
+<td>R$ {{ item.unit_cost|floatformat:"-10" }}</td><td>R$ {{ item.landed_unit_cost|floatformat:6 }}</td></tr>
+{% empty %}<tr><td colspan="6">Nenhum recebimento.</td></tr>{% endfor %}</tbody></table></div>
+{% include 'purchases/agro_pages.html' with page=prices key='prices' %}
+<h2>Parcelas abertas</h2>
+<div class="panel table-wrap"><table>
+<thead><tr><th>Vencimento</th><th>Documento</th><th>Parcela</th><th>Saldo pendente</th><th>Situação</th></tr></thead>
+<tbody>{% for term in outstanding %}
+<tr><td>{{ term.effective_due_date|date:"d/m/Y" }}
+{% if term.due_date != term.effective_due_date %}<small>Original {{ term.due_date|date:"d/m/Y" }}</small>{% endif %}</td>
+<td>{{ term.purchase.document }}</td><td>{{ term.number }}</td><td>R$ {{ term.remaining|floatformat:2 }}</td><td>{{ term.display_status }}</td></tr>
+{% empty %}<tr><td colspan="5">Nenhuma parcela aberta.</td></tr>{% endfor %}</tbody></table></div>
+{% include 'purchases/agro_pages.html' with page=outstanding key='outstanding' %}
+{% endif %}
+{% endblock %}

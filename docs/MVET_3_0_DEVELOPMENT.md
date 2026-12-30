@@ -176,3 +176,12 @@ ADR 0186. Sem migration. Para reproduzir em PostgreSQL isolado, executar
 Conferir os três tipos em PDF e Excel, inclusive após uma revisão tributária.
 Comparar o saldo com o livro e o principal com as baixas efetivas. Na Agro
 não há rateio do pagamento do parceiro por nota.
+
+### Etapa 5 — Fornecedores (#283)
+
+Compras → Fornecedores na Agro. A rota agro_supplier_summary exige a
+permissão de relatório e retorna total, contagem, última compra, média e
+saldo em aberto no formato do resumo original. Ver ADR 0187. Reproduzir
+com `python manage.py test apps.integrations.test_agro_review -k test_agro_supplier`
+em laboratório isolado. Sem migration. O fluxo manual externo ainda precisa
+de compatibilização das restrições de origem e dos serviços de estoque.
