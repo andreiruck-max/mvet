@@ -6,17 +6,50 @@
 <a class="button" href="{% url 'inventory_reconcile' %}">Conciliar inventário</a>
 <a class="button" href="{% url 'bling_stock_comparison' %}">Conferir com Bling</a>
 <a class="button" href="{% url 'stock_pricing' %}">Markup geral</a></div>{% endif %}</header>
+{% include 'reporting/export_buttons.html' with kind='stock' allowed=perms.core.export_stock %}
+<nav class="actions">
+{% if perms.core.operate_stock %}
+{% if perms.core.manage_products %}<a class="button" href="{% url 'product_new' %}">Novo produto</a>{% endif %}
+<a class="button" href="{% url 'operations' %}">Histórico de movimentos</a>
+<a class="button" href="{% url 'operation_new' %}">Novo movimento</a>
+{% if perms.core.transfer_stock %}<a class="button" href="{% url 'transfer_batch' %}?location={{ location.pk|unlocalize }}">Transferir vários produtos</a>{% endif %}
+{% endif %}
+{% if can_catalog %}
+<a class="button" href="{% url 'named' 'locais' %}">Depósitos</a>
+<a class="button" href="{% url 'named' 'marcas' %}">Marcas</a>
+<a class="button" href="{% url 'named' 'categorias' %}">Categorias</a>
+{% endif %}
+</nav>
+{% if show_costs %}<section class="card">
+<h2>Valor total da Agro · R$ {{ stock_total|floatformat:"2g" }}</h2>
+<p>Todos os produtos físicos, inclusive inativos, sem aplicar os filtros.</p>
+{% for row in stock_totals %}<span>{{ row.location }} · R$ {{ row.value|floatformat:"2g" }}</span>{% if not forloop.last %} · {% endif %}{% endfor %}
+</section>{% endif %}
 <form class="filters card" method="get">
 <label>Depósito<select name="location">{% for loc in locations %}<option value="{{ loc.pk|unlocalize }}"{% if loc == location %} selected{% endif %}>{{ loc }}</option>{% endfor %}</select></label>
-<label>SKU ou nome<input name="q" value="{{ request.GET.q }}"></label><button class="primary">Consultar</button></form>
-<p>Saldo do depósito selecionado. {% if retail %}Preço de venda calculado com o custo da Agro em {{ retail }}, salvo preço fixo.{% else %}Configure o depósito de referência para consultar preços.{% endif %}</p>
+<label>SKU ou nome<input name="q" value="{{ request.GET.q }}"></label>
+<label>Marca<select name="brand"><option value="">Todas</option>
+{% for brand in brands %}<option value="{{ brand.pk|unlocalize }}"{% if request.GET.brand == brand.pk|stringformat:'d' %} selected{% endif %}>{{ brand }}</option>{% endfor %}</select></label>
+<label>Categoria<select name="category"><option value="">Todas</option>
+{% for category in categories %}<option value="{{ category.pk|unlocalize }}"{% if request.GET.category == category.pk|stringformat:'d' %} selected{% endif %}>{{ category }}</option>{% endfor %}</select></label>
+<label>Unidade<select name="unit"><option value="">Todas</option>
+{% for unit in units %}<option{% if request.GET.unit == unit %} selected{% endif %}>{{ unit }}</option>{% endfor %}</select></label>
+<label>Tipo<select name="kind"><option value="">Todos</option>
+<option value="SIMPLE"{% if request.GET.kind == 'SIMPLE' %} selected{% endif %}>Produtos</option>
+<option value="KIT"{% if request.GET.kind == 'KIT' %} selected{% endif %}>Kits</option></select></label>
+<label>Situação<select name="status"><option value="active">Ativos</option><option value="all" {% if request.GET.status == 'all' %}selected{% endif %}>Todos</option><option value="inactive" {% if request.GET.status == 'inactive' %}selected{% endif %}>Inativos</option></select></label>
+<label>Ordenar<select name="sort"><option value="name" {% if request.GET.sort == 'name' %}selected{% endif %}>Nome</option><option value="sku" {% if not request.GET.sort or request.GET.sort == 'sku' %}selected{% endif %}>SKU</option><option value="quantity" {% if request.GET.sort == 'quantity' %}selected{% endif %}>Menor estoque</option><option value="-quantity" {% if request.GET.sort == '-quantity' %}selected{% endif %}>Maior estoque</option></select></label>
+<input type="hidden" name="positive" value="0"><label class="check"><input type="checkbox" name="positive" value="1" {% if request.GET.positive == '1' %}checked{% endif %}> Com saldo</label>
+<label class="check"><input type="checkbox" name="low" value="1" {% if request.GET.low %}checked{% endif %}> No mínimo</label><button class="primary">Filtrar</button><a href="{% url 'agro_inventory' %}?location={{ location.pk|default:'' }}">Limpar</a></form>
+<p>Saldo do depósito selecionado. Kits mostram a disponibilidade pelos componentes e não somam valor ao estoque. {% if retail %}Preço de venda calculado com o custo da Agro em {{ retail }}, salvo preço fixo.{% else %}Configure o depósito de referência para consultar preços.{% endif %}</p>
 <div class="card table-wrap"><table><thead><tr><th>SKU</th><th>Produto</th><th>Saldo</th><th>Mínimo</th>
-{% if show_costs %}<th>Custo médio</th>{% endif %}<th>Preço de venda</th>{% if can_count %}<th>Ações</th>{% endif %}</tr></thead>
-<tbody>{% for item in page %}<tr><td data-label="SKU">{{ item.sku }}</td><td data-label="Produto">{{ item.name }}</td>
+{% if show_costs %}<th>Custo médio</th><th>Valor no depósito</th>{% endif %}<th>Preço de venda</th>{% if can_count %}<th>Ações</th>{% endif %}</tr></thead>
+<tbody>{% for item in page %}<tr><td data-label="SKU">{{ item.sku }}</td><td data-label="Produto"><a href="{% url 'product_detail' item.pk %}?next={{ request.get_full_path|urlencode }}">{{ item.name }}</a>{% if item.kind == 'KIT' %} · Kit virtual{% endif %}{% if not item.active %} · Inativo{% endif %}</td>
 <td data-label="Saldo">{{ item.stock_quantity|floatformat:'4g' }} {{ item.unit }}</td><td data-label="Mínimo">{{ item.commercial_minimum|floatformat:'4g' }}</td>
-{% if show_costs %}<td data-label="Custo médio">R$ {{ item.stock_cost|floatformat:6 }}</td>{% endif %}
+{% if show_costs %}<td data-label="Custo médio">R$ {{ item.stock_cost|floatformat:6 }}</td>
+<td data-label="Valor no depósito">{% if item.kind == 'KIT' %}—{% else %}R$ {{ item.stock_value|floatformat:"2g" }}{% endif %}</td>{% endif %}
 <td data-label="Preço de venda">{% if item.list_price != None %}R$ {{ item.list_price|floatformat:2 }}{% else %}—{% endif %}</td>
-{% if can_count %}<td data-label="Ações"><a class="button" href="{% url 'product_count' item.pk location.pk %}">Contar</a>
+{% if can_count %}<td data-label="Ações">{% if item.kind == 'SIMPLE' and item.active and location.active %}<a class="button" href="{% url 'product_count' item.pk location.pk %}">Contar</a>{% endif %}
 {% if user.is_superuser %}<a class="button" href="{% url 'product_pricing' item.pk %}">Preço e mínimo</a>{% endif %}</td>{% endif %}</tr>
-{% empty %}<tr><td colspan="7">Nenhum produto simples neste filtro.</td></tr>{% endfor %}</tbody></table></div>
+{% empty %}<tr><td colspan="7">Nenhum produto neste filtro.</td></tr>{% endfor %}</tbody></table></div>
 {% include 'inventory/pagination.html' %}{% endblock %}

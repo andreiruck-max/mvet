@@ -1,8 +1,10 @@
 from decimal import Decimal
+from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.core.validators import MinValueValidator
 from django.db import transaction, IntegrityError
 from django.db.models import Q
 from django.http import JsonResponse, HttpResponseBadRequest
@@ -12,12 +14,13 @@ from django.views.decorators.http import require_POST
 from apps.core.services import audit, require
 from apps.core.navigation import return_url, detail_url
 from apps.products.models import Product, Brand, ProductCategory
-from apps.products.services import save_product, remove_product, set_components, inactivate_product
+from apps.products.services import (save_product, remove_product, set_components, inactivate_product,
+                                    require_shared, can_share, set_minimum)
 from .models import StockLocation, StockOperation, StockMovement, StockBalance
 from .forms import ProductForm, OperationForm, NamedForm, ReversalForm, Components
 from .selectors import owner_position, catalog, kit_summary, selected_location, stock_totals, search_products
-from .services import execute, reverse, domain_lock
-from apps.products.pricing import sale_price, retail_location
+from .services import execute, reverse, domain_lock, stock_scope, manual_owner, KINDS
+from apps.products.pricing import sale_price, retail_location, policy_price, agro_location
 from apps.products.policies import commercial_values
 from apps.core.models import Company
 
@@ -89,75 +92,113 @@ def products(request):
 
 @login_required
 def lookup(request):
+    owner = stock_scope(request.user)
     check_read(request.user)
     query=request.GET.get('q','').strip()
     if not query:return JsonResponse({'results':[]})
     rows=search_products(Product.objects.filter(active=True), query).order_by('name')[:20]
     location=request.GET.get('location')
-    if location and not location.isdecimal():return JsonResponse({'results':[]},status=400)
-    default_markup = Company.objects.get(pk=1).default_markup
-    retail = retail_location()
+    if location and (not location.isascii() or not location.isdecimal() or len(location)>18):return JsonResponse({'results':[]},status=400)
+    default_markup = Company.objects.get(pk=owner).default_markup
+    retail = agro_location() if owner == 2 else retail_location()
     results=[]
     for p in rows:
-        owner_quantity, _, owner_cost = owner_position(p)
+        owner_quantity, _, owner_cost = owner_position(p, company_id=owner, actor=request.user)
         item={'id':p.pk,'label':str(p),'quantity':str(owner_quantity),'kind':p.kind}
         if p.kind=='KIT':
-            _,qty,cost=kit_summary(p);item['quantity']=str(qty)
+            parts,qty,cost=kit_summary(p, company_id=owner, actor=request.user);item['quantity']=str(qty)
         else:cost=owner_cost
         if location:
             if p.kind=='KIT':
-                parts=list(p.components.select_related('component'))
-                balances={b.product_id:b.quantity for b in StockBalance.objects.filter(company_id=1,location_id=location,product_id__in=[part.component_id for part in parts])}
-                item['quantity']=str(min((balances.get(part.component_id,Decimal('0'))//part.quantity for part in parts),default=0))
-                local_costs = {b.product_id: b.average_cost for b in StockBalance.objects.filter(company_id=1,location_id=location, product_id__in=[part.component_id for part in parts])}
+                balances={b.product_id:b.quantity for b in StockBalance.objects.filter(company_id=owner,location_id=location,product_id__in=[part.component_id for part in parts])}
+                item['quantity']=str(max(0, min((balances.get(part.component_id,Decimal('0'))//part.quantity for part in parts),default=0)))
+                local_costs = {b.product_id: b.average_cost for b in StockBalance.objects.filter(company_id=owner,location_id=location, product_id__in=[part.component_id for part in parts])}
                 cost = sum((local_costs.get(part.component_id, Decimal(0)) * part.quantity for part in parts), Decimal(0))
             else:
-                balance = p.balances.filter(company_id=1,location_id=location).first()
+                balance = p.balances.filter(company_id=owner,location_id=location).first()
                 item['quantity'] = str(balance.quantity if balance else 0)
                 cost = balance.average_cost if balance else Decimal(0)
         if retail and (not location or str(retail.pk) == location):
             if p.kind == 'KIT':
-                retail_costs = {b.product_id: b.average_cost for b in StockBalance.objects.filter(company_id=1,location=retail)}
-                price_cost = sum((retail_costs.get(part.component_id, Decimal(0)) * part.quantity for part in p.components.all()), Decimal(0))
+                retail_costs = {b.product_id: b.average_cost for b in StockBalance.objects.filter(company_id=owner,location=retail, product_id__in=[part.component_id for part in parts])}
+                price_cost = sum((retail_costs.get(part.component_id, Decimal(0)) * part.quantity for part in parts), Decimal(0))
             else:
-                retail_balance = p.balances.filter(company_id=1,location=retail).first()
+                retail_balance = p.balances.filter(company_id=owner,location=retail).first()
                 price_cost = retail_balance.average_cost if retail_balance else Decimal(0)
-            item['sale_price'] = str(sale_price(p, price_cost, default_markup))
+            policy = commercial_values(p, company_id=owner, actor=request.user)
+            item['sale_price'] = str(policy_price(policy, price_cost, default_markup))
         if request.user.has_perm('core.view_costs'):item['cost']=str(cost)
         results.append(item)
     return JsonResponse({'results':results})
 
+class MinimumForm(forms.Form):
+    minimum = forms.DecimalField(label='Estoque mínimo da empresa', min_value=0, max_digits=18, decimal_places=4)
+
+
 @login_required
 def product_detail(request,pk):
+    owner = stock_scope(request.user)
     check_read(request.user);p=get_object_or_404(Product,pk=pk)
-    p.commercial_minimum = commercial_values(p)["minimum"]
-    parts,available,cost=kit_summary(p)
-    p.owner_quantity, p.owner_value, p.owner_average = owner_position(p)
-    moves=Paginator(p.movements.filter(company_id=1).select_related('operation','location').order_by('-pk'),25).get_page(request.GET.get('page'))
-    balances = list(p.balances.filter(company_id=1).select_related('location'))
-    default_markup = Company.objects.get(pk=1).default_markup
-    retail = retail_location()
+    policy = commercial_values(p, company_id=owner, actor=request.user)
+    p.commercial_minimum = policy["minimum"]
+    minimum_form = None
+    if request.user.has_perm('core.operate_stock') and request.user.has_perm('core.manage_products'):
+        minimum_form = MinimumForm(request.POST if request.method == 'POST' else None,
+                                   initial={'minimum': p.commercial_minimum})
+    if request.method == 'POST':
+        if not minimum_form:
+            raise PermissionDenied
+        if minimum_form.is_valid():
+            set_minimum(actor=request.user, company_id=owner, pk=pk, **minimum_form.cleaned_data)
+            messages.success(request, 'Mínimo da empresa atualizado.')
+            return redirect('product_detail', pk=pk)
+    parts,available,cost=kit_summary(p, company_id=owner, actor=request.user)
+    p.owner_quantity, p.owner_value, p.owner_average = owner_position(p, company_id=owner, actor=request.user)
+    history = p.movements.filter(company_id=owner).select_related('operation','location')
+    if p.kind == 'KIT':
+        from apps.core.models import AuditLog
+        from django.db.models import BigIntegerField
+        from django.db.models.functions import Cast
+        # Never infer historical issues from a kit's current composition.
+        manual = AuditLog.objects.filter(entity=p._meta.label, entity_id=str(p.pk), operation='kit_issue',
+            after__company=owner).annotate(issue=Cast('after__operation', BigIntegerField())).values('issue')
+        sales = p.saleitem_set.filter(company_id=owner, sale__company_id=owner).values('sale__stock_operation_id')
+        history = StockOperation.objects.filter(company_id=owner).filter(
+            Q(pk__in=manual) | Q(reversal_of_id__in=manual) | Q(pk__in=sales) | Q(reversal_of_id__in=sales))
+    moves = Paginator(history.order_by('-pk'), 25).get_page(request.GET.get('page'))
+    balances = list(p.balances.filter(company_id=owner).select_related('location'))
+    default_markup = Company.objects.get(pk=owner).default_markup
+    retail = agro_location() if owner == 2 else retail_location()
     for balance in balances:
         balance.show_price = retail is not None and balance.location_id == retail.pk
-        balance.sale_price = sale_price(p, balance.average_cost, default_markup)
+        balance.sale_price = policy_price(policy, balance.average_cost, default_markup)
     p.sale_price = None
     if p.kind == 'KIT' and retail:
-        retail_costs = {b.product_id: b.average_cost for b in StockBalance.objects.filter(company_id=1,location=retail)}
-        p.sale_price = sale_price(p, sum((retail_costs.get(part.component_id, Decimal(0)) * part.quantity for part in parts), Decimal(0)), default_markup)
-    return render(request,'inventory/product.html',{'product':p,'parts':parts,'available':available,'kit_cost':cost,'page':moves,'balances':balances})
+        retail_costs = {b.product_id: b.average_cost for b in StockBalance.objects.filter(company_id=owner,location=retail, product_id__in=[part.component_id for part in parts])}
+        p.sale_price = policy_price(policy, sum((retail_costs.get(part.component_id, Decimal(0)) * part.quantity for part in parts), Decimal(0)), default_markup)
+    return render(request,'inventory/product.html',{'product':p,'parts':parts,
+        'can_edit': can_share(request.user, 'core.manage_products'),
+        'can_remove': can_share(request.user, 'core.remove_products'), 'minimum_form':minimum_form,'available':available,'kit_cost':cost,'page':moves,'balances':balances})
 
 @login_required
 @permission_required('core.operate_stock',raise_exception=True)
 def product_edit(request,pk=None):
-    obj=get_object_or_404(Product,pk=pk) if pk else None
-    form=ProductForm(request.POST or None,instance=obj,initial={"minimum":commercial_values(obj)["minimum"]} if obj else None)
+    owner = manual_owner(request.user, stock_scope(request.user))
+    require(request.user, 'core.manage_products')
+    if pk:
+        require_shared(request.user, 'core.manage_products')
+    obj = get_object_or_404(Product, pk=pk) if pk else None
+    initial = {'minimum': commercial_values(obj, company_id=owner, actor=request.user)['minimum']} if obj else {}
+    form = ProductForm(request.POST or None, instance=obj, initial=initial)
+    form.fields['minimum'].label = 'Estoque mínimo da empresa selecionada'
+    form.fields['minimum'].validators.append(MinValueValidator(0))
     if request.method=='POST' and form.is_valid():
         try:
-            product=save_product(actor=request.user,pk=pk,data=form.cleaned_data)
+            product=save_product(actor=request.user,company_id=owner,pk=pk,data=form.cleaned_data)
             messages.success(request,'Produto salvo.');return redirect(return_url(request, url_reverse('product_detail', args=[product.pk])))
         except ValidationError as error:form.add_error(None,error)
         except IntegrityError:form.add_error(None,'SKU já utilizado. Atualize a página.')
-    return render(request,'inventory/form.html',{'form':form,'title':'Editar produto' if pk else 'Novo produto'})
+    return render(request,'inventory/form.html',{'form':form,'title':'Editar produto' if pk else 'Novo produto', 'shared_product':True})
 
 @login_required
 @permission_required('core.operate_stock',raise_exception=True)
@@ -168,6 +209,7 @@ def product_remove(request,pk):
 @login_required
 @permission_required('core.operate_stock',raise_exception=True)
 def components(request,pk):
+    require_shared(request.user, 'core.manage_products')
     p=get_object_or_404(Product,pk=pk,kind='KIT')
     initial=[{'component':i.component_id,'quantity':i.quantity} for i in p.components.all()]
     formset=Components(request.POST or None,initial=initial)
@@ -183,11 +225,12 @@ def components(request,pk):
 @login_required
 @permission_required('core.operate_stock',raise_exception=True)
 def operation_new(request):
+    owner = manual_owner(request.user, stock_scope(request.user))
     form=OperationForm(request.POST or None,actor=request.user)
     if request.method=='POST' and form.is_valid():
         d=form.cleaned_data
         try:
-            op=execute(actor=request.user,key=d['key'],kind=d['kind'],date=d['date'],reason=d['reason'],product_id=d['product'].pk,location_id=d['location'].pk,quantity=Decimal(d['quantity']),cost=d.get('cost'),target_location_id=d['target_location'].pk if d.get('target_location') else None,target_product_id=d['target_product'].pk if d.get('target_product') else None,target_quantity=d.get('target_quantity'))
+            op=execute(actor=request.user,company_id=owner,key=d['key'],kind=d['kind'],date=d['date'],reason=d['reason'],product_id=d['product'].pk,location_id=d['location'].pk,quantity=Decimal(d['quantity']),cost=d.get('cost'),target_location_id=d['target_location'].pk if d.get('target_location') else None,target_product_id=d['target_product'].pk if d.get('target_product') else None,target_quantity=d.get('target_quantity'))
             messages.success(request,'Movimento confirmado.');return redirect(detail_url(request, 'operation_detail', op.pk))
         except ValidationError as exc:form.add_error(None,"; ".join(exc.messages))
     return render(request,'inventory/form.html',{'form':form,'title':'Movimentar estoque','operation':True})
@@ -195,35 +238,47 @@ def operation_new(request):
 @login_required
 @permission_required('core.operate_stock',raise_exception=True)
 def operations(request):
-    rows=StockOperation.objects.filter(company_id=1).select_related('actor')
+    owner = manual_owner(request.user, stock_scope(request.user))
+    rows = StockOperation.objects.filter(company_id=owner).select_related('actor')
+    location = request.GET.get('location')
+    if location:
+        if not location.isascii() or not location.isdecimal() or len(location) > 18:
+            return HttpResponseBadRequest('Depósito inválido.')
+        rows = rows.filter(movements__company_id=owner, movements__location_id=location).distinct()
     q=request.GET.get('q','').strip()
-    if q: rows=rows.filter(Q(reason__icontains=q)|Q(movements__product__sku__icontains=q)|Q(movements__product__name__icontains=q)).distinct()
-    from django.forms import DateField
+    if q:
+        # Match the depot and SKU on the same ledger leg (including splits).
+        legs = StockMovement.objects.filter(company_id=owner)
+        if location:
+            legs = legs.filter(location_id=location)
+        legs = legs.filter(Q(product__sku__icontains=q) | Q(product__name__icontains=q))
+        rows = rows.filter(Q(reason__icontains=q) | Q(pk__in=legs.values('operation_id')))
     for field,lookup_name in [('start','date__gte'),('end','date__lte')]:
         try:
-            if request.GET.get(field):rows=rows.filter(**{lookup_name:DateField().clean(request.GET[field])})
+            if request.GET.get(field):rows=rows.filter(**{lookup_name:forms.DateField().clean(request.GET[field])})
         except ValidationError:messages.error(request,'Filtro de data inválido.')
-    return render(request,'inventory/operations.html',{'page':Paginator(rows,30).get_page(request.GET.get('page'))})
+    return render(request,'inventory/operations.html',{'locations':StockLocation.objects.all(),'page':Paginator(rows,30).get_page(request.GET.get('page'))})
 
 @login_required
 @permission_required('core.operate_stock',raise_exception=True)
 def operation_detail(request,pk):
-    op=get_object_or_404(StockOperation,pk=pk,company_id=1)
+    owner = manual_owner(request.user, stock_scope(request.user))
+    op=get_object_or_404(StockOperation,pk=pk,company_id=owner)
     form=ReversalForm(request.POST or None)
     if request.method=='POST':
         if not request.user.has_perm('core.view_costs'):raise PermissionDenied
         if form.is_valid():
             try:
-                new=reverse(actor=request.user,operation_id=pk,**form.cleaned_data)
+                new=reverse(actor=request.user,company_id=owner,operation_id=pk,**form.cleaned_data)
                 messages.success(request,'Estorno registrado.');return redirect(detail_url(request, 'operation_detail', new.pk))
             except ValidationError as exc:form.add_error(None,"; ".join(exc.messages))
-    return render(request,'inventory/operation.html',{'operation':op,'movements':op.movements.filter(company_id=1).select_related('product','location'),'form':form})
+    return render(request,'inventory/operation.html',{'operation':op,'manual':op.kind in KINDS,'movements':op.movements.filter(company_id=owner).select_related('product','location'),'form':form})
 
 NAMED={'locais':(StockLocation,'Locais de estoque'),'marcas':(Brand,'Marcas'),'categorias':(ProductCategory,'Categorias')}
 @login_required
 @permission_required('core.operate_stock',raise_exception=True)
 def named(request,kind,pk=None):
-    require(request.user,'core.manage_stock_catalogs')
+    require_shared(request.user, 'core.manage_stock_catalogs')
     if kind not in NAMED:raise PermissionDenied
     model,title=NAMED[kind];obj=get_object_or_404(model,pk=pk) if pk else None
     form=NamedForm(request.POST or None,initial={'name':obj.name,'active':obj.active} if obj else None)
@@ -277,7 +332,6 @@ def product_count(request, pk, location_id):
 
 @login_required
 def pricing(request, pk=None):
-    from django import forms
     from apps.accounts.access import master
     from apps.products.pricing import configure_pricing, configure_fixed_price
     from apps.products.models import CompanyProductPolicy
@@ -315,7 +369,6 @@ def pricing(request, pk=None):
 
 @login_required
 def reconcile_inventory(request):
-    from django import forms
     from django.utils.crypto import constant_time_compare
     from uuid import uuid4
     from apps.accounts.access import master
@@ -372,6 +425,7 @@ def inventory_template(request):
 @login_required
 @permission_required(('core.operate_stock','core.transfer_stock'), raise_exception=True)
 def transfer_batch_new(request):
+    owner = manual_owner(request.user, stock_scope(request.user))
     from .forms import TransferBatchForm, TransferItems
     from .services import transfer_batch
     data = request.POST if request.method == 'POST' else None
@@ -383,7 +437,7 @@ def transfer_batch_new(request):
         if valid and items_valid:
             d = form.cleaned_data
             try:
-                op = transfer_batch(actor=request.user, key=d['key'], date=d['date'], reason=d['reason'],
+                op = transfer_batch(actor=request.user, company_id=owner, key=d['key'], date=d['date'], reason=d['reason'],
                     location_id=d['location'].pk, target_location_id=d['target_location'].pk,
                     items=[(f.cleaned_data['product'].pk,f.cleaned_data['quantity']) for f in formset
                            if f.cleaned_data and not f.cleaned_data.get('DELETE')])
@@ -399,28 +453,22 @@ def transfer_batch_new(request):
 @login_required
 def agro_inventory(request):
     from apps.accounts.company_access import has_company_permission
-    from apps.products.pricing import agro_location, policy_price
-    from .selectors import _catalog_rows
     scope = getattr(request, 'company_scope', None)
     if not scope or scope.group or scope.company_ids != (2,) or not has_company_permission(request.user, 2, 'core.view_stock'):
         raise PermissionDenied
-    locations = StockLocation.objects.filter(active=True)
-    retail = agro_location()
-    location = retail or locations.first()
-    if request.GET.get('location'):
-        if not request.GET['location'].isascii() or not request.GET['location'].isdigit() or len(request.GET['location']) > 18:
-            return HttpResponseBadRequest('Depósito inválido.')
-        location = get_object_or_404(locations, pk=request.GET['location'])
-    rows = _catalog_rows({'q':request.GET.get('q',''), 'positive':'0'}, location, company_id=2).filter(kind='SIMPLE') if location else []
+    from .selectors import agro_catalog, price_agro_rows
+    try:
+        rows, location, locations, retail, show_costs = agro_catalog(request.user, request.GET)
+    except ValidationError as error:
+        return HttpResponseBadRequest('; '.join(error.messages))
     page = Paginator(rows, 50).get_page(request.GET.get('page'))
-    costs = dict(StockBalance.objects.filter(company_id=2, location=retail,
-        product_id__in=[p.pk for p in page]).values_list('product_id', 'average_cost')) if retail else {}
-    markup = Company.objects.get(pk=2).default_markup
-    for product in page:
-        policy = next(iter(product._commercial_policies), None)
-        values = {key:getattr(policy, key, None) for key in ('markup','fixed_sale_price')}
-        product.list_price = policy_price(values, costs.get(product.pk, Decimal(0)), markup) if retail else None
+    price_agro_rows(page, location, retail)
+    totals, total = stock_totals(locations, company_id=2, actor=request.user) if show_costs else ([], None)
     return render(request, 'inventory/agro_inventory.html', {
+        'stock_totals': totals, 'stock_total': total,
+        'brands': Brand.objects.all(), 'categories': ProductCategory.objects.all(),
+        'units': Product.objects.order_by('unit').values_list('unit', flat=True).distinct(),
+        'can_catalog':can_share(request.user,'core.manage_stock_catalogs'),
         'locations':locations, 'location':location, 'retail':retail, 'page':page,
-        'can_count':request.user.has_perm('core.operate_stock') and request.user.has_perm('core.adjust_stock'),
-        'show_costs':has_company_permission(request.user, 2, 'core.view_costs')})
+        'can_count':location is not None and request.user.has_perm('core.operate_stock') and request.user.has_perm('core.adjust_stock'),
+        'show_costs':show_costs})

@@ -212,3 +212,18 @@ Executar com BLING_NETWORK_ENABLED=0 e dados sintéticos.
 
 Conferir o rateio líquido, a DRE por competência, a ausência de título
 no cancelamento de rascunho e as permissões locais de fornecedor e cotação.
+
+### Etapa 6 — ADR 0191
+
+O catálogo da Agro usa agro_inventory e os formulários de estoque usam o
+titular validado em sessão. O contrato inventory_company acompanha os POSTs.
+A seleção de empresa não habilita operações no Grupo. Não houve migration.
+
+Reproduzir em PostgreSQL isolado com BLING_NETWORK_ENABLED=0.
+
+    python manage.py test apps.inventory.test_agro_operations apps.integrations.test_agro_stock apps.purchases.test_agro_invoices apps.reporting.test_intercompany
+    python manage.py test apps.integrations.test_agro_review -k coverage
+    python manage.py test apps.integrations.test_agro_review -k agro_needs
+
+Executar também o cenário de navegador test_agro_inventory_and_scoped_entry
+com MVET_BROWSER_TESTS=1. A homologação real continua separada da CI.

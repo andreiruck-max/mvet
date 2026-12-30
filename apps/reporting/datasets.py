@@ -110,24 +110,39 @@ def build(kind, user, query):
         from apps.inventory.selectors import catalog, selected_location
         from apps.products.pricing import sale_price, retail_location
         from apps.core.models import Company
-        markup = Company.objects.get(pk=1).default_markup
+        from .dashboard_scope import dashboard_company
+        owner = dashboard_company(user)
+        markup = Company.objects.get(pk=owner).default_markup
         result = Dataset('ESTOQUE MVET',['SKU','PRODUTO','QTD','UNIDADE','PREÇO DE VENDA'],[],'Posição atual. Kits virtuais: quantidade disponível pelos componentes, sem estoque próprio.')
         costs = user.has_perm('core.view_costs')
         if costs: result.headers = ['SKU','PRODUTO','QTD','CUSTO','VALOR TOTAL','UNIDADE','PREÇO DE VENDA']
-        location, _ = selected_location(query)
-        show_prices = location is not None and location == retail_location()
+        if owner == 2:
+            from apps.inventory.selectors import agro_catalog, price_agro_rows
+            rows, location, _, retail, costs = agro_catalog(user, query)
+            products = bound(rows)
+            price_agro_rows(products, location, retail)
+            show_prices = retail is not None
+        else:
+            location, _ = selected_location(query)
+            products = bound(catalog(query, location, include_value=costs))
+            show_prices = location is not None and location == retail_location()
         if not show_prices: result.headers.pop()
         result.notes = 'Depósito: ' + (location.name if location else 'Nenhum') + '. Valor pelo custo médio do depósito. Kits sem estoque próprio.'
         result.locations = Dataset('Estoque por local', ['SKU', 'PRODUTO', 'LOCAL', 'QTD'], [])
-        for p in bound(catalog(query, location, include_value=costs)):
+        if owner == 2:
+            result.notes += ' Kits em unidades possíveis, sem somar valor. Preço pelo depósito de referência.'
+        for p in products:
             physical = p.kind != 'KIT'
-            qty = p.stock_quantity if physical else None
+            qty = p.stock_quantity if physical or owner == 2 else None
             row = [p.sku, p.name, qty]
             if costs:
-                row += [p.stock_cost, p.stock_value] if physical else [None, None]
+                row += [p.stock_cost if physical or owner == 2 else None, p.stock_value if physical else None]
             row.append(p.unit)
             if show_prices:
-                row.append(sale_price(p, p.stock_cost, markup) if physical else None)
+                if owner == 2:
+                    row.append(p.list_price)
+                else:
+                    row.append(sale_price(p, p.stock_cost, markup) if physical else None)
             result.rows.append(row)
             if physical and p.stock_position_id is not None:
                 result.locations.rows.append([p.sku, p.name, str(location), qty])

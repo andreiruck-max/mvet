@@ -26,6 +26,8 @@ def safe_return(request, value):
 
 
 def return_url(request, fallback=None):
+    if not fallback and getattr(settings, 'COMPANY_CONTEXT_ENABLED', False) and request.session.get('company_selection') == '2':
+        fallback = reverse('agro_inventory')
     return safe_return(request, request.POST.get('next') or request.GET.get('next')) or fallback or reverse('products')
 
 
@@ -55,6 +57,11 @@ def navigation(request):
     back = back or safe_return(request, request.META.get('HTTP_REFERER')) or fallback
     multi = getattr(settings, 'COMPANY_CONTEXT_ENABLED', False)
     if multi and request.session.get('company_selection', '1') != '1':
-        back = reverse('company_context')
+        if request.session.get('company_selection') == '2' and request.path.startswith('/estoque/'):
+            back = safe_return(request, request.GET.get('next')) or reverse('agro_inventory')
+            if back == request.path:
+                back = reverse('company_context')
+        else:
+            back = reverse('company_context')
     return {'back_url': back, 'crm_return_url': crm_return or reverse('crm_queue'), 'inventory_return_url': return_url(request), 'show_back': request.path != reverse('company_context') and request.path not in (reverse('home'), reverse('dashboard')),
             'mvet_version': '3.0' if multi else VERSION, 'can_manage_settings':can_manage_settings(request.user)}

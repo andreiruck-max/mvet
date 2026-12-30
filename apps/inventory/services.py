@@ -18,12 +18,31 @@ KINDS = {'OPENING','RECEIPT','ISSUE','ADJUST_IN','ADJUST_OUT','TRANSFER','SPLIT'
 COST_KINDS = {'OPENING','RECEIPT','ADJUST_IN','REVALUE'}
 
 def _require_owner(company_id, actor=None):
-    """Fail closed while secondary operations are not yet enabled."""
+    """Legacy-only commands must not inherit access to the Agro ledger."""
     if company_id != 1:
         raise PermissionDenied('Operações de estoque desta empresa ainda não estão disponíveis.')
     scope = getattr(actor, '_mvet_company_scope', None)
     if scope is not None and scope.require_operation() != company_id:
         raise PermissionDenied('Empresa da operação difere do contexto selecionado.')
+    return company_id
+
+
+def stock_scope(actor):
+    scope = getattr(actor, '_mvet_company_scope', None)
+    if scope is None:
+        return 1
+    if scope.group or scope.company_ids not in ((1,), (2,)):
+        raise PermissionDenied
+    return scope.company_ids[0]
+
+
+def manual_owner(actor, company_id):
+    if company_id == 1:
+        return _require_owner(1, actor)
+    if company_id != 2 or stock_scope(actor) != 2 or not Company.objects.filter(pk=2, active=True).exists():
+        raise PermissionDenied
+    require(actor, 'core.view_stock')
+    require(actor, 'core.operate_stock')
     return company_id
 
 
@@ -71,7 +90,7 @@ def _fingerprint(payload):
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
 def _repeat(key, fingerprint, *, company_id=1, actor=None):
-    inventory_owner(actor, company_id, adjustment=True)
+    manual_owner(actor, company_id)
     previous = StockOperation.objects.filter(key=key).first()
     if previous and (previous.company_id != company_id or previous.fingerprint != fingerprint):
         raise ValidationError('Este envio já foi utilizado com outros dados. Reabra o formulário.')
@@ -109,7 +128,6 @@ def _value_out(p, quantity, location, *, allow_negative=False, company_id=1):
 
 def _apply(operation, product, location, quantity, value, *, average_override=None, unit_cost=None, local_average_override=None, variance_override=None):
     # Internal primitive: the calling command owns authorization and the stock lock.
-    # Secondary public commands remain blocked by _require_owner.
     company_id = operation.company_id
     scope = getattr(operation.actor, '_mvet_company_scope', None)
     source_kind = operation.reversal_of.kind if operation.kind == 'REVERSAL' and operation.reversal_of_id else operation.kind
@@ -131,9 +149,16 @@ def _apply(operation, product, location, quantity, value, *, average_override=No
                       or (operation.kind == 'SALE_RETURN' and operation.actor.has_perm('core.cancel_sales')
                           and operation.reversal_of_id and operation.reversal_of.company_id == 2
                           and operation.reversal_of.kind == 'SALE_OUT')))
-    agro_inventory = (company_id == 2 and operation.kind in {'RECONCILE','ADJUST_IN','ADJUST_OUT'})
+    agro_inventory = company_id == 2 and (
+        operation.kind in KINDS or operation.kind == 'RECONCILE' or
+        (operation.kind == 'REVERSAL' and source_kind in KINDS and operation.reversal_of.company_id == 2))
     if agro_inventory:
-        inventory_owner(operation.actor, company_id, adjustment=operation.kind != 'RECONCILE')
+        if operation.kind == 'RECONCILE':
+            inventory_owner(operation.actor, 2)
+        elif operation.kind in {'ADJUST_IN', 'ADJUST_OUT'}:
+            manual_owner(operation.actor, 2)
+        elif scope is not None and stock_scope(operation.actor) != 2:
+            raise PermissionDenied
     if scope is not None and not agro_inventory and not agro_transfer and not agro_purchase and not agro_sale and scope.require_operation() != company_id and not (
             operation.kind == 'SUPPLY_ISSUE' and operation.actor.is_superuser or
             operation.kind == 'REVERSAL' and operation.actor.is_superuser and operation.reversal_of_id
@@ -200,10 +225,7 @@ def _apply(operation, product, location, quantity, value, *, average_override=No
 @transaction.atomic
 def execute(*, actor, key, kind, date, reason, product_id, location_id, quantity=ZERO,
             cost=None, target_location_id=None, target_product_id=None, target_quantity=None, company_id=1):
-    if kind in {'ADJUST_IN','ADJUST_OUT'}:
-        inventory_owner(actor, company_id, adjustment=True)
-    else:
-        _require_owner(company_id, actor)
+    manual_owner(actor, company_id)
     require(actor,'core.operate_stock')
     if kind not in KINDS: raise ValidationError('Operação inválida.')
     capability={'TRANSFER':'transfer_stock','SPLIT':'fraction_stock','REVALUE':'adjust_stock_cost','OPENING':'receive_stock','RECEIPT':'receive_stock'}.get(kind,'adjust_stock')
@@ -264,6 +286,8 @@ def execute(*, actor, key, kind, date, reason, product_id, location_id, quantity
         _apply(operation,target,locations[int(target_location_id)] if target_location_id else loc,target_quantity,value)
     elif kind=='KIT_ISSUE':
         if not components: raise ValidationError('Cadastre os componentes do kit antes de movimentar.')
+        audit(actor, p, 'kit_issue', after={'company': company_id, 'operation': operation.pk,
+             'sku': p.sku, 'quantity': str(quantity), 'location': loc.pk})
         for item in components:
             component = products[item.component_id]
             if component.kind!='SIMPLE': raise ValidationError('Kits aninhados não são permitidos.')
@@ -273,14 +297,14 @@ def execute(*, actor, key, kind, date, reason, product_id, location_id, quantity
 
 @transaction.atomic
 def reverse(*,actor,operation_id,key,date,reason,company_id=1):
-    _require_owner(company_id, actor)
+    manual_owner(actor, company_id)
     require(actor,'core.reverse_stock')
     require(actor,'core.operate_stock')
     require(actor,'core.view_costs')
     if not reason.strip() or len(reason)>500: raise ValidationError('Informe o motivo do estorno.')
     domain_lock()
     fingerprint=_fingerprint([actor.pk,'REVERSAL',operation_id,date,reason])
-    previous=_repeat(key,fingerprint,company_id=company_id)
+    previous=_repeat(key,fingerprint,company_id=company_id,actor=actor)
     if previous:return previous
     original=StockOperation.objects.get(pk=operation_id, company_id=company_id)
     if original.kind == 'RECONCILE':
@@ -289,12 +313,14 @@ def reverse(*,actor,operation_id,key,date,reason,company_id=1):
         raise ValidationError('Operação vinculada a compra ou venda. Utilize o cancelamento na tela correspondente.')
     if original.kind=='REVERSAL' or StockOperation.objects.filter(reversal_of=original).exists():
         raise ValidationError('Operação já estornada ou é um estorno.')
+    if original.kind not in KINDS or original.movements.exclude(company_id=company_id).exists():
+        raise ValidationError('Movimento incompatível com o livro da empresa.')
     moves=list(original.movements.order_by('-pk'))
     products={p.pk:p for p in Product.objects.select_for_update().filter(pk__in=[m.product_id for m in moves]).order_by('pk')}
     for p in products.values():
         if p.movements.filter(company_id=company_id, operation__reversal__isnull=True).exclude(operation__kind='REVERSAL').order_by('-pk').first().operation_id!=original.pk:
             raise ValidationError('Há movimentos posteriores. Estorne-os primeiro ou registre um ajuste atual.')
-    _date(date,products.values(),company_id=company_id)
+    _check_stock_date(date,products.values(),company_id=company_id)
     operation=StockOperation.objects.create(company_id=company_id, key=key,fingerprint=fingerprint,kind='REVERSAL',date=date,reason=reason,actor=actor,reversal_of=original)
     for m in moves:
         _apply(operation,products[m.product_id],m.location,-m.quantity,-(m.value+m.cost_variance),variance_override=-m.cost_variance,average_override=m.before_average,unit_cost=m.unit_cost,local_average_override=prior_local_average(m))
@@ -302,7 +328,8 @@ def reverse(*,actor,operation_id,key,date,reason,company_id=1):
 
 
 def prior_local_average(movement):
-    _require_owner(movement.company_id)
+    if movement.company_id not in (1, 2):
+        raise PermissionDenied
     if movement.before_local_average is not None:
         return movement.before_local_average
     # Pre-1.5 immutable movements have no local snapshot. Recover from their ledger.
@@ -318,7 +345,7 @@ def prior_local_average(movement):
 @transaction.atomic
 def transfer_batch(*, actor, key, date, reason, location_id, target_location_id, items, company_id=1):
     """One immutable operation for the entire shipment, with atomic replay protection."""
-    _require_owner(company_id, actor)
+    manual_owner(actor, company_id)
     require(actor, 'core.operate_stock')
     require(actor, 'core.transfer_stock')
     if not reason or not reason.strip() or len(reason) > 500:
@@ -343,7 +370,7 @@ def transfer_batch(*, actor, key, date, reason, location_id, target_location_id,
         raise ValidationError('Produto repetido. Informe a quantidade total em uma única linha por SKU.')
     fingerprint = _fingerprint([actor.pk, 'TRANSFER_BATCH', date, reason, location_id, target_location_id, normalized])
     domain_lock()
-    previous = _repeat(key, fingerprint,company_id=company_id)
+    previous = _repeat(key, fingerprint,company_id=company_id,actor=actor)
     if previous: return previous
     products = {p.pk:p for p in Product.objects.select_for_update().filter(pk__in=ids).order_by('pk')}
     if len(products) != len(ids) or any(not p.active or p.kind != 'SIMPLE' for p in products.values()):
@@ -351,7 +378,7 @@ def transfer_batch(*, actor, key, date, reason, location_id, target_location_id,
     locations = {loc.pk:loc for loc in StockLocation.objects.select_for_update().filter(pk__in=[location_id,target_location_id]).order_by('pk')}
     if len(locations) != 2 or any(not loc.active for loc in locations.values()):
         raise ValidationError('Selecione depósitos ativos.')
-    _date(date, products.values(),company_id=company_id)
+    _check_stock_date(date, products.values(),company_id=company_id)
     values = {pk:_value_out(products[pk], quantity, locations[location_id],company_id=company_id) for pk,quantity in normalized}
     operation = StockOperation.objects.create(company_id=company_id, key=key, fingerprint=fingerprint, kind='TRANSFER', date=date, reason=reason.strip(), actor=actor)
     for pk, quantity in normalized:

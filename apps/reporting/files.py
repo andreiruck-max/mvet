@@ -179,5 +179,5 @@ def pdf(dataset, company, *, brand=None):
             story += [p(section.title, SECTION), dataset_table(section, report.width, list(range(len(section.headers))))]
     if hasattr(dataset, 'locations'):
         story += [p('Estoque por local', SECTION),
-                  dataset_table(dataset.locations, report.width, list(range(len(dataset.locations.headers))))]
+                  dataset_table(dataset.locations, report.width, list(range(len(dataset.locations.headers))), brand=brand)]
     return report.build(story)

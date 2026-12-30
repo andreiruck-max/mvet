@@ -750,3 +750,11 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Títulos próprios de ST e DIFAL externos da Agro, pagamento e estorno (#285, ADR 0189).
 - [x] Conferir rateio por NCM e homologar correções de competência e classificação no fluxo manual em laboratório (#286, ADR 0190).
 - [x] Revisar vínculos de produtos, cotações e planejamento por fornecedor e empresa em laboratório (#286, ADR 0190).
+
+### Etapa 6 — Produtos, estoque e custo médio (#287, ADR 0191)
+
+- [x] Catálogo, ficha, kits, preços e mínimo independente da Agro.
+- [x] Operações manuais, ajustes, fracionamentos, lotes e estornos por titular.
+- [x] Consultas, filtros, valor por depósito e exportação de estoque por empresa.
+- [x] Conferir custo e quantidade do Grupo após fornecimento, remessa e estornos em laboratório.
+- [ ] Homologação operacional com cópia real isolada, condicionada à autorização da migração.

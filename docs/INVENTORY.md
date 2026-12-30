@@ -233,3 +233,21 @@ A venda pode identificar a empresa de origem de parte da quantidade descoberta
 mediante referência explícita. Duas declarações concorrentes compartilham o
 mesmo limite por saída. A reposição externa e o estorno da declaração são
 eventos distintos do livro físico. Consulte o ADR 0099.
+
+## MVet 3.0 — Estoque operacional da Agro (ADR 0191)
+
+Em Estoque → Saldos e preços, selecione o depósito, filtre SKU, unidade,
+marca, categoria, tipo ou situação e abra a ficha pelo nome. Os totais
+valorizados incluem depósitos e produtos inativos. PDF e Excel usam os
+filtros da lista e respeitam a permissão de custos. O preço de referência
+pode usar outro depósito da própria empresa.
+
+Use Novo movimento para lançamento avulso e Transferir vários produtos para
+remessa entre depósitos do próprio CNPJ. Em Movimentações, filtre por data,
+depósito e produto ou motivo. Para corrigir, abra a operação e estorne a
+última movimentação elegível. Vendas, compras e fornecimentos são corrigidos
+na origem. O custo médio de saída é o do produto no depósito do titular.
+
+O cadastro é compartilhado. Para mudar só o mínimo, use Estoque mínimo da
+empresa na ficha. Inativar afeta as duas empresas. A remoção de produtos
+utilizados mantém os registros e o saldo. O Grupo não lança movimentos.

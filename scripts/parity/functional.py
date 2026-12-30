@@ -19,6 +19,8 @@ notification_preferences inventory_reconcile inventory_template stock_pricing pr
 bling_stock_comparison bling_product_catalog product_count crm_intake crm_rules crm_contacts crm_queue
 crm_new crm_edit crm_detail crm_interaction crm_state crm_approvals crm_decide crm_report crm_import
 crm_import_preview
+operations operation_new operation_detail transfer_batch product_lookup product_new product_edit
+product_detail product_remove product_inactivate components named named_edit
 """.split())
 # A separate screen is a candidate, not evidence that every action is supported.
 AGRO = dict(line.split() for line in """
@@ -48,7 +50,6 @@ supplier_edit agro_supplier_edit
 supplier_detail agro_supplier_detail
 supplier_summary agro_supplier_summary
 products agro_inventory
-product_lookup agro_manual_products
 commission_settings agro_commission_settings
 commission_payee_edit agro_commission_edit
 commission_monthly agro_commission_closing
@@ -166,7 +167,7 @@ def route_rows(source, target, tests):
             group = 'Conferir ' + GROUP[name]
         if name == 'report_export':
             agro = PARTIAL
-            issue = 'Rota compartilhada apenas para exportar o Dashboard'
+            issue = 'Rota compartilhada para Dashboard, compras e estoque'
             action = 'Validar outros relatórios separadamente'
         if name in DASH:
             issue = 'Grupo em consulta gerencial' if name in GROUP else 'Sem equivalente no Grupo'

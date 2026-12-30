@@ -831,3 +831,5 @@ lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sal
 30/12/2026 — MVet 3.0. ST e DIFAL externos da Agro com obrigações próprias, baixas, estorno e proteção contra duplicidade. ADR 0189.
 
 30/12/2026 — MVet 3.0. Rateio fiscal por NCM, cancelamento de rascunhos manuais, observações da Agro e cotações por último fornecedor. ADR 0190.
+
+30/12/2026 — MVet 3.0. Catálogo compartilhado protegido, preço e mínimo por titular, operações manuais e transferências da Agro. Ficha, relatórios de estoque e verificação do Grupo após fornecimento. ADR 0191.

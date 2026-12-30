@@ -16,6 +16,49 @@ from uuid import uuid4
 @skipUnless(os.environ.get('MVET_BROWSER_TESTS')=='1','Browser acceptance is enabled in CI')
 @override_settings(STORAGES={'default':{'BACKEND':'django.core.files.storage.FileSystemStorage'},'staticfiles':{'BACKEND':'django.contrib.staticfiles.storage.StaticFilesStorage'}})
 class BrowserAcceptance(StaticLiveServerTestCase):
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_agro_inventory_and_scoped_entry(self):
+        from django.urls import reverse
+        from playwright.sync_api import sync_playwright
+        from .models import StockBalance
+        Company.objects.get_or_create(pk=1)
+        loc = StockLocation.objects.create(name='Depósito comum')
+        Company.objects.update_or_create(pk=2, defaults=dict(active=True, name='Agro sintética',
+            cnpj='11222333000181', default_stock_location=loc))
+        actor = User.objects.create_superuser('agro-stock-ui')
+        product = Product.objects.create(sku='AG-06', name='Produto de teste Agro')
+        client = Client()
+        client.force_login(actor)
+        client.post(reverse('company_context'), {'company':'2'})
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context()
+            context.add_cookies([{'name':'sessionid','value':client.cookies['sessionid'].value,
+                                  'url':self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('operation_new'))
+            self.assertEqual(page.locator('#stock-form [name=inventory_company]').input_value(), '2')
+            page.locator('#id_location').select_option(str(loc.pk))
+            page.locator('#id_product_search').fill(product.sku)
+            page.get_by_role('button', name=str(product), exact=True).click()
+            page.locator('#id_quantity').fill('3')
+            # The money widget interprets typed digits as cents.
+            cost = page.locator('#id_cost')
+            cost.click()
+            cost.press_sequentially('800')
+            self.assertEqual(cost.input_value(), '8,00')
+            page.locator('#id_reason').fill('Entrada exclusiva da Agro')
+            page.locator('#stock-form button.primary').click()
+            page.get_by_text('Movimento confirmado.', exact=True).wait_for()
+            page.goto(self.live_server_url + reverse('agro_inventory'))
+            self.assertEqual(page.locator('html').get_attribute('data-company'), '2')
+            self.assertIn('24,00', page.locator('tbody').inner_text())
+            self.assertEqual(page.locator('.company-banner').evaluate(
+                '(el) => getComputedStyle(el).backgroundColor'), 'rgb(20, 83, 45)')
+            browser.close()
+        row = StockBalance.objects.get(product=product)
+        self.assertEqual((row.company_id, row.quantity, row.average_cost, row.value), (2, 3, 8, 24))
+
     def test_desktop_mobile_and_manual_stock_flow(self):
         from playwright.sync_api import sync_playwright
         company=Company.objects.update_or_create(pk=1, defaults={})[0]
