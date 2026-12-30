@@ -1,6 +1,12 @@
 from django.urls import path
 from . import agro_invoices, agro_needs, agro_transfers, views
+from . import agro_suppliers
 urlpatterns=[
+    path('agro/fornecedores/', agro_suppliers.directory, name='agro_suppliers'),
+    path('agro/fornecedores/novo/', agro_suppliers.edit, name='agro_supplier_new'),
+    path('agro/fornecedores/<int:pk>/', agro_suppliers.detail, name='agro_supplier_detail'),
+    path('agro/fornecedores/<int:pk>/editar/', agro_suppliers.edit, name='agro_supplier_edit'),
+    path('agro/fornecedores/<int:pk>/resumo/', agro_suppliers.summary, name='agro_supplier_summary'),
     path("agro/necessidades/", agro_needs.needs, name="agro_needs"),
     path('agro/notas/<int:pk>/parcelas/', agro_transfers.post_payables, name='agro_payables'),
     path('agro/notas/<int:pk>/transferencia/', agro_transfers.post_transfer, name='agro_transfer'),

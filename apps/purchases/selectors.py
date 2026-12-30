@@ -39,10 +39,18 @@ def purchases(data, *, company_id=1):
     return rows.order_by(data.get('sort') or '-date','-pk')
 
 def supplier_report(supplier, *, company_id=1):
-    orders=owned_purchases(company_id=company_id).filter(supplier=supplier,status__in=['ORDERED','RECEIVED'])
+    return _supplier_report(supplier, _require_owner(company_id))
+
+
+def _supplier_report(supplier, company_id):
+    orders=Purchase.objects.filter(company_id=company_id,supplier=supplier,status__in=['ORDERED','RECEIVED'])
     summary=orders.aggregate(total=Sum('total'),count=Count('pk'),last=Max('date'))
     summary['average']=summary['total']/summary['count'] if summary['count'] else None
-    prices=PurchaseItem.objects.filter(company_id=company_id,purchase__supplier=supplier,purchase__status='RECEIVED').select_related('purchase','product').order_by('-purchase__received_date','-pk')
-    outstanding=current_installments(company_id=company_id).filter(purchase__in=orders,status='PENDING').exclude(financial_title__settled=F('financial_title__amount')).select_related('purchase','financial_title').order_by('current_due_date','pk')
+    prices=PurchaseItem.objects.filter(company_id=company_id,purchase__company_id=company_id,purchase__supplier=supplier,purchase__status='RECEIVED').select_related('purchase','product').order_by('-purchase__received_date','-pk')
+    outstanding=PurchaseInstallment.objects.filter(
+        company_id=company_id, purchase__in=orders, status='PENDING'
+    ).filter(Q(financial_title__isnull=True) | Q(financial_title__company_id=company_id, financial_title__status='OPEN')).annotate(
+        current_due_date=Coalesce('financial_title__due_date','due_date')
+    ).exclude(financial_title__settled=F('financial_title__amount')).select_related('purchase','financial_title').order_by('current_due_date','pk')
     summary['outstanding']=outstanding.aggregate(total=Sum(Coalesce('financial_title__amount','amount')-Coalesce('financial_title__settled',0,output_field=PurchaseInstallment._meta.get_field('amount'))))['total']
     return summary,prices,outstanding

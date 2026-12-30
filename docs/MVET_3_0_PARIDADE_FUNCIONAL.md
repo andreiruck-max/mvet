@@ -503,3 +503,20 @@ A homologação com histórico real continua pendente de autorização.
 
 Regressão local em PostgreSQL isolado com 337 testes aprovados. Verificações
 do Django e da matriz concluídas sem erros. Sem migrations novas.
+
+### Etapa 5 — Fornecedores (#283, ADR 0187)
+
+Comparação com as cinco rotas de fornecedores da main
+`1f5bdaacc3941f3f66323458bb2a3999cedca4dd`. A Agro tem rotas específicas
+para o diretório, o detalhe, a criação, a edição e a API de resumo. O
+cadastro é compartilhado, com edição restrita e sem observações privadas.
+O histórico e as parcelas são exclusivos da titular. Grupo bloqueado.
+
+AgroReviewTests.test_agro_supplier_history confere duas empresas com o mesmo
+fornecedor, recebimento, duas parcelas, baixa parcial e isolamento da API.
+AgroReviewTests.test_agro_supplier_permissions cobre o perfil de compras,
+o perfil de relatórios, o gestor, a troca de contexto e a revogação.
+Planejamento, cotações e compras manuais permanecem no backlog da etapa.
+
+Regressão local da etapa com 230 testes aprovados em PostgreSQL isolado.
+Verificações do Django e da matriz sem erros e sem novas migrations.

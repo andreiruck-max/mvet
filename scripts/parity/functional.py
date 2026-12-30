@@ -34,6 +34,11 @@ dre agro_dre
 purchase_planning agro_purchase_planning
 purchase_payables agro_dashboard_payables
 purchases agro_dashboard_purchases
+suppliers agro_suppliers
+supplier_new agro_supplier_new
+supplier_edit agro_supplier_edit
+supplier_detail agro_supplier_detail
+supplier_summary agro_supplier_summary
 products agro_inventory
 product_lookup agro_manual_products
 commission_settings agro_commission_settings
