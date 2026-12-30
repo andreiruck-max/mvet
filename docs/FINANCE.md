@@ -180,3 +180,25 @@ recalcula a pendência. Confira o valor antes de pagar. Use a baixa do título
 na data efetiva, sem juros, descontos ou baixa futura. Estorne pelo histórico
 do título. A operação movimenta a conta uma vez e atualiza o livro da Agro.
 Valor, classificação e cancelamento ficam sob controle da apuração.
+
+### Operações financeiras da MVet Agro
+
+Em **Financeiro → Contas bancárias**, abra o extrato para lançar um crédito
+ou débito avulso ou agendar um título. Para uma obrigação já registrada,
+abra o título e faça a baixa. O estorno de lançamento direto também cancela
+sua previsão. Contas usadas ou vinculadas permanecem no histórico.
+
+Em **Títulos**, filtre a origem e abra a obrigação. Para cancelar somente
+uma parcela de compra, estorne antes as baixas daquela parcela e registre
+o motivo. Para desfazer também a entrada de mercadoria, use o cancelamento
+da compra. Em vendas, use o calendário de recebimentos para renegociar.
+
+O fluxo abre em **Somente realizado**. No detalhe por conta, selecione a
+data para conferir os lançamentos e previsões. A classificação mostra
+pagos e recebidos líquidos de estornos e os valores em aberto em colunas
+separadas. PDF e Excel respeitam os filtros e a permissão de exportar.
+
+Use devolução, reembolso Full, ajuste de DIFAL e tarifa de marketplace
+para valores já apropriados na origem. Ajuste contábil patrimonial não
+reconhece receita nem despesa. Registre as despesas operacionais em
+Despesas. Informe multas em juros e acréscimos e justifique a diferença.

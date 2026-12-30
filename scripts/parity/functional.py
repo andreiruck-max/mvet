@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Direct access through CompanyContextMiddleware for a master. Tested separately.
 BOTH = set("""
 login logout user_access_list employee_new employee_password user_access
-dashboard dashboard_api dashboard_order report_evolution sales sale_detail sale_result sale_recover sale_correct sale_correct_cost
+cash_api dashboard dashboard_api dashboard_order report_evolution sales sale_detail sale_result sale_recover sale_correct sale_correct_cost
 bling_bank_overview bling_bank_statement bling_bank_settings bling_bank_status bling_bank_refresh
 bling_connection bling_connect bling_callback bling_disconnect bling_schedules bling_queue
 bling_purchase_queue bling_query bling_purchase_query notifications notifications_api notification_read
@@ -88,11 +88,15 @@ financial_account_edit agro_account_edit
 financial_account agro_statement
 financial_transfer agro_bank_transfers
 financial_post agro_bank_action
-financial_operation agro_bank_transfers
+financial_operation agro_operation
+financial_day agro_day
+financial_schedule agro_schedule
+financial_account_entry agro_account_entry
+financial_account_delete agro_account_delete
 financial_title agro_payment
 financial_due_payment agro_payment
 financial_settlement_form agro_payment
-financial_title_reclassify agro_title_edit
+financial_title_reclassify agro_reclassify
 financial_settle agro_payment
 financial_reverse agro_payment_reverse
 bling_detail bling_agro_review

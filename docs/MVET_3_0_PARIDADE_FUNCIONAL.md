@@ -1,6 +1,6 @@
 # Paridade funcional do MVet 3.0
 
-Main auditada em 29/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
+Main auditada em 30/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
 
 O ensaio da ADR 0138 verifica o transporte com tabelas sintéticas. Não certifica a migração do ERP.
 
@@ -594,3 +594,32 @@ O arquivo parity_evidence.csv detalha a revisão por ação. As 13 rotas
 adicionadas ao contexto duplo exigem homologação operacional. A matriz
 automática do sistema inteiro ainda sinaliza 18 rotas ausentes na Agro,
 fora deste conjunto. Nenhuma liberação para dados reais ou implantação.
+
+## Etapa 7 — Financeiro em 30/12/2026
+
+PR #288, ADR 0192, base 3.0 e7856fe. Referência 2.0 inalterada desde a
+auditoria de 29/12. Comparação dos serviços, filtros, formulários, telas e
+testes financeiros com o checkout da main indicada no início deste documento.
+A migration 0025 altera apenas o esquema 3.0 e mantém os lançamentos.
+
+| Operação | Referência 2.0 | Agro 3.0 | Evidência sintética |
+|---|---|---|---|
+| Contas e extratos | financial_account, financial_account_delete, financial_account_entry | Conta sem uso, lançamento idempotente, saldo sem efeito do filtro e estorno | AgroParity, ConcurrentAgroEntries |
+| Caixa e API | finance, financial_day, cash_api | Realizado por padrão, projeção por titular e detalhe diário | AgroParity.test_schedule_partial_forecast_and_api |
+| Documentos comerciais | financial_cancel, financial_schedule | Cancelamento individual e reagendamento com revisão | ManualPurchaseTests.test_cancel_single_agro_term |
+| Baixas, vencimento e lotes | financial_settle, financial_due_payment | Juros, multa, desconto, estorno e saldo pendente | AgroTitles, AgroExpenseTests e ManualAgroTests |
+| Renegociação e devoluções | finance, financial_titles | Próxima parcela efetiva e dedução de devoluções | ManualAgroTests.test_reschedule_single_moves_cash_into_period e test_agro_daily_forecast_after_partial_return |
+| Classificações e arquivos | financial_title_reclassify, report_export | Histórico, PDF e Excel com titular e permissão | AgroParity.test_classification_history_and_files |
+| Transferências e retiradas | financial_transfer, financial_withdrawals | Previsão, confirmação, estorno e retirada líquida | AgroBank |
+| Grupo | finance | Consulta de disponibilidades por empresa e total, sem escrita | AgroExpenseTests.test_group_cash_requires_both_grants_and_shows_only_posted_ledger |
+
+O arquivo parity_evidence.csv relaciona cada uma das 24 rotas financeiras
+à evidência por titular e registra o Grupo separadamente. A matriz automática
+só identifica rotas. Cinco lacunas de mapeamento resolvidas. Ainda indica 13
+ausências em outros módulos e exige revisão de equivalência das rotas parciais.
+
+Em laboratório com PostgreSQL isolado, passaram 265 testes integrados,
+incluindo concorrência e restrições diferidas. Check do Django sem problemas e
+nenhuma migration pendente de geração. Regressão geral, histórico, CDC e
+navegadores são verificados no PR. Homologação operacional depende de cópia
+isolada autorizada. Nenhum acesso ao banco real ou agendamento externo.

@@ -58,7 +58,7 @@ class CompanyContextMiddleware:
             return None
         scope = resolve_scope(request.user, request.session.get('company_selection', '1'))
         # Legacy routes cannot serve secondary/group data before tenant migration.
-        if (name in {'sales', 'sale_detail', 'sale_result', 'sale_recover', 'sale_correct', 'sale_correct_cost', 'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
+        if (name in {'cash_api', 'sales', 'sale_detail', 'sale_result', 'sale_recover', 'sale_correct', 'sale_correct_cost', 'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
                 or (name == 'report_export' and view_kwargs.get('kind') in ('dashboard', 'purchases', 'stock'))):
             if scope.group or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied
@@ -122,7 +122,8 @@ class CompanyContextMiddleware:
                        'agro_manual_products', 'agro_manual_cost', 'agro_dre', 'agro_needs', 'agro_sales_report', 'agro_sales_configuration', 'agro_sales_configuration_edit', 'agro_tax_change',
                        'agro_expense_new', 'agro_expense_rule_new', 'agro_expense_rule_edit', 'agro_expense_detail',
                        'agro_expense_update', 'agro_expense_classify', 'agro_expense_cancel', 'agro_expense_recurrence',
-                       'agro_expense_stop', 'agro_expense_bulk', 'agro_cash_flow',
+                       'agro_account_entry', 'agro_account_delete', 'agro_day', 'agro_operation',
+                       'agro_schedule', 'agro_reclassify', 'agro_expense_stop', 'agro_expense_bulk', 'agro_cash_flow',
                        'agro_expense_edit', 'agro_expenses', 'agro_chart', 'agro_chart_edit', 'agro_invoice_intake', 'agro_invoice_reconcile', 'agro_transfer', 'agro_payables', 'agro_accounts', 'agro_account_edit', 'agro_payment', 'agro_payment_reverse', 'agro_statement'}:
             if scope.group or scope.company_ids != (2,):
                 raise PermissionDenied

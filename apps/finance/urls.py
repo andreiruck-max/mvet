@@ -2,6 +2,12 @@ from django.urls import path
 from . import receivables, views
 
 urlpatterns=[
+    path('agro/contas/<int:pk>/lancar/', views.account_entry, {'company_id': 2}, name='agro_account_entry'),
+    path('agro/contas/<int:pk>/excluir/', views.account_delete, {'company_id': 2}, name='agro_account_delete'),
+    path('agro/contas/<int:pk>/dia/<str:date>/', views.day_detail, {'company_id': 2}, name='agro_day'),
+    path('agro/operacoes/<int:pk>/', views.operation_detail, {'company_id': 2}, name='agro_operation'),
+    path('agro/titulos/<int:pk>/previsao/', views.agro_schedule, name='agro_schedule'),
+    path('agro/titulos/<int:pk>/reclassificar/', views.title_reclassify, {'company_id': 2}, name='agro_reclassify'),
     path('agro/transferencias/', views.agro_bank_transfers, name='agro_bank_transfers'),
     path('agro/transferencias/<int:pk>/<str:action>/', views.agro_bank_action, name='agro_bank_action'),
     path('agro/retiradas/', views.withdrawals, {'company_id':2}, name='agro_withdrawals'),

@@ -68,15 +68,20 @@ def save_account(*, actor, data, pk=None, company_id=1):
 
 
 @transaction.atomic
-def delete_account(*, actor, pk):
+def delete_account(*, actor, pk, company_id=1):
+    from django.db.models.deletion import ProtectedError
+    require_payment_context(actor, company_id)
     require(actor,'core.manage_financial_accounts')
     require(actor, 'core.view_finance')
     require(actor,'core.operate_finance'); domain_lock()
-    account = Account.objects.select_for_update().get(company_id=1,pk=pk)
+    account = Account.objects.select_for_update().get(company_id=company_id,pk=pk)
     if account.entries.exists() or account.financialtitle_set.exists():
         raise ValidationError('Conta possui histórico: somente inativação é permitida.')
     audit(actor,account,'delete_unused_account',{'name':account.name,'opening_balance':str(account.opening_balance)})
-    account.delete()
+    try:
+        account.delete()
+    except ProtectedError as exc:
+        raise ValidationError('Conta vinculada a outros registros. Use a inativação.') from exc
 
 
 @transaction.atomic
@@ -127,30 +132,39 @@ def _create_title(*, actor, key, data, source, company_id):
 
 
 @transaction.atomic
-def account_entry(*, actor, account_id, key, direction, date, description, amount, category, notes='', counterparty=''):
+def account_entry(*, actor, account_id, key, direction, date, description, amount, category, notes='', counterparty='', company_id=1):
     """Manual cash entry via the existing obligation and settlement ledger."""
+    require_payment_context(actor, company_id)
     require(actor,'core.view_finance'); require(actor,'core.operate_finance')
     require(actor,'core.create_financial_titles')
     if direction not in ('PAY','RECEIVE') or category not in dict(Title.CATEGORIES) or category in ('OPERATING','OPENING'):
         raise ValidationError('Tipo ou classificação inválidos.')
     require(actor,'core.pay_titles' if direction=='PAY' else 'core.receive_titles')
-    domain_lock(); validate_date(date, future=True)
-    account=account_for(account_id,date)
-    title=create_title(actor=actor,key=key,data=dict(direction=direction,description=description,date=date,
+    domain_lock(); validate_date(date, future=True, company_id=company_id)
+    account=account_for(account_id,date,company_id=company_id)
+    title=create_title(actor=actor,key=key,company_id=company_id,data=dict(direction=direction,description=description,date=date,
         due_date=date,amount=amount,account=account,category=category,opening=False,notes=notes,counterparty=counterparty))
     return settle(actor=actor,key=uuid5(UUID(str(key)),'account-entry-settlement'),title_id=title.pk,
-        account_id=account_id,date=date,principal=amount,interest=ZERO,discount=ZERO,actual=amount,notes=notes,revision=0)
+        account_id=account_id,date=date,principal=amount,interest=ZERO,discount=ZERO,actual=amount,notes=notes,revision=0,company_id=company_id)
 
 
 @transaction.atomic
-def schedule_title(*, actor, pk, due_date, account, notes, revision):
+def schedule_title(*, actor, pk, due_date, account, notes, revision, company_id=1):
+    require_payment_context(actor, company_id)
     require(actor,'core.schedule_financial_titles')
     require(actor,'core.operate_finance'); domain_lock()
-    title = Title.objects.select_for_update().get(company_id=1,pk=pk)
+    title = Title.objects.select_for_update().get(company_id=company_id,pk=pk)
+    if company_id == 2 and (title.source not in ('manual', 'purchase', 'purchase_tax', 'expense')
+                            or hasattr(title, 'agro_commission_link')):
+        raise ValidationError('Altere a previsão pela operação de origem.')
     if title.status!='OPEN' or not title.remaining: raise ValidationError('Título encerrado.')
     if title.revision != revision: raise ValidationError('Título mudou; reabra para atualizar.')
     if due_date < title.date: raise ValidationError('Vencimento anterior à origem.')
-    if account: account_for(account.pk,max(due_date,Company.objects.get(pk=1).cutover_date))
+    if account:
+        if account.company_id != company_id:
+            raise ValidationError('Conta prevista de outra empresa.')
+        account = account_for(account.pk, max(due_date, Company.objects.get(pk=company_id).cutover_date),
+                              company_id=company_id)
     before={'due_date':str(title.due_date),'account':title.account_id,'notes':title.notes}
     title.due_date=due_date; title.account=account; title.notes=notes; title.revision+=1
     title.full_clean(); title.save(update_fields=['due_date','account','notes','revision'])
@@ -351,8 +365,14 @@ def cancel_title(*, actor, pk, reason, company_id=1, revision=None):
     require(actor,'core.cancel_financial_titles')
     require(actor,'core.operate_finance'); domain_lock()
     title=Title.objects.select_for_update().get(company_id=company_id,pk=pk)
-    if company_id == 2 and (title.source not in ('manual', 'purchase_tax') or title.revision != revision):
+    if company_id == 2 and (title.source not in ('manual', 'purchase_tax', 'purchase') or title.revision != revision):
         raise ValidationError('Confira a origem e a versão do título.')
+    if company_id == 2 and title.source == 'purchase':
+        term = title.purchase_installment
+        if (not term or term.company_id != 2 or term.purchase.company_id != 2 or
+                term.purchase.status not in ('ORDERED', 'RECEIVED') or term.status != 'PENDING'
+                or term.amount != title.amount):
+            raise ValidationError('Confira a parcela da compra ativa da Agro.')
     if company_id == 2 and hasattr(title, 'agro_commission_link'):
         raise ValidationError('O saldo pertence à apuração de comissões da Agro.')
     if title.sale_id or hasattr(title,'expense'): raise ValidationError('Cancele pela compra, venda ou despesa de origem, após estornar liquidações.')

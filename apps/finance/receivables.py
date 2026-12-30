@@ -98,16 +98,20 @@ def allowed(user, *codes):
 
 
 def titles():
+    return with_totals(FinancialTitle.objects.filter(company_id=2, direction='RECEIVE', source='sale',
+                       sale__company_id=2).select_related('sale')).order_by('due_date', 'pk')
+
+
+def with_totals(rows):
     received = FinancialOperation.objects.filter(title=OuterRef('pk'), kind='SETTLEMENT',
         reversal=None, date__lte=timezone.localdate()).values('title').annotate(
         total=Sum(Greatest(F('principal') - F('discount'), Decimal(0)))).values('total')
     refunds = FinancialOperation.objects.filter(credit_title=OuterRef('pk'), reversal=None).values(
         'credit_title').annotate(total=Sum('actual')).values('total')
-    return FinancialTitle.objects.filter(company_id=2, direction='RECEIVE', source='sale',
-                                         sale__company_id=2).select_related('sale').annotate(
+    return rows.annotate(
         received_total=Coalesce(Subquery(received), Decimal(0)),
         refund_total=Coalesce(Subquery(refunds), Decimal(0)),
-        returned_total=Coalesce(Sum('partial_returns__amount', filter=Q(partial_returns__operation__reversal=None)), Decimal(0))).order_by('due_date', 'pk')
+        returned_total=Coalesce(Sum('partial_returns__amount', filter=Q(partial_returns__operation__reversal=None)), Decimal(0)))
 
 
 def stale(request):

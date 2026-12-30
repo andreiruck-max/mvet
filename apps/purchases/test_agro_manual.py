@@ -61,6 +61,44 @@ class ManualPurchaseTests(Fixture, TestCase):
         self.assertEqual(agro.context['form']['date'].value(), self.date)
         self.assertContains(agro, 'step="0.0000000001"')
 
+    def test_cancel_single_agro_term(self):
+        from django.db import connection, IntegrityError, transaction
+        from apps.core.models import AuditLog
+        from apps.finance.models import FinancialEntry
+        self.create()
+        self.assertRedirects(self.post('direct'), self.detail)
+        first, other = FinancialTitle.objects.filter(company_id=2).order_by('pk')
+        payment = reverse('agro_payment', args=[first.pk])
+        self.assertContains(self.client.get(reverse('agro_titles'), {'source':'purchase'}), payment)
+        self.assertRedirects(self.client.post(reverse('agro_reclassify', args=[first.pk]),
+            dict(company='2', category='PURCHASE_FREIGHT', revision=0, reason='Frete já apropriado')), payment)
+        self.assertRedirects(self.client.post(reverse('agro_schedule', args=[first.pk]),
+            dict(company='2', revision=1, due_date=self.date + timedelta(days=10))), payment)
+        cancel = reverse('agro_title_cancel', args=[first.pk])
+        self.assertEqual(self.client.post(cancel, dict(company=2, revision=0, reason='Antigo')).status_code, 409)
+        self.assertRedirects(self.client.post(cancel, dict(company=2, revision=2, reason='Duplicata incorreta')), payment)
+        with connection.cursor() as cursor:
+            cursor.execute('SET CONSTRAINTS agro_cancel_term, agro_cancel_title_term IMMEDIATE')
+            cursor.execute('SET CONSTRAINTS agro_cancel_term, agro_cancel_title_term DEFERRED')
+        first.refresh_from_db()
+        other.refresh_from_db()
+        self.order.refresh_from_db()
+        self.assertEqual((first.status, first.purchase_installment.status), ('CANCELLED','CANCELLED'))
+        self.assertEqual((other.status, other.purchase_installment.status), ('OPEN','PENDING'))
+        self.assertEqual(self.order.status, 'RECEIVED')
+        self.assertEqual(StockMovement.objects.get().value, 55)
+        self.assertFalse(FinancialEntry.objects.exists())
+        self.assertTrue(AuditLog.objects.filter(operation='cancel_purchase_installment',
+                                               entity_id=first.purchase_installment_id).exists())
+        with self.assertRaises(IntegrityError), transaction.atomic(), connection.cursor() as cursor:
+            self.order.installments.filter(pk=other.purchase_installment_id).update(status='CANCELLED')
+            cursor.execute('SET CONSTRAINTS agro_cancel_term IMMEDIATE')
+        with self.assertRaises(IntegrityError), transaction.atomic(), connection.cursor() as cursor:
+            FinancialTitle.objects.filter(pk=other.pk).update(status='CANCELLED')
+            cursor.execute('SET CONSTRAINTS agro_cancel_title_term IMMEDIATE')
+        self.post('cancel')
+        self.assertEqual(self.order.status, 'CANCELLED')
+
     def test_direct_and_reverse(self):
         self.assertContains(self.client.get(self.new), reverse('agro_purchase_products'))
         self.create()

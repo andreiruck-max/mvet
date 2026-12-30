@@ -81,10 +81,7 @@ def title_detail(request,pk):
     title=get_object_or_404(Title.objects.select_related('account','sale','expense','purchase_installment__purchase'),company_id=1,pk=pk)
     settlement=forms.SettlementForm(initial={'principal':title.remaining,'actual':title.remaining,'account':title.account_id,'revision':title.revision})
     schedule=forms.ScheduleForm(initial={'due_date':title.due_date,'account':title.account_id,'notes':title.notes,'revision':title.revision})
-    from .editing import LABELS
     history=Paginator(title.edits.select_related('actor'),20).get_page(request.GET.get('page'))
-    for entry in history:
-        entry.changes=[(label,entry.before.get(key),entry.after.get(key)) for key,label in LABELS.items() if entry.before.get(key)!=entry.after.get(key)]
     return render(request,'finance/title.html',{'history':history,'title':title,'settlement':settlement,'schedule':schedule,'operations':title.operations.select_related('reversal').order_by('-pk'),'reverse_form':forms.ReverseForm()})
 
 
@@ -130,12 +127,16 @@ def account_edit(request,pk=None):
 @login_required
 @permission_required(['core.operate_finance','core.view_finance'],raise_exception=True)
 @require_POST
-def account_delete(request,pk):
-    get_object_or_404(Account,company_id=1,pk=pk)
+def account_delete(request, pk, company_id=1):
+    services.require_payment_context(request.user, company_id)
+    if company_id == 2 and request.POST.getlist('company') != ['2']:
+        return HttpResponse('Reabra a conta da Agro.', status=409)
+    get_object_or_404(Account, company_id=company_id, pk=pk)
     try:
-        services.delete_account(actor=request.user,pk=pk);messages.success(request,'Conta sem histórico excluída; operação registrada na auditoria.')
+        services.delete_account(actor=request.user, pk=pk, company_id=company_id)
+        messages.success(request,'Conta sem histórico excluída; operação registrada na auditoria.')
     except ValidationError as exc: messages.error(request,'; '.join(exc.messages))
-    return redirect('financial_accounts')
+    return redirect('agro_accounts' if company_id == 2 else 'financial_accounts')
 
 
 @login_required
@@ -154,10 +155,11 @@ def transfer_new(request):
 
 
 @login_required
-def operation_detail(request,pk):
+def operation_detail(request, pk, company_id=1):
+    services.require_payment_context(request.user, company_id)
     check_read(request.user)
-    op=get_object_or_404(Operation.objects.select_related('title','reversal','reversal_of'),company_id=1,pk=pk)
-    return render(request,'finance/operation.html',{'operation':op,'entries':op.entries.select_related('account'),'form':forms.ReverseForm()})
+    op=get_object_or_404(Operation.objects.select_related('title','reversal','reversal_of'),company_id=company_id,pk=pk)
+    return render(request,'finance/operation.html',{'agro':company_id == 2,'operation':op,'entries':op.entries.select_related('account'),'form':forms.ReverseForm()})
 
 
 @login_required
@@ -220,21 +222,26 @@ def cash(request):
 @permission_required('core.view_finance',raise_exception=True)
 @transaction.atomic
 def cash_api(request):
+    scope = getattr(request, 'company_scope', None)
+    company_id = scope.company_ids[0] if scope else 1
+    services.require_payment_context(request.user, company_id)
     domain_lock()
-    form=forms.CashForm(request.GET)
+    form = _agro_cash_form(request) if company_id == 2 else forms.CashForm(request.GET)
     if not form.is_valid(): return JsonResponse({'errors':form.errors.get_json_data()},status=400)
     d=form.cleaned_data
     if d.get('category'):
-        return JsonResponse({'classified_days': selectors.classified_cash_report(d)['rows']})
-    rows,unallocated=selectors.daily_cash(d['start'],d['end'],d['account'].pk if d['account'] else None,active_only=True)
+        return JsonResponse({'classified_days': selectors.classified_cash_report(d, company_id=company_id)['rows']})
+    rows, unallocated = selectors.daily_cash(d['start'], d['end'], d['account'].pk if d['account'] else None,
+        active_only=True, company_id=company_id, include_forecast=company_id == 1 or d['mode'] == 'projected')
     return JsonResponse({'days':[{k:(getattr(v, 'pk', None) if k=='account' else str(v)) for k,v in row.items()} for row in rows if row['account'] or d['mode']=='projected'],'unallocated':{k:str(v) for k,v in unallocated.items()}})
 
 
 @login_required
 @permission_required('core.view_finance',raise_exception=True)
-def day_detail(request,pk,date):
+def day_detail(request, pk, date, company_id=1):
     from datetime import date as Date
-    account=get_object_or_404(Account,company_id=1,pk=pk)
+    services.require_payment_context(request.user, company_id)
+    account=get_object_or_404(Account,company_id=company_id,pk=pk)
     try: day=Date.fromisoformat(date)
     except ValueError:
         from django.http import Http404
@@ -242,6 +249,8 @@ def day_detail(request,pk,date):
     rows=Entry.objects.filter(account=account,operation__date=day).select_related('operation').order_by('pk')
     pending = None
     mode = request.GET.get('mode')
+    if company_id == 2 and mode != 'projected':
+        mode = 'actual'
     if mode == 'actual':
         rows = rows.filter(operation__status='POSTED')
     elif mode == 'projected':
@@ -254,13 +263,13 @@ def day_detail(request,pk,date):
             movements |= Q(operation__status='PLANNED', operation__date=day)
         rows = Entry.objects.filter(movements, account=account).select_related('operation').order_by('pk')
         if day >= forecast_day:
-            titles = selectors.pending_cash_titles(day).filter(forecast_account_id=account.pk)
+            titles = selectors.pending_cash_titles(day, company_id=company_id).filter(forecast_account_id=account.pk)
             if day > forecast_day:
                 titles = titles.filter(due_date=day)
             titles = titles.select_related('purchase_installment__purchase__supplier')
             pending = Paginator(titles.order_by('due_date', 'pk'), 50).get_page(request.GET.get('titles_page'))
     rows = selectors.with_statement_details(rows)
-    return render(request, 'finance/day.html', {'account':account, 'date':day, 'pending':pending,
+    return render(request, 'finance/day.html', {'agro': company_id == 2, 'account':account, 'date':day, 'pending':pending,
         'page':Paginator(rows,50).get_page(request.GET.get('page'))})
 
 
@@ -299,17 +308,20 @@ def account_detail(request,pk):
 
 @login_required
 @permission_required(['core.view_finance','core.operate_finance','core.create_financial_titles'],raise_exception=True)
-def account_entry(request,pk):
-    account=get_object_or_404(Account,company_id=1,pk=pk,active=True)
+def account_entry(request, pk, company_id=1):
+    services.require_payment_context(request.user, company_id)
+    if company_id == 2 and request.method == 'POST' and request.POST.getlist('company') != ['2']:
+        return HttpResponse('Reabra a conta da Agro.', status=409)
+    account=get_object_or_404(Account,company_id=company_id,pk=pk,active=True)
     direction=request.GET.get('direction')
     form=forms.AccountEntryForm(request.POST or None,initial={'direction':direction} if direction in ('PAY','RECEIVE') else {})
     if request.method=='POST' and form.is_valid():
         try:
-            services.account_entry(actor=request.user,account_id=pk,**form.cleaned_data)
+            services.account_entry(actor=request.user,account_id=pk,company_id=company_id,**form.cleaned_data)
             messages.success(request,'Lançamento registrado na conta.')
-            return redirect('financial_account',pk=pk)
+            return redirect('agro_statement' if company_id == 2 else 'financial_account',pk=pk)
         except (ValidationError,IntegrityError) as exc:error(form,exc)
-    return render(request,'finance/form.html',{'form':form,'title':f'Lançar em {account.name}',
+    return render(request,'finance/form.html',{'agro':company_id == 2,'form':form,'title':f'Lançar em {account.name}',
         'button':'Registrar lançamento','help':'Entrada ou saída já realizada. Para previsões, use Agendar entrada / saída na conta. Não repita compras, despesas ou títulos existentes: liquide o título original. Classificação de caixa não substitui o cadastro de despesa por competência. Transferências usam a opção própria.'})
 
 
@@ -397,22 +409,29 @@ def withdrawals(request, company_id=1):
 
 
 @login_required
-def title_reclassify(request, pk):
+def title_reclassify(request, pk, company_id=1):
+    services.require_payment_context(request.user, company_id)
+    if company_id == 2 and request.method == 'POST' and request.POST.getlist('company') != ['2']:
+        return HttpResponse('Reabra o título da Agro.', status=409)
     from apps.accounts.access import master
     from .editing import reclassify_title
     master(request.user)
-    title = get_object_or_404(Title, company_id=1, pk=pk)
+    title = get_object_or_404(Title, company_id=company_id, pk=pk)
     form = forms.ReclassifyForm(request.POST if request.method == 'POST' else None,
                                 initial={'revision': title.revision, 'category': title.category})
     if request.method == 'POST' and form.is_valid():
         try:
-            reclassify_title(actor=request.user, pk=pk, **form.cleaned_data)
+            reclassify_title(actor=request.user, pk=pk, company_id=company_id, **form.cleaned_data)
         except (ValidationError, IntegrityError) as exc:
             error(form, exc)
         else:
             messages.success(request, 'Classificação atualizada e registrada no histórico.')
+            if company_id == 2:
+                if title.sale_id:
+                    return redirect('agro_receivable', pk=title.sale_id)
+                return redirect('agro_payment', pk=pk)
             return redirect('financial_title', pk=pk)
-    return render(request, 'finance/form.html', {'form': form, 'title': 'Reclassificar título',
+    return render(request, 'finance/form.html', {'agro': company_id == 2, 'form': form, 'title': 'Reclassificar título',
         'button': 'Reclassificar', 'help': f'{title.description} · Atual: {title.get_category_display()}. '
         'A origem e as baixas são preservadas. Em títulos ligados a venda, compra ou despesa, '
         'a competência permanece no documento de origem.'},
@@ -428,6 +447,8 @@ def agro_accounts(request, pk=None):
     accounts = Account.objects.filter(company_id=2)
     can_edit = all(has_company_permission(request.user, 2, perm) for perm in
                    ('core.manage_financial_accounts', 'core.operate_finance'))
+    if request.method == 'POST' and 'company' in request.POST and request.POST.getlist('company') != ['2']:
+        return HttpResponse('Reabra a conta da Agro.', status=409)
     if (request.method == 'POST' or pk is not None) and not can_edit:
         raise PermissionDenied
     account = get_object_or_404(accounts, pk=pk) if pk else Account(company_id=2)
@@ -447,9 +468,32 @@ def agro_payment_title(request, pk):
     services.require_payment_context(request.user, 2)
     return get_object_or_404(Title, Q(source='purchase_tax', purchase_tax_obligation__company_id=2,
         purchase_tax_obligation__purchase__company_id=2) | Q(source='manual') | Q(source='group_invoice') | Q(source='expense', expense__company_id=2) | Q(
-        source='purchase', purchase_installment__purchase__status__in=('ORDERED', 'RECEIVED'),
+        source='purchase', purchase_installment__purchase__status__in=('ORDERED', 'RECEIVED', 'CANCELLED'),
         purchase_installment__purchase__source__in=('bling', 'manual'), purchase_installment__company_id=2,
         purchase_installment__purchase__company_id=2), company_id=2, pk=pk)
+
+
+@login_required
+@permission_required(['core.operate_finance', 'core.schedule_financial_titles'], raise_exception=True)
+@require_http_methods(['GET', 'POST'])
+def agro_schedule(request, pk):
+    title = agro_payment_title(request, pk)
+    post = request.POST if request.method == 'POST' else None
+    if post is not None and post.getlist('company') != ['2']:
+        return HttpResponse('Reabra a previsão da Agro.', status=409)
+    form = forms.ScheduleForm(post, initial=dict(revision=title.revision, due_date=title.due_date,
+                                                 account=title.account_id, notes=title.notes))
+    form.fields['account'].queryset = Account.objects.filter(company_id=2, active=True)
+    if post is not None and form.is_valid():
+        try:
+            services.schedule_title(actor=request.user, pk=pk, company_id=2, **form.cleaned_data)
+        except (IntegrityError, ValidationError) as exc:
+            error(form, exc)
+        else:
+            messages.success(request, 'Previsão da Agro atualizada.')
+            return redirect('agro_payment', pk=pk)
+    return render(request, 'finance/form.html', dict(agro=True, form=form, title='Alterar previsão',
+        button='Salvar previsão', help=f'{title.description} · Apenas o saldo em aberto entra na previsão.'))
 
 
 @login_required
@@ -495,10 +539,13 @@ def agro_payment(request, pk):
                 messages.success(request, f'Pagamento registrado na Agro em {title.due_date:%d/%m/%Y}.'
                                  if due else ('Pagamento registrado na Agro.' if payment else 'Recebimento registrado na Agro.'))
                 return redirect('agro_payment', pk=pk)
+    from apps.core.models import AuditLog
+    events = AuditLog.objects.filter(entity=Title._meta.label, entity_id=str(title.pk),
+        operation__in=['cancel_title', 'reschedule_title']).select_related('actor')
     operations = title.operations.select_related('reversal').prefetch_related('entries__account')
     return render(request, 'finance/agro_payment.html', {'title': title, 'form': form,
         'due_form': due_form, 'can_due': can_due and title.due_date >= timezone.localdate(),
-        'operations': operations, 'reverse_form': forms.ReverseForm(), 'can_pay': can_pay,
+        'events': events, 'operations': operations, 'reverse_form': forms.ReverseForm(), 'can_pay': can_pay,
         'can_reverse': request.user.has_perms(['core.operate_finance', 'core.reverse_finance'])})
 
 
@@ -535,6 +582,7 @@ def agro_statement(request, pk):
         params['period'] = 'month'
     form = PeriodForm(params)
     form.fields.pop('channel')
+    form.fields['category'] = forms.category_filter()
     context = {'account': account, 'form': form}
     if form.is_valid():
         start, end = form.cleaned_data['start'], form.cleaned_data['end']
@@ -543,10 +591,21 @@ def agro_statement(request, pk):
         closing = entries.values_list('running_balance', flat=True).first()
         if closing is None:
             closing = account.opening_balance if start < account.opening_date <= end else initial
+        if form.cleaned_data['category']:
+            entries, _ = selectors.account_statement(account, start, end, category=form.cleaned_data['category'])
+            entries = entries.filter(operation__status='POSTED').order_by('-operation__date', '-pk')
+        entries = selectors.with_statement_details(entries).select_related('operation__credit_title')
         context.update(initial=initial, closing=closing,
             opens_in_period=start < account.opening_date <= end,
             page=Paginator(entries, 50).get_page(request.GET.get('page')))
     return render(request, 'finance/agro_statement.html', context)
+
+
+def _agro_cash_form(request):
+    form = forms.CashForm(request.GET or {'period': 'next15', 'mode': 'actual'})
+    form.fields['account'].queryset = Account.objects.filter(company_id=2, active=True)
+    form.fields['account'].empty_label = 'Todas as contas ativas'
+    return form
 
 
 @login_required
@@ -556,12 +615,11 @@ def agro_statement(request, pk):
 def agro_cash_flow(request):
     services.require_payment_context(request.user, 2)
     domain_lock()
-    form = forms.CashForm(request.GET or {'period': 'next15', 'mode': 'actual'})
-    form.fields.pop('category')
-    form.fields['account'].queryset = Account.objects.filter(company_id=2, active=True)
-    form.fields['account'].empty_label = 'Todas as contas ativas'
+    form = _agro_cash_form(request)
     context = {'form': form}
     fmt = request.GET.get("export")
+    if fmt and not request.user.has_perm('core.export_finance'):
+        raise PermissionDenied
     if fmt is not None and (fmt not in ("pdf", "xlsx") or not form.is_valid()):
         return HttpResponse("Confira o formato e os filtros do fluxo de caixa.", status=400)
     if form.is_valid():
@@ -571,12 +629,22 @@ def agro_cash_flow(request):
         projected = data['mode'] == 'projected'
         form.data = form.data.copy()
         form.data.update(start=start.isoformat(), end=end.isoformat(), mode=data['mode'])
+        if data.get('category'):
+            flow = selectors.classified_cash_report(data, company_id=2)
+            if fmt:
+                from apps.reporting.datasets import classified_dataset
+                report = classified_dataset(flow, data)
+                report.notes += f' · {data["account"] or "Todas as contas"} · {start:%d/%m/%Y} a {end:%d/%m/%Y}'
+                return _agro_export(request, report, fmt, 'agro-classificacoes', data)
+            return render(request, 'finance/classified_cash.html', {
+                **flow, 'page': Paginator(flow['rows'], 50).get_page(request.GET.get('page')),
+                'agro': True, 'form': form})
         rows, unallocated = selectors.daily_cash(start, end, account_id, active_only=True, company_id=2,
                                                 include_forecast=projected)
         dates = [start + timedelta(days=i) for i in range((end - start).days + 1)]
         matrix, days = selectors.cash_matrix(rows, dates, data['mode'])
         if fmt:
-            return _export_agro_cash(request, data, days, fmt)
+            return _export_agro_cash(request, data, days, rows, fmt)
         today = timezone.localdate()
         if start <= today <= end:
             current = sum((r['final'] for r in rows if r['date'] == today), Decimal(0))
@@ -585,14 +653,9 @@ def agro_cash_flow(request):
         context.update(projected=projected, start=start, end=end, today=today, current=current,
                        days=days, matrix=matrix, closing=days[-1]['balance'])
         if projected and end >= today:
-            pending = selectors.pending_cash_titles(end, company_id=2).select_related('account')
-            if account_id:
-                pending = pending.filter(forecast_account_id=account_id)
-            else:
+            if account_id is None:
                 context['unallocated'] = unallocated
-            from .installments import expand
-            pending = pending.annotate(returned_total=F('amount')-F('settled')-F('forecast_amount'))
-            lines = sorted(expand(pending, end), key=lambda t:(t.due_date,t.pk))
+            lines = sorted(selectors.agro_forecasts(end, account_id=account_id), key=lambda t:(t.due_date,t.pk))
             context['page'] = Paginator(lines, 30).get_page(request.GET.get('page'))
     return render(request, 'finance/agro_cash.html', context)
 
@@ -640,32 +703,41 @@ def group_bank_status(request):
                              busy=any(b.get('busy') for _, b in banks), badges={}))
 
 
-def _export_agro_cash(request, data, days, fmt):
-    from apps.core.models import Company
-    from apps.core.services import audit
+def _export_agro_cash(request, data, days, rows, fmt):
     from apps.reporting.datasets import Dataset
-    from apps.reporting.files import pdf, xlsx
-    from apps.sales.tax_access import require_agro_configuration
-
-    require_agro_configuration(request.user, 'core.view_finance', 'core.export_finance')
-    company = Company.objects.get(pk=2)
     account = data['account']
     mode = 'projetado' if data['mode'] == 'projected' else 'realizado'
     report = Dataset(
         f'Fluxo de caixa {mode} · MVet Agro',
         ['Data', 'Entradas (R$)', 'Saídas (R$)', 'Saldo final (R$)'],
         [[day[k] for k in ('date', 'credits', 'debits', 'balance')] for day in days],
-        notes=f"{company.name} · CNPJ {company.cnpj or 'não informado'} · "
-              f"{account or 'Todas as contas ativas'} · {days[0]['date']:%d/%m/%Y} a {days[-1]['date']:%d/%m/%Y}",
+        notes=f"{account or 'Todas as contas ativas'} · {days[0]['date']:%d/%m/%Y} a {days[-1]['date']:%d/%m/%Y}",
         totals={'Entradas': sum(d['credits'] for d in days),
                 'Saídas': sum(d['debits'] for d in days), 'Saldo final': days[-1]['balance']})
+    keys = ('projected_credits', 'projected_debits', 'projected') if data['mode'] == 'projected' else (
+        'credits', 'debits', 'final')
+    report.sections = [Dataset('Movimento por conta', ['Data', 'Conta', 'Entradas', 'Saídas', 'Saldo final'],
+        [[r['date'], str(r['account'] or 'Sem conta prevista'), *(r[k] for k in keys)] for r in rows])]
+    return _agro_export(request, report, fmt, f'agro-fluxo-{mode}-{data["end"]}', data, kind='agro_cash')
+
+
+def _agro_export(request, report, fmt, filename, data, *, kind=None):
+    from apps.core.models import Company
+    from apps.core.services import audit
+    from apps.reporting.files import pdf, xlsx
+    from apps.sales.tax_access import require_agro_configuration
+
+    require_agro_configuration(request.user, 'core.view_finance', 'core.export_finance')
+    company = Company.objects.get(pk=2)
+    report.notes = f"{company.name} · CNPJ {company.cnpj or 'não informado'} · {report.notes}"
     content = (xlsx if fmt == 'xlsx' else pdf)(report, company.trade_name or company.name, brand='#14532D')
     audit(request.user, company, 'export_report', after={
-        'report': 'agro_cash', 'format': fmt, 'mode': data['mode'], 'account': account.pk if account else None,
-        'start': str(days[0]['date']), 'end': str(days[-1]['date'])})
+        'report': kind or filename, 'format': fmt, 'mode': data.get('mode'), 'category': data.get('category'),
+        'account': data['account'].pk if data.get('account') else None,
+        'start': str(data.get('start') or ''), 'end': str(data.get('end') or '')})
     response = HttpResponse(content, content_type='application/pdf' if fmt == 'pdf' else
                             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = f'attachment; filename="agro-fluxo-{mode}-{days[-1]["date"]}.{fmt}"'
+    response['Content-Disposition'] = f'attachment; filename="{filename}.{fmt}"'
     response['X-Content-Type-Options'] = 'nosniff'
     return response
 
@@ -674,9 +746,25 @@ def _export_agro_cash(request, data, days, fmt):
 @require_GET
 def agro_titles(request):
     services.require_payment_context(request.user, 2)
-    form = forms.FilterForm(request.GET or {'status': 'pending'})
+    form = forms.AgroFilterForm(request.GET or {'status': 'pending'})
     form.fields['account'].queryset = Account.objects.filter(company_id=2)
-    rows = selectors.titles(form.cleaned_data, company_id=2).filter(source='manual') if form.is_valid() else Title.objects.none()
+    fmt = request.GET.get('export')
+    if fmt is not None and (fmt not in ('xlsx', 'pdf') or not form.is_valid()):
+        return HttpResponse('Confira o formato e os filtros dos títulos.', status=400)
+    if fmt and not request.user.has_perm('core.export_finance'):
+        raise PermissionDenied
+    rows = selectors.agro_title_rows(form.cleaned_data, limit=10001 if fmt else None) if form.is_valid() else []
+    if fmt:
+        from apps.reporting.datasets import Dataset
+        if len(rows) > 10000:
+            return HttpResponse('Mais de 10.000 títulos. Reduza o período ou os filtros.', status=400)
+        report = Dataset('Contas a pagar e receber · MVet Agro',
+            ['Tipo', 'Descrição', 'Favorecido', 'Vencimento', 'Valor', 'Baixado', 'Pendente', 'Situação',
+             'Conta prevista', 'Classificação'],
+            [[t.get_direction_display(), t.description, t.counterparty_display, t.display_due, t.amount,
+              t.settled, t.remaining if t.status == 'OPEN' else Decimal(0), t.display_status,
+              str(t.account or ''), t.get_category_display()] for t in rows])
+        return _agro_export(request, report, fmt, 'agro-titulos', form.cleaned_data)
     return render(request, 'finance/agro_titles.html', {'form': form, 'page': Paginator(rows, 30).get_page(request.GET.get('page'))})
 
 
@@ -693,7 +781,13 @@ def agro_title_form(request, pk=None):
     if post is not None and post.getlist('company') != ['2']:
         return HttpResponse('Empresa alterada. Reabra o título.', status=409)
     title = get_object_or_404(Title, pk=pk, company_id=2, source='manual', status='OPEN') if pk is not None else Title(company_id=2)
-    form = (forms.TitleEditForm if pk is not None else forms.TitleForm)(post, instance=title)
+    initial = {}
+    if pk is None and request.method == 'GET' and request.GET.get('account'):
+        account = request.GET['account']
+        if not account.isdecimal() or len(account) > 18:
+            return HttpResponse('Conta inválida.', status=400)
+        initial['account'] = get_object_or_404(Account, pk=account, company_id=2, active=True)
+    form = (forms.TitleEditForm if pk is not None else forms.TitleForm)(post, instance=title, initial=initial)
     form.fields['account'].queryset = Account.objects.filter(Q(active=True) | Q(pk=title.account_id), company_id=2)
     if post is not None and form.is_valid():
         data = dict(form.cleaned_data)
@@ -716,7 +810,7 @@ def agro_title_cancel(request, pk):
     services.require_payment_context(request.user, 2)
     if request.POST.getlist('company') != ['2']:
         return HttpResponse('Empresa alterada. Reabra o título.', status=409)
-    title = get_object_or_404(Title, pk=pk, company_id=2, source__in=('manual','purchase_tax'))
+    title = get_object_or_404(Title, pk=pk, company_id=2, source__in=('manual','purchase_tax','purchase'))
     if request.POST.getlist('revision') != [str(title.revision)]:
         return HttpResponse('Reabra o título atualizado.', status=409)
     try:

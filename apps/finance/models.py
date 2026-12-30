@@ -30,6 +30,13 @@ class FinancialAccount(models.Model):
         return self.name
 
 
+# Linked documents retain their original classification rules on insertion.
+# Later managerial changes must go through the audited title revision trigger.
+RECLASSIFIED = models.Q(revision__gt=0, category__in=[
+    key for key, _ in CHOICES if key not in ('OPENING', 'OPERATING')
+])
+
+
 class FinancialTitle(models.Model):
     receipt_plan = models.JSONField(default=list, blank=True, editable=False)
     company = models.ForeignKey('core.Company', on_delete=models.PROTECT, default=1, editable=False)
@@ -78,25 +85,25 @@ class FinancialTitle(models.Model):
             ) & (models.Q(opening=True, category='OPENING') | models.Q(
                 opening=False, category__in=[key for key, _ in CHOICES if key not in ('OPERATING', 'OPENING')]
             )) | models.Q(
-                company_id=2, source='purchase_tax', direction='PAY', category='PRINCIPAL',
+                company_id=2, source='purchase_tax', direction='PAY',
                 group_transfer__isnull=True, purchase_installment__isnull=True, sale__isnull=True,
                 opening=False, external_id='', receipt_plan=[], due_date__gte=models.F('date')
-            ) | models.Q(
-                company_id=2, source='expense', direction='PAY', category__in=('OPERATING', 'OTHER'),
+            ) & (models.Q(category='PRINCIPAL') | RECLASSIFIED) | models.Q(
+                company_id=2, source='expense', direction='PAY',
                 group_transfer__isnull=True, purchase_installment__isnull=True, sale__isnull=True,
                 opening=False, due_date__gte=models.F('date')
-            ) | models.Q(
-                company_id=2, source='sale', direction='RECEIVE', category='PRINCIPAL',
+            ) & (models.Q(category__in=('OPERATING', 'OTHER')) | RECLASSIFIED) | models.Q(
+                company_id=2, source='sale', direction='RECEIVE',
                 sale__isnull=False, group_transfer__isnull=True, purchase_installment__isnull=True,
                 account__isnull=True, opening=False, due_date__gte=models.F('date')
-            ) | models.Q(
+            ) & (models.Q(category='PRINCIPAL') | RECLASSIFIED) | models.Q(
                 company_id=2, source='purchase', direction='PAY', group_transfer__isnull=True,
-                category__in=('PRINCIPAL','OPERATING','FINANCIAL','OTHER'), purchase_installment__isnull=False, sale__isnull=True, opening=False
-            ) | models.Q(source='purchase', direction='PAY', group_transfer__isnull=True,
+                purchase_installment__isnull=False, sale__isnull=True, opening=False
+            ) & (models.Q(category__in=('PRINCIPAL','OPERATING','FINANCIAL','OTHER')) | RECLASSIFIED) | models.Q(source='purchase', direction='PAY', group_transfer__isnull=True,
                 category='PRINCIPAL', purchase_installment__isnull=False, account__isnull=True,
                 sale__isnull=True, opening=False, settled=0) | models.Q(company_id=2, group_transfer__isnull=False,
-                source='group_invoice', direction='PAY', category='PRINCIPAL', purchase_installment__isnull=True,
-                account__isnull=True, sale__isnull=True, opening=False),
+                source='group_invoice', direction='PAY', purchase_installment__isnull=True,
+                account__isnull=True, sale__isnull=True, opening=False) & (models.Q(category='PRINCIPAL') | RECLASSIFIED),
             name='finance_agro_title_origin'), models.UniqueConstraint(fields=['group_transfer','external_id'],
             name='finance_group_transfer_term'), models.CheckConstraint(condition=models.Q(amount__gt=0, settled__gte=0, settled__lte=models.F('amount')), name='finance_title_amounts'), models.CheckConstraint(condition=models.Q(purchase_installment__isnull=True)|models.Q(sale__isnull=True), name='finance_single_origin')]
         indexes = [models.Index(fields=['status','due_date'])]
@@ -157,7 +164,8 @@ class FinancialTitle(models.Model):
     def display_status(self):
         if self.status=='CANCELLED': return 'Cancelado'
         if self.customer_credit: return 'Crédito do cliente'
-        future = self.operations.filter(kind='SETTLEMENT', date__gt=timezone.localdate(), reversal__isnull=True).exists() if self.settled else False
+        future = self.future_settlement if hasattr(self, 'future_settlement') else (
+            self.settled and self.operations.filter(kind='SETTLEMENT', date__gt=timezone.localdate(), reversal__isnull=True).exists())
         if future: return 'Baixa futura' if not self.remaining else 'Parcial · baixa futura'
         if not self.remaining: return 'Pago' if self.direction=='PAY' else 'Recebido'
         if self.next_due and self.next_due<timezone.localdate(): return 'Vencido (parcial)' if self.settled else 'Vencido'
@@ -233,6 +241,12 @@ class FinancialTitleRevision(models.Model):
     before = models.JSONField()
     after = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def changes(self):
+        from .editing import LABELS
+        return [(label, self.before.get(key), self.after.get(key)) for key, label in LABELS.items()
+                if self.before.get(key) != self.after.get(key)]
 
     class Meta:
         ordering = ['-number']

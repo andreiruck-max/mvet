@@ -758,3 +758,11 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Consultas, filtros, valor por depósito e exportação de estoque por empresa.
 - [x] Conferir custo e quantidade do Grupo após fornecimento, remessa e estornos em laboratório.
 - [ ] Homologação operacional com cópia real isolada, condicionada à autorização da migração.
+
+### Etapa 7 — Financeiro (#288, ADR 0192)
+
+- [x] Completar rotas de conta, lançamento, detalhe diário, previsão e API da Agro.
+- [x] Conferir segregação, concorrência, classificação, histórico e cancelamento por parcela.
+- [x] Integrar títulos comerciais, previsões e arquivos do fluxo e de títulos.
+- [ ] Homologar saldos, extratos e DRE com cópia real autorizada e isolada.
+- [ ] Etapa 8 — revisar o Bling por CNPJ, inclusive a operação em lote.

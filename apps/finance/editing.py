@@ -83,10 +83,12 @@ def save_revision(title, actor, reason, before, fields, *, commission_sync=False
 
 
 @transaction.atomic
-def reclassify_title(*, actor, pk, revision, category, reason):
+def reclassify_title(*, actor, pk, revision, category, reason, company_id=1):
+    from .services import require_payment_context
+    require_payment_context(actor, company_id)
     master(actor)
     domain_lock()
-    title = Title.objects.select_for_update().get(company_id=1,pk=pk)
+    title = Title.objects.select_for_update().get(company_id=company_id,pk=pk)
     if title.revision != revision:
         raise ValidationError('O título mudou. Reabra a reclassificação.')
     if not reason.strip() or len(reason) > 500:

@@ -443,6 +443,10 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertEqual(response.context['closing'], 50)
         self.assertEqual(response.context['unallocated']['receive'], 30)
         self.assertContains(response, self.receivable)
+        totals = self.client.get(url, dict(projected, category='all_classified')).context['totals']
+        self.assertEqual((totals['received'], totals['receivable']), (20, 30))
+        rows = self.client.get(reverse('agro_titles'), {'status':'pending', 'source':'sale'}).context['page']
+        self.assertEqual(rows[0].remaining, 30)
 
     def test_partial_return(self):
         from decimal import Decimal as D
@@ -883,6 +887,7 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertEqual(self.client.get(reverse('agro_receivables'),query).context['total'],0)
 
     def test_reschedule_single_moves_cash_into_period(self):
+        from decimal import Decimal
         from apps.finance.models import FinancialAccount
         title = self.schedule(single=True)
         today = self.sale.date
@@ -893,6 +898,12 @@ class ManualAgroTests(Fixture, TestCase):
         self.client.post(self.change,self.confirmation())
         self.assertEqual(closing(today),100)
         self.assertEqual(closing(self.later),100)
+        params = dict(mode='projected', start=today, end=today, category='PRINCIPAL')
+        data = self.client.get(reverse('cash_api'), params).json()['classified_days']
+        self.assertEqual(len(data), 1)
+        self.assertEqual((data[0]['date'], Decimal(data[0]['receivable'])), (today.isoformat(), 100))
+        rows = self.client.get(reverse('agro_titles'), dict(start=today, end=today)).context['page']
+        self.assertEqual(rows[0].display_due, today)
         self.assertEqual(self.client.get(reverse('agro_receivables'),dict(mode='due',end=today)).context['total'],100)
         title.refresh_from_db()
         self.assertEqual(title.next_due,today)

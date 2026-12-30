@@ -17,6 +17,19 @@ class Dataset:
     cash_mode: str = 'actual'
 
 
+def classified_dataset(flow, d):
+    columns = [('Pago','paid'), ('Recebido','received'), ('A pagar','payable'), ('A receber','receivable')]
+    result = Dataset('Fluxo por classificação', ['Data','Classificação',*[label for label,_ in columns]],
+        [[r['date'],r['label'],*[r[key] for _,key in columns]] for r in flow['rows']],
+        'Baixas pela data efetiva, líquidas de estornos. Pendentes pelo principal em aberto. '
+        + ('Vencidos projetados para hoje.' if d['mode']=='projected' else 'Pendentes por vencimento.'),
+        totals={label:flow['totals'][key] for label,key in columns})
+    if d['category']=='all_classified':
+        result.sections = [Dataset('Resumo por classificação', ['Classificação',*[label for label,_ in columns]],
+            [[label,*[amounts[key] for _,key in columns]] for label,amounts in flow['by_category']])]
+    return result
+
+
 def metrics_for(user, metrics):
     keys = ['name', 'id', 'count', 'products_amount', 'discount', 'shipping_received', 'revenue_adjustment', 'revenue', 'ticket']
     if user.has_perm('core.view_costs'): keys += ['cmv']
@@ -149,15 +162,7 @@ def build(kind, user, query):
     elif kind == 'cash' and d.get('category'):
         from apps.finance.selectors import classified_cash_report
         flow = classified_cash_report(d)
-        columns = [('Pago','paid'), ('Recebido','received'), ('A pagar','payable'), ('A receber','receivable')]
-        result = Dataset('Fluxo por classificação', ['Data','Classificação',*[label for label,_ in columns]],
-            [[r['date'],r['label'],*[r[key] for _,key in columns]] for r in flow['rows']],
-            'Baixas pela data efetiva, líquidas de estornos. Pendentes pelo principal em aberto. '
-            + ('Vencidos projetados para hoje.' if d['mode']=='projected' else 'Pendentes por vencimento.'),
-            totals={label:flow['totals'][key] for label,key in columns})
-        if d['category']=='all_classified':
-            result.sections = [Dataset('Resumo por classificação', ['Classificação',*[label for label,_ in columns]],
-                [[label,*[amounts[key] for _,key in columns]] for label,amounts in flow['by_category']])]
+        result = classified_dataset(flow, d)
     elif kind == 'cash':
         from apps.finance.selectors import daily_cash
         rows,_ = daily_cash(d['start'],d['end'],d['account'].pk if d.get('account') else None,active_only=True)

@@ -71,7 +71,7 @@ class SettlementForm(forms.Form):
     account=forms.ModelChoiceField(label='Conta efetiva',queryset=Account.objects.filter(company_id=1,active=True))
     date=forms.DateField(label='Data da baixa',widget=DateInput(),initial=timezone.localdate,help_text='Aceita data futura: a baixa aparece no realizado na data informada.')
     principal=forms.DecimalField(label='Principal a baixar (R$)',max_digits=18,decimal_places=2,min_value=Decimal('0.01'))
-    interest=forms.DecimalField(label='Juros / acréscimos (R$)',initial=0,max_digits=18,decimal_places=2,min_value=0)
+    interest=forms.DecimalField(label='Juros / acréscimos / multas (R$)',initial=0,max_digits=18,decimal_places=2,min_value=0)
     discount=forms.DecimalField(label='Desconto / abatimento (R$)',initial=0,max_digits=18,decimal_places=2,min_value=0)
     actual=forms.DecimalField(label='Valor efetivamente pago / recebido (R$)',max_digits=18,decimal_places=2,min_value=0)
     notes=forms.CharField(label='Observação / motivo das diferenças',max_length=500,required=False)
@@ -101,6 +101,18 @@ class FilterForm(forms.Form):
     start=forms.DateField(label='Vencimento de',widget=DateInput(),required=False)
     end=forms.DateField(label='Vencimento até',widget=DateInput(),required=False)
     sort=forms.ChoiceField(label='Ordenação',choices=[('due_date','Vencimento crescente'),('-due_date','Vencimento decrescente'),('-amount','Maior valor')],required=False)
+
+
+class AgroFilterForm(FilterForm):
+    source = forms.ChoiceField(label='Origem', required=False, choices=[
+        ('', 'Todas'), ('manual', 'Manual'), ('purchase', 'Compra'), ('purchase_tax', 'Tributo de compra'),
+        ('expense', 'Despesa'), ('sale', 'Venda'), ('group_invoice', 'Nota interempresa')])
+
+    def clean(self):
+        data = super().clean()
+        if data.get('start') and data.get('end') and data['start'] > data['end']:
+            raise forms.ValidationError('Confira a ordem das datas.')
+        return data
 
 
 class CashForm(forms.Form):

@@ -1,0 +1,8 @@
+{% if user.is_superuser and not title.agro_commission_link and not title.opening %}
+<a href="{% url 'agro_reclassify' title.pk %}">Reclassificar título</a>
+{% endif %}
+{% for edit in title.edits.all %}
+<details><summary>{{ edit.created_at }} · {{ edit.actor }} · {{ edit.reason }}</summary>
+{% for label, before, after in edit.changes %}<p>{{ label }} · {{ before }} → {{ after }}</p>{% endfor %}
+</details>
+{% endfor %}
