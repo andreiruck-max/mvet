@@ -568,3 +568,29 @@ A homologação com dados reais e a implantação continuam pendentes.
 O primeiro ensaio de atualização do laboratório anterior apontou diferença
 em auth.permission pela geração automática de permissões da nota. A 0028
 desativa essa geração. O comparador histórico permanece inalterado.
+
+### 30/12/2026 — Etapa 6, estoque e catálogo (#287, ADR 0191)
+
+Referência main 1f5bdaacc3941f3f66323458bb2a3999cedca4dd.
+Base develop/mvet-3.0 7136d38805fe0c18b0b434727f335e20829a2ae1.
+Comparadas as rotinas de estoque e produtos do 2.0 com o livro por
+titular do 3.0. As operações manuais, o catálogo e a API de busca usam
+o contexto validado. A lista da Agro e os arquivos de estoque compartilham
+filtros e posição por depósito. A rota genérica de exportações segue
+parcial até a revisão dos demais relatórios.
+
+Em PostgreSQL isolado, a regressão ampliada identificou 401 testes,
+396 aprovados e cinco casos de navegador reservados à CI. Na revisão final
+64 testes específicos aprovados, incluindo lotes, repetição, histórico
+de kits, permissões, filtros, PDF, Excel e eliminações. As contagens se
+sobrepõem. Sem alterações de esquema ou do histórico de produção.
+
+O ensaio com interempresa conferiu a posição física e a eliminação da
+diferença interna depois da remessa e do estorno. Mantidas as evidências
+de cobertura integral e parcial, competência e imposto em AgroReviewTests,
+de títulos da compradora em AgroInvoiceTests e de devoluções em
+IntercompanyTests. A simulação de preço não substitui o XML homologado.
+O arquivo parity_evidence.csv detalha a revisão por ação. As 13 rotas
+adicionadas ao contexto duplo exigem homologação operacional. A matriz
+automática do sistema inteiro ainda sinaliza 18 rotas ausentes na Agro,
+fora deste conjunto. Nenhuma liberação para dados reais ou implantação.

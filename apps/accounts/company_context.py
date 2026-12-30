@@ -59,7 +59,7 @@ class CompanyContextMiddleware:
         scope = resolve_scope(request.user, request.session.get('company_selection', '1'))
         # Legacy routes cannot serve secondary/group data before tenant migration.
         if (name in {'sales', 'sale_detail', 'sale_result', 'sale_recover', 'sale_correct', 'sale_correct_cost', 'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
-                or (name == 'report_export' and view_kwargs.get('kind') in ('dashboard', 'purchases'))):
+                or (name == 'report_export' and view_kwargs.get('kind') in ('dashboard', 'purchases', 'stock'))):
             if scope.group or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied
         elif name in {'bling_bank_overview', 'bling_bank_statement', 'bling_bank_settings', 'bling_bank_status', 'bling_bank_refresh',
@@ -80,6 +80,14 @@ class CompanyContextMiddleware:
             if request.method == 'POST' and request.POST.getlist('alert_company') != [str(scope.company_ids[0])]:
                 from django.http import HttpResponse
                 return HttpResponse('Empresa alterada. Reabra as notificações.', status=409)
+        elif name in {'operations', 'operation_new', 'operation_detail', 'transfer_batch', 'product_lookup',
+                      'product_new', 'product_edit', 'product_detail', 'product_remove', 'product_inactivate',
+                      'components', 'named', 'named_edit'}:
+            if scope.group or scope.company_ids not in ((1,), (2,)):
+                raise PermissionDenied
+            if request.method == 'POST' and request.POST.getlist('inventory_company') != [str(scope.company_ids[0])]:
+                from django.http import HttpResponse
+                return HttpResponse('Empresa alterada. Reabra o estoque.', status=409)
         elif name in {'inventory_reconcile', 'inventory_template', 'stock_pricing', 'product_pricing',
                       'bling_stock_comparison', 'bling_product_catalog', 'product_count', 'agro_inventory'}:
             if scope.group or scope.company_ids not in ((1,), (2,)):

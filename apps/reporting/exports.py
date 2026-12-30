@@ -24,12 +24,12 @@ def export(request, kind, format):
             domain_lock()
             dataset=build(kind,request.user,request.GET)
             from .dashboard_scope import dashboard_company
-            company=Company.objects.get(pk=dashboard_company(request.user) if kind in ('dashboard', 'purchases') else 1)
+            company=Company.objects.get(pk=dashboard_company(request.user) if kind in ('dashboard', 'purchases', 'stock') else 1)
         if format=='pdf' and len(dataset.rows)>2000:
             raise ValidationError('PDF limitado a 2.000 registros. Reduza os filtros ou exporte Excel; nenhum registro foi omitido.')
     except ValidationError as error:return HttpResponseBadRequest('; '.join(error.messages))
     label, brand = company.name, None
-    if kind == 'dashboard' or (kind == 'purchases' and company.pk == 2):
+    if kind == 'dashboard' or (kind in ('purchases', 'stock') and company.pk == 2):
         label = ' · '.join(filter(None, [company.name, company.cnpj]))
         brand = '#14532D' if company.pk == 2 else '#1B1C4A'
     content=(xlsx if format=='xlsx' else pdf)(dataset,label,brand=brand)

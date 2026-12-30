@@ -119,6 +119,37 @@ class IntercompanyTests(Fixture, TestCase):
         self.select('1')
         self.assertEqual(self.client.post(self.url, self.tax_data).status_code, 400)
 
+    def test_agro_depot_transfer_preserves_owner_and_internal_elimination(self):
+        from uuid import uuid4
+        from django.core.exceptions import ValidationError
+        from apps.inventory.models import StockLocation, StockBalance
+        from apps.inventory.services import transfer_batch, reverse as undo
+        other = StockLocation.objects.create(name='Segundo depósito')
+        before = list(StockBalance.objects.filter(company_id=1).values())
+        self.assertEqual(self.client.post(self.url, self.tax_data).status_code, 302)
+        result = self.group().context['display'][-1][1][-1]
+        batch = transfer_batch(actor=self.actor, company_id=2, key=uuid4(), date=timezone.localdate(),
+            reason='Remessa física', location_id=self.location.pk, target_location_id=other.pk,
+            items=[(self.product.pk, D(1))])
+        self.assertEqual(list(StockBalance.objects.filter(company_id=1).values()), before)
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.quantity, 10)
+        for location, quantity, net in [(self.location, 9, 45), (other, 1, 5)]:
+            row = self.client.get(reverse('group_stock'), {'location':location.pk}).context['page'][0]
+            self.assertEqual((row['total'], row['spread'], row['net']), (quantity, D('7.50'), net))
+        self.assertEqual(self.group().context['display'][-1][1][-1], result)
+        with self.assertRaises(ValidationError):
+            undo(actor=self.actor, company_id=2, operation_id=self.transfer.incoming_id,
+                 key=uuid4(), date=timezone.localdate(), reason='Bloquear estorno isolado da NF')
+        undo(actor=self.actor, company_id=2, operation_id=batch.pk, key=uuid4(),
+             date=timezone.localdate(), reason='Retorno físico')
+        self.assertEqual(trace(invoices()).balances[2, self.product.pk, self.location.pk], 15)
+        transfer(self.actor, self.doc.pk, reverse=True, reason='Desfazer fornecimento')
+        self.assertEqual(self.group().context['display'][-1][1][-1], 0)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.quantity, 10)
+
     def test_weighted_release_and_cancel(self):
         def move(kind, qty, value, prior=None):
             op = StockOperation.objects.create(actor=self.actor, date=timezone.localdate(), kind=kind,

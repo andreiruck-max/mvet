@@ -19,6 +19,8 @@
 {% endif %}
 {% if show_agro_inventory %}<details class="nav-submenu" data-menu="inventory"><summary>Estoque</summary>
 <a href="{% url 'agro_inventory' %}">Saldos e preços</a>
+{% if perms.core.operate_stock %}<a href="{% url 'operations' %}">Movimentações</a>
+<a href="{% url 'operation_new' %}">Movimentar estoque</a>{% endif %}
 {% if user.is_superuser %}<a href="{% url 'inventory_reconcile' %}">Conciliar inventário</a>
 <a href="{% url 'bling_stock_comparison' %}">Conferir com Bling</a>
 <a href="{% url 'stock_pricing' %}">Markup geral</a>{% endif %}</details>{% endif %}
