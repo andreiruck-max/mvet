@@ -400,6 +400,9 @@ class ManualPurchaseTests(Fixture, TestCase):
 
     def test_company_supplier_notes(self):
         from .models import SupplierNote
+        from django.contrib.auth.models import Permission
+        self.assertFalse(Permission.objects.filter(content_type__app_label='purchases',
+                                                   content_type__model='suppliernote').exists())
         from django.db import transaction, IntegrityError
         self.supplier.notes = 'Acordo exclusivo da Mercadovet'
         self.supplier.save()

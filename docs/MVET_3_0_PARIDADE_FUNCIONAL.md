@@ -564,3 +564,7 @@ reclassificação de consumo na DRE, edição de rascunho Bling sintético,
 rateio, cancelamento, cotação e permissões. Verificações Django e matriz
 de rotas aprovadas. Evidências por ação em docs/parity_evidence.csv.
 A homologação com dados reais e a implantação continuam pendentes.
+
+O primeiro ensaio de atualização do laboratório anterior apontou diferença
+em auth.permission pela geração automática de permissões da nota. A 0028
+desativa essa geração. O comparador histórico permanece inalterado.

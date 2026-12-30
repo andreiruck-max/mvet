@@ -35,6 +35,7 @@ class SupplierNote(models.Model):
     revision = models.PositiveIntegerField(default=0)
 
     class Meta:
+        default_permissions = ()
         constraints = [
             models.UniqueConstraint(fields=['company', 'supplier'], name='supplier_note_per_owner'),
             models.CheckConstraint(condition=models.Q(company_id=2), name='supplier_note_agro'),

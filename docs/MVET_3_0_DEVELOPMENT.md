@@ -205,7 +205,7 @@ de títulos são cumulativas. Não usar credenciais operacionais.
 
 ### Etapa 5 — ADR 0190
 
-Em PostgreSQL isolado, aplicar purchases 0026 e 0027 após finance 0024.
+Em PostgreSQL isolado, aplicar purchases 0026 a 0028 após finance 0024.
 Executar com BLING_NETWORK_ENABLED=0 e dados sintéticos.
 
     python manage.py test apps.purchases.test_agro_manual apps.integrations.test_agro_review apps.inventory.test_agro_planning

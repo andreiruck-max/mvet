@@ -23,3 +23,8 @@ com motivo e sem movimentações. A 0027 cria SupplierNote exclusiva da Agro.
 As reversões recusam descartar observações ou invalidar cancelamentos
 já registrados. Em caso de falha, manter o histórico e ensaiar a correção
 numa restauração isolada. Nenhuma carga histórica integra esta mudança.
+
+Aplicar todas as migrations até purchases 0028 na mesma execução de migrate.
+A 0028 impede o post_migrate de gerar permissões CRUD globais para a nota.
+Uma base descartável que tenha parado na 0027 deve repetir o ensaio a partir
+da cópia anterior. A 0028 não exclui registros históricos de permissões.
