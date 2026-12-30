@@ -1787,3 +1787,28 @@ class AgroReviewTests(Fixture, TestCase):
         grant.active = False
         grant.save()
         self.assertEqual(self.client.get(api).status_code, 403)
+
+    def test_agro_ncm_draft_and_edit(self):
+        from decimal import Decimal
+        url, data = self.draft_data()
+        self.assertContains(self.client.get(url), 'st_by_ncm')
+        self.client.post(url,dict(data,ncm_0='01234567',st_by_ncm='00000000=12,00'))
+        self.assertFalse(Purchase.objects.exists())
+        self.client.post(url,dict(data,ncm_0='01234567',st_by_ncm='01234567=10,20',difal_by_ncm='01234567=2'))
+        self.buy.refresh_from_db()
+        order = self.buy.purchase
+        item = order.items.get()
+        self.assertEqual((item.ncm,item.st,item.difal,item.allocated_total),
+                         ('01234567',Decimal('10.20'),2,Decimal('112.20')))
+        edit = dict(data,action='edit',revision=self.buy.revision,purchase_revision=order.revision,
+                    external_freight='0', st_by_ncm='01234567=3,15', **{
+            'installments-TOTAL_FORMS':1, 'installments-INITIAL_FORMS':1,
+            'installments-0-amount':'100', 'installments-0-due_date':order.installments.get().due_date})
+        self.assertEqual(self.client.post(url,edit).status_code,302)
+        order.refresh_from_db()
+        item = order.items.get()
+        self.assertEqual((item.st,item.difal,item.allocated_total),(Decimal('3.15'),2,Decimal('105.15')))
+        self.client.post(url,dict(data,action='confirm',revision=self.buy.revision,purchase_revision=order.revision))
+        order.refresh_from_db()
+        self.assertEqual(order.status,'ORDERED')
+        self.assertEqual(FinancialTitle.objects.get().amount,100)

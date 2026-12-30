@@ -92,12 +92,16 @@ def save_draft(*,actor,key,data,items,installments,purchase_id=None,revision=0,c
                        purchase_id=purchase_id,revision=revision,company_id=company_id)
 
 
-def _save_draft(*,actor,key,data,items,installments,company_id,purchase_id=None,revision=0):
+def _save_draft(*,actor,key,data,items,installments,company_id,purchase_id=None,revision=0,
+                st_by_ncm='', difal_by_ncm=''):
     # Called inside the manual or fiscal entry point's atomic transaction.
     require(actor,'core.operate_purchases');domain_lock()
     try:key=UUID(str(key))
     except (ValueError,TypeError):raise ValidationError('Identificador de envio inválido.')
-    fingerprint=_fingerprint([actor.pk,{k:str(v.pk if hasattr(v,'pk') else v) for k,v in data.items()},items,installments])
+    identity = [actor.pk,{k:str(v.pk if hasattr(v,'pk') else v) for k,v in data.items()},items,installments]
+    if st_by_ncm or difal_by_ncm:
+        identity.extend([st_by_ncm, difal_by_ncm])
+    fingerprint = _fingerprint(identity)
     if purchase_id is None:
         existing=Purchase.objects.filter(company_id=company_id,key=key).first()
         if existing:
@@ -200,6 +204,14 @@ def _save_draft(*,actor,key,data,items,installments,company_id,purchase_id=None,
         if item['discount']>subtotal:raise ValidationError('Desconto do item não pode exceder seu subtotal.')
         subtotals.append(subtotal)
         net_subtotals.append(subtotal-item['discount'])
+    if st_by_ncm or difal_by_ncm:
+        from apps.integrations.purchase_services import allocate_ncm_taxes, parse_ncm_taxes
+        if purchase.acquisition_kind == 'BONUS':
+            raise ValidationError('Bonificação não admite rateio de tributos externos.')
+        for line, net in zip(items, net_subtotals):
+            line['net_basis'] = net
+        allocate_ncm_taxes(items, parse_ncm_taxes(st_by_ncm, 'ICMS-ST'), 'st')
+        allocate_ncm_taxes(items, parse_ncm_taxes(difal_by_ncm, 'DIFAL'), 'difal')
     validate_credit_policy(company_id, [item['credit_evidence'] for item in items if item['recoverable_tax']])
     purchase.products_total=sum(subtotals,Decimal('0'))
     net_total=sum(net_subtotals,Decimal('0'))
@@ -451,7 +463,10 @@ def _cancel_agro_locked(order, actor, reason):
     terms = list(order.installments.select_for_update().order_by('pk'))
     titles = FinancialTitle.objects.filter(company_id=2, source='purchase',
                                            purchase_installment__purchase=order)
-    if order.acquisition_kind == 'BONUS':
+    if order.status == 'DRAFT':
+        if order.source != 'manual' or order.installments.filter(financial_title__isnull=False).exists():
+            raise ValidationError('Confira a origem e os vínculos do rascunho.')
+    elif order.acquisition_kind == 'BONUS':
         if terms or order.total:
             raise ValidationError('Bonificação com obrigação financeira. Revise a origem.')
     elif not terms or any(t.company_id != 2 for t in terms) or titles.count() != len(terms):

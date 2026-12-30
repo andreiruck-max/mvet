@@ -24,7 +24,12 @@
 <div style="overflow-x:auto"><table>
 <thead><tr><th>SKU e descrição</th><th>CFOP</th><th>Quantidade</th><th>Unitário fiscal (R$)</th><th>Unitário gerencial (R$)</th><th>Produto local {% if linked %}vinculado{% else %}sugerido{% endif %}</th></tr></thead>
 <tbody>{% for row, product, compatible, options, saved in lines %}
-<tr><td>{{ row.code|default:"Sem SKU" }} · {{ row.name }}</td><td>{{ row.cfop }}</td><td>{{ row.quantity }} {{ row.unit }}</td>
+<tr><td>{{ row.code|default:"Sem SKU" }} · {{ row.name }}
+{% if purchase %}
+{% if saved %}<small>NCM {{ saved.ncm|default:'—' }} · ST externa {{ saved.st }} · DIFAL {{ saved.difal }}</small>
+{% elif row.ncm %}<small>NCM {{ row.ncm }}</small>
+{% else %}<label>NCM sem XML<input form="agro-draft" name="ncm_{{ forloop.counter0 }}" inputmode="numeric" pattern="[0-9]{8}" maxlength="8"></label>{% endif %}
+{% endif %}</td><td>{{ row.cfop }}</td><td>{{ row.quantity }} {{ row.unit }}</td>
 <td>{{ row.fiscal_price|default:row.price }}</td><td>{{ row.price }}</td>
 <td>{% if saved and not saved.moves_stock %}
 <strong>Uso e consumo</strong> · R$ {{ saved.nonstock_total|floatformat:2 }}<br>

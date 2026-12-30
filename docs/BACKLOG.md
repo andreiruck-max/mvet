@@ -748,5 +748,5 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Compras manuais externas da Agro, restrições de origem, transições, reversões e exportação (#284, ADR 0188).
 - [x] Testar compra mista, bonificação, consumo, frete e precisão fiscal na Agro (#284).
 - [x] Títulos próprios de ST e DIFAL externos da Agro, pagamento e estorno (#285, ADR 0189).
-- [ ] Conferir rateio por NCM e homologar correções de competência e classificação no fluxo manual.
-- [ ] Revisar vínculos de produtos, cotações e planejamento por fornecedor e empresa.
+- [x] Conferir rateio por NCM e homologar correções de competência e classificação no fluxo manual em laboratório (#286, ADR 0190).
+- [x] Revisar vínculos de produtos, cotações e planejamento por fornecedor e empresa em laboratório (#286, ADR 0190).

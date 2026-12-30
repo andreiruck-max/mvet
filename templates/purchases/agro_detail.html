@@ -56,7 +56,8 @@
 {% if stock and perms.core.receive_purchases %}{{ receive.date.as_field_group }}<button name="action" value="direct">Confirmar e receber</button>{% endif %}{% endif %}
 {% else %}
 {% if p.status == 'ORDERED' and stock and perms.core.receive_purchases %}{{ receive.date.as_field_group }}<button name="action" value="receive">Receber</button>{% endif %}
+{% endif %}
 {% if perms.core.cancel_purchases %}<label>Motivo do cancelamento<input name="reason" maxlength="500"></label><button name="action" value="cancel">Cancelar compra</button>{% endif %}
-{% endif %}</form>
+</form>
 {% endif %}{% endif %}
 {% endblock %}

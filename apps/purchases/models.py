@@ -27,6 +27,20 @@ class Supplier(models.Model):
         constraints=[models.UniqueConstraint(fields=['document'],condition=~models.Q(document=''),name='purchase_supplier_document_unique')]
     def __str__(self):return self.trade_name or self.legal_name
 
+class SupplierNote(models.Model):
+    # Supplier.notes remains exclusively the historical Mercadovet text.
+    company = models.ForeignKey('core.Company', on_delete=models.PROTECT, editable=False)
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT)
+    text = models.TextField(blank=True, max_length=3000)
+    revision = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['company', 'supplier'], name='supplier_note_per_owner'),
+            models.CheckConstraint(condition=models.Q(company_id=2), name='supplier_note_agro'),
+        ]
+
+
 class Purchase(models.Model):
     taxes_reviewed = models.BooleanField('Conferência tributária histórica', default=False, editable=False)
     company=models.ForeignKey('core.Company',on_delete=models.PROTECT,default=1,editable=False)
@@ -74,7 +88,9 @@ class Purchase(models.Model):
                        (models.Q(source='bling') & ~models.Q(external_id='')))
                     & (
                         (models.Q(status='DRAFT', confirmed_by__isnull=True, confirmed_at__isnull=True)
-                         | models.Q(status__in=('ORDERED', 'RECEIVED', 'CANCELLED'),
+                         | models.Q(status='CANCELLED', source='manual', confirmed_by__isnull=True,
+                                   confirmed_at__isnull=True, receipt__isnull=True)
+                        | models.Q(status__in=('ORDERED', 'RECEIVED', 'CANCELLED'),
                                     confirmed_by__isnull=False, confirmed_at__isnull=False))
                         & (models.Q(status='CANCELLED', cancelled_by__isnull=False, cancelled_at__isnull=False)
                            & ~models.Q(cancellation_reason='') |

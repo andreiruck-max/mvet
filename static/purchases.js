@@ -27,7 +27,8 @@
     }
     taxes+=value(`form-${i}-st`,2)+value(`form-${i}-difal`,2)-credit;
   }
-  document.getElementById('purchase-total').textContent=t<0n?'Confira o desconto: total negativo.':`Total previsto: R$ ${format(t)} · Parcelas: R$ ${format(installments)} · `+(diff===0n?'Valores conciliados.':`Divergência: R$ ${format(diff<0n?-diff:diff)} ${diff>0n?'a mais':'a menos'} nas parcelas.`)+(carrier||taxes?` Custo de aquisição com frete e impostos fora da nota: R$ ${format(t+carrier+taxes)}.`:'');
+  const grouped=['st_by_ncm','difal_by_ncm'].some(name=>form.elements.namedItem(name)?.value.trim());
+  document.getElementById('purchase-total').textContent=t<0n?'Confira o desconto: total negativo.':`Total previsto: R$ ${format(t)} · Parcelas: R$ ${format(installments)} · `+(diff===0n?'Valores conciliados.':`Divergência: R$ ${format(diff<0n?-diff:diff)} ${diff>0n?'a mais':'a menos'} nas parcelas.`)+(grouped?' Confira o custo com rateio por NCM após salvar o rascunho.':carrier||taxes?` Custo de aquisição com frete e impostos fora da nota: R$ ${format(t+carrier+taxes)}.`:'');
  }catch{document.getElementById('purchase-total').textContent='Confira os valores e casas decimais para calcular o total.';}}
 
  form.addEventListener('input',update);form.addEventListener('change',update);
