@@ -171,3 +171,12 @@ Na Mercadovet, a classificação do lançamento manual é obrigatória. O formul
 ## Conferência bancária da Agro
 
 Em Contas bancárias ou no extrato da Agro, use **Conferir com Bling**. A conferência utiliza a conexão do CNPJ ativo, compara o movimento líquido por dia e informa a diferença de saldo quando há cobertura completa e saldo inicial conhecido. A abertura e o filtro por período estão descritos em BLING_INTEGRATION.md. Consulte a ADR 0132.
+
+### Títulos de comissão da Agro
+
+Para liquidar uma comissão já reconhecida na venda, selecione o título
+manual **Comissões já apropriadas** pelo extrato do parceiro. O vínculo
+recalcula a pendência. Confira o valor antes de pagar. Use a baixa do título
+na data efetiva, sem juros, descontos ou baixa futura. Estorne pelo histórico
+do título. A operação movimenta a conta uma vez e atualiza o livro da Agro.
+Valor, classificação e cancelamento ficam sob controle da apuração.

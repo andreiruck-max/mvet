@@ -129,6 +129,8 @@ def revise(actor, plan_id, *, key, revision, sale_revision, reason, rows=None, r
     after = snapshot(sale, updated, realized, sale.commission)
     change = AgroPlanRevision.objects.create(plan=plan, revision=revision + 1, sale_revision=sale_revision,
         key=key, kind=kind, fingerprint=fingerprint, actor=actor, reason=reason, before=before, after=after)
+    from .agro_obligations import reconcile_sale
+    reconcile_sale(sale, actor, reason)
     audit(actor, plan, 'agro_commission_revision', before,
           dict(after, company_id=2, revision=change.revision, reason=reason, kind=kind, sale_id=sale.pk))
     return change

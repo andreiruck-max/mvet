@@ -738,4 +738,5 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Prioridade do comissionado explícito, regra por canal, comissão fixa e zero, venda manual e Bling.
 - [x] Parcelas manuais, consulta própria, filtros e condições iniciais na memória de auditoria.
 - [x] Revisão de contratos após confirmação, reprogramação das parcelas e conferência histórica em lote (#280, ADR 0184).
-- [ ] Validar equivalência dos vínculos com títulos de comissão, compensações e demonstrativos em várias competências.
+- [x] Vínculo de títulos da Agro, baixas, estornos e compensações em várias competências (#281, ADR 0185).
+- [ ] Concluir a comparação dos três demonstrativos entre empresas e com a referência visual da Mercadovet.

@@ -290,7 +290,7 @@ class ManualAgroTests(Fixture, TestCase):
         account, _ = FinancialAccount.objects.get_or_create(company_id=2, name='Agro',
             defaults={'kind': 'BANK', 'opening_date': self.sale.date})
         data = dict(action='receive', sales_company='2', key=uuid4(),
-                    revision=FinancialTitle.objects.get().revision, date=self.sale.date + timedelta(days=days),
+                    revision=FinancialTitle.objects.get(sale=self.sale).revision, date=self.sale.date + timedelta(days=days),
                     principal=amount, interest=0, discount=0, actual=amount, account=account.pk)
         response = self.client.post(self.receivable, data)
         if rejected:
@@ -1766,6 +1766,8 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertContains(self.client.get(self.schedule_url), 'terms-0-amount')
         later = timezone.make_aware(datetime.combine(following, time(12)))
         with patch('django.utils.timezone.now', return_value=later):
+            self.client.force_login(self.actor)
+            self.select('2')
             self.client.post(route, dict(month=month.strftime('%Y-%m'), sales_company='2'))
             for _ in range(2):
                 self.assertRedirects(self.client.post(self.schedule_url, data), self.partner_url)
@@ -1926,3 +1928,222 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertEqual(self.plan.contract.revision, 2)
         response = self.client.post(reverse('agro_commission_check_history'), dict(sales_company=2))
         self.assertEqual(response.context['count'], 0)
+
+    def commission_payable(self, received=100):
+        from apps.finance.models import FinancialAccount
+        self.commission_sale()
+        self.receive_agro(received)
+        self.bank = FinancialAccount.objects.get(company_id=2)
+        self.link_url = reverse('agro_commission_link_title', args=[self.plan.rule.partner_id])
+        key = uuid4()
+        self.assertEqual(self.client.post(reverse('agro_title_new'), dict(company=2,
+            direction='PAY', description='Comissão consolidada', date=self.sale.date, due_date=self.sale.date,
+            amount='50', category='ACCRUED_COMMISSION', account=self.bank.pk, key=key)).status_code, 302)
+        self.bill = FinancialTitle.objects.get(key=key)
+        self.bill_url = reverse('agro_payment', args=[self.bill.pk])
+        self.binding = dict(sales_company=2, title=f'{self.bill.pk}:0', reason='Apuração conferida', confirmed='on')
+
+    def bind_commission(self):
+        self.assertContains(self.client.get(self.partner_url), self.link_url)
+        self.assertContains(self.client.get(self.link_url), 'Comissão consolidada')
+        self.assertRedirects(self.client.post(self.link_url, self.binding), self.partner_url)
+        self.bill.refresh_from_db()
+
+    def commission_settlement(self, amount, **values):
+        self.bill.refresh_from_db()
+        return dict(dict(company=2, key=uuid4(), revision=self.bill.revision, date=self.sale.date,
+            account=self.bank.pk, principal=amount, actual=amount, interest=0, discount=0), **values)
+
+    def test_agro_linked_title_payment_revision_and_reversal(self):
+        from decimal import Decimal as D
+        from apps.commissions.models import AgroPayment, Payment
+        from apps.finance.models import FinancialEntry
+        from apps.reporting.selectors import dre
+        self.commission_payable()
+        period = dict(start=self.sale.date, end=self.sale.date)
+        result = lambda: dre(period, company_id=2)['result']
+        before = result()
+        self.bind_commission()
+        self.assertEqual(self.bill.amount, 7)
+        self.client.post(self.partner_url, dict(sales_company=2, key=uuid4(), action='pay', amount=1, reason='PIX'))
+        self.assertFalse(AgroPayment.objects.exists())
+        post = self.commission_settlement(3)
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.bill_url, post), self.bill_url)
+        self.assertEqual(result(), before)
+        first = AgroPayment.objects.get()
+        self.assertEqual(first.title_operation.entries.get().amount, -3)
+        self.client.post(self.partner_url, dict(action='undo', key=uuid4(), reverse_id=first.pk,
+                                               reason='Duplicado', sales_company=2))
+        self.assertEqual(AgroPayment.objects.count(), 1)
+        self.client.post(reverse('agro_tax_change', args=[self.data['tax_rule']]),
+            dict(sales_company=2, effective_from=self.sale.date, rate=9, base='REVENUE', reason='Imposto', revision=0))
+        self.bill.refresh_from_db()
+        self.assertEqual((self.bill.amount, self.bill.settled, self.bill.remaining), (D('6.80'), 3, D('3.80')))
+        self.assertEqual(result(), before - D('1.80'))
+        self.assertRedirects(self.client.post(self.bill_url, self.commission_settlement('3.80')), self.bill_url)
+        last = AgroPayment.objects.latest('pk')
+        data = self.plan_request(rate=5)
+        self.assertRedirects(self.client.post(self.adjust_url, data), self.partner_url)
+        self.assertEqual(self.client.get(self.partner_url).context['balance'], D('-3.40'))
+        undo = reverse('agro_payment_reverse', args=[self.bill.pk, last.title_operation_id])
+        for _ in range(2):
+            self.assertRedirects(self.client.post(undo, dict(company=2, date=self.sale.date, reason='Erro')), self.bill_url)
+        self.bill.refresh_from_db()
+        self.assertEqual(self.bill.remaining, D('0.40'))
+        self.assertEqual(self.client.get(self.partner_url).context['balance'], self.bill.remaining)
+        self.assertEqual(AgroPayment.objects.count(), 3)
+        self.assertFalse(Payment.objects.exists())
+        self.assertEqual(FinancialEntry.objects.count(), 4)
+        self.assertEqual(sum(FinancialEntry.objects.values_list('amount', flat=True)), 97)
+        self.assertEqual(FinancialTitle.objects.count(), 2)
+
+    def test_agro_linked_title_guards(self):
+        from datetime import timedelta
+        from django.db import transaction, IntegrityError
+        from apps.commissions.models import AgroTitleLink, AgroPayment
+        from apps.finance.models import FinancialEntry
+        self.commission_payable()
+        self.assertEqual(self.client.post(self.link_url, dict(self.binding, sales_company=1)).status_code, 409)
+        self.client.post(self.link_url, dict(self.binding, confirmed=''))
+        self.client.post(self.link_url, dict(self.binding, title=f'{self.bill.pk}:9'))
+        self.assertFalse(AgroTitleLink.objects.exists())
+        with transaction.atomic(), self.assertRaises(IntegrityError):
+            AgroTitleLink.objects.create(title=FinancialTitle.objects.get(source='sale'),
+                partner=self.plan.rule.partner, actor=self.actor, reason='Origem incorreta')
+        self.bind_commission()
+        for change in (dict(date=self.sale.date + timedelta(days=1)), dict(interest=1, actual=2, notes='Juros')):
+            self.assertEqual(self.client.post(self.bill_url, self.commission_settlement(1, **change)).status_code, 200)
+        self.assertFalse(AgroPayment.objects.exists())
+        self.assertEqual(FinancialEntry.objects.count(), 1)
+        self.client.post(reverse('agro_title_cancel', args=[self.bill.pk]),
+            dict(company=2, revision=self.bill.revision, reason='Incorreto'))
+        self.bill.refresh_from_db()
+        self.assertEqual(self.bill.status, 'OPEN')
+        for company in ('1', 'group'):
+            self.select(company)
+            self.assertEqual(self.client.get(self.link_url).status_code, 403)
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.get(self.link_url).status_code, 403)
+
+    def test_agro_linked_title_receipt_reversal(self):
+        from decimal import Decimal as D
+        from apps.finance.models import FinancialEntry
+        self.commission_payable(50)
+        self.bind_commission()
+        self.assertEqual(self.bill.amount, D('3.50'))
+        sale_title = FinancialTitle.objects.get(source='sale')
+        receipt = sale_title.operations.get()
+        self.client.post(reverse('agro_receive_reverse', args=[self.sale.pk, receipt.pk]),
+                         dict(sales_company='2', date=self.sale.date, reason='Estorno'))
+        self.bill.refresh_from_db()
+        self.assertEqual(self.bill.status, 'CANCELLED')
+        self.assertEqual(sum(FinancialEntry.objects.values_list('amount', flat=True)), 0)
+
+    def test_agro_linked_title_partial_return_undo(self):
+        from decimal import Decimal as D
+        from apps.finance.models import FinancialEntry
+        self.commission_payable(50)
+        self.bind_commission()
+        self.receive_agro(50)
+        self.bill.refresh_from_db()
+        self.assertEqual(self.bill.amount, 7)
+        row = self.finish_return()
+        self.bill.refresh_from_db()
+        self.assertEqual(self.bill.amount, D('3.35'))
+        self.undo_return(row)
+        self.bill.refresh_from_db()
+        self.assertEqual(self.bill.amount, 7)
+        self.assertEqual(FinancialEntry.objects.count(), 2)
+
+    def test_agro_linked_title_carry_and_offset(self):
+        from datetime import timedelta
+        from decimal import Decimal as D
+        from unittest.mock import patch
+        from django.utils import timezone
+        from apps.commissions.agro_closing import calculate
+        from apps.commissions.models import AgroPayment
+        from apps.finance.models import FinancialEntry
+        self.commission_payable(50)
+        self.bind_commission()
+        self.assertRedirects(self.client.post(self.bill_url, self.commission_settlement('3.50')), self.bill_url)
+        data = self.plan_request(rate=5)
+        self.assertRedirects(self.client.post(self.adjust_url, data), self.partner_url)
+        month = self.sale.date.replace(day=1)
+        following = (month + timedelta(days=32)).replace(day=1)
+        partner = self.plan.rule.partner
+        self.assertEqual(calculate(partner, month)['balance'], '-1.75')
+        with patch('django.utils.timezone.now', return_value=timezone.now()+timedelta(days=(following-self.sale.date).days)):
+            self.client.force_login(self.actor)
+            self.select('2')
+            days = (timezone.localdate()-self.sale.date).days
+            current = timezone.localdate().replace(day=1)
+            self.receive_agro(20, days)
+            summary = calculate(partner, current)
+            self.assertEqual(summary['opening'], '-1.75')
+            self.assertEqual(D(summary['balance']), D('-1.05'))
+            self.receive_agro(30, days)
+            self.assertEqual(D(calculate(partner, current)['balance']), 0)
+            self.assertEqual(AgroPayment.objects.count(), 1)
+            self.assertEqual(FinancialEntry.objects.count(), 4)
+            self.assertEqual(FinancialTitle.objects.count(), 2)
+
+    def test_agro_linked_title_future_refresh(self):
+        from datetime import timedelta
+        from unittest.mock import patch
+        from django.utils import timezone
+        self.commission_payable(50)
+        self.bind_commission()
+        self.receive_agro(50, 1)
+        self.bill.refresh_from_db()
+        self.assertEqual(self.bill.amount, 3.5)
+        with patch('django.utils.timezone.now', return_value=timezone.now()+timedelta(days=1)):
+            for _ in range(2):
+                self.assertRedirects(self.client.post(self.link_url, dict(sales_company=2, action='refresh')),
+                                     self.partner_url)
+            self.bill.refresh_from_db()
+            self.assertEqual(self.bill.amount, 7)
+            self.assertEqual(self.bill.edits.count(), 2)
+
+    def test_agro_linked_audit_and_company(self):
+        from apps.commissions.models import AgroTitleLink
+        from apps.commissions.agro_closing import calculate
+        from apps.commissions.agro_statements import project
+        from apps.finance.services import create_title
+        from decimal import Decimal
+        from django.db import transaction, IntegrityError
+        self.commission_payable()
+        other = create_title(actor=self.actor, key=uuid4(), data=dict(
+            category='ACCRUED_COMMISSION', direction='PAY', description='Título exclusivo da matriz',
+            date=self.sale.date, due_date=self.sale.date, amount=Decimal('25')))
+        self.assertNotContains(self.client.get(self.link_url), other.description)
+        self.client.post(self.link_url, dict(self.binding, title=f'{other.pk}:0'))
+        self.assertFalse(AgroTitleLink.objects.exists())
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            AgroTitleLink.objects.create(title=other, partner=self.plan.rule.partner, actor=self.actor, reason='Inválido')
+        self.bind_commission()
+        edit = dict(company=2, direction='PAY', description=self.bill.description, date=self.sale.date,
+                    due_date=self.sale.date, amount=8, category='OTHER', account=self.bank.pk,
+                    reason='Reclassificação indevida', revision=self.bill.revision)
+        self.assertContains(self.client.post(reverse('agro_title_edit', args=[self.bill.pk]), edit),
+                            'pertencem à apuração')
+        self.assertRedirects(self.client.post(self.bill_url, self.commission_settlement(1)), self.bill_url)
+        operation = self.bill.operations.get()
+        self.client.post(reverse('agro_payment_reverse', args=[self.bill.pk, operation.pk]),
+                         dict(company=2, date=self.sale.date, reason='Erro'))
+        partner = self.plan.rule.partner
+        month = self.sale.date.replace(day=1)
+        summary = calculate(partner, month)
+        self.assertEqual(summary['paid'], '0.00')
+        for mode in ('payment', 'full', 'audit'):
+            sections = project(partner, month, summary, None, mode, {})[2]
+            refs = [s.rows for s in sections if s.title == 'Vínculos financeiros da Agro']
+            if mode == 'audit':
+                self.assertEqual([r[1:] for r in refs[0]], [
+                    [self.bill.pk, operation.pk, self.sale.date, 1],
+                    [self.bill.pk, operation.reversal.pk, self.sale.date, -1]])
+            else:
+                self.assertFalse(refs)
+        other.refresh_from_db()
+        self.assertEqual((other.amount, other.settled), (25, 0))

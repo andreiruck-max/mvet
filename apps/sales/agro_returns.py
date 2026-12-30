@@ -179,6 +179,8 @@ def save_change(actor, sale, before, reason, trigger):
         sale.revision += 1
         sale.save(update_fields=['products_amount', 'tax_amount', 'tax_snapshot', 'commission', 'revision'])
         cursor.execute("SELECT set_config('mvet.sale_correction', '', true)")
+    from apps.commissions.agro_obligations import reconcile_sale
+    reconcile_sale(sale, actor, reason)
     return correction
 
 

@@ -104,6 +104,8 @@ def project(partner, month, summary, saved, mode, options, *, show_tax=False):
     if mode in ('full','audit'):
         sections.extend(forecast(partner,end,'parts' in options or mode=='audit'))
         payments = AgroPayment.objects.filter(partner=partner,created_at__date__range=(month,end)).order_by('pk')
+        if mode == 'audit':
+            payments = payments.select_related('title_operation__reversal_of')
         sections.append(Section('Pagamentos e estornos',['Data','Operação','Valor'],
             [[timezone.localdate(p.created_at),p.pk,p.amount] for p in payments],[1,2,1]))
     if 'products' in options or mode=='audit':
@@ -111,6 +113,16 @@ def project(partner, month, summary, saved, mode, options, *, show_tax=False):
         sections.append(Section('Produtos vendidos',['Venda','SKU','Produto','Quantidade'],
             [[i.sale.reference,i.sku_snapshot,i.name_snapshot,str(i.quantity)] for i in items],[2,1,5,1]))
     if mode == 'audit':
+        linked = []
+        for payment in payments:
+            operation = payment.title_operation
+            if operation:
+                title_id = operation.title_id or operation.reversal_of.title_id
+                linked.append([payment.pk, title_id, operation.pk, operation.date, payment.amount])
+        if linked:
+            sections.append(Section('Vínculos financeiros da Agro',
+                ['Livro', 'Título', 'Operação', 'Data efetiva', 'Valor'], linked, [1, 1, 1, 2, 2],
+                'Referências dos pagamentos e estornos já incluídos no fechamento.'))
         plans = AgroPlan.objects.filter(rule__partner=partner, sale__company_id=2,
             sale__confirmed_at__date__lte=end).filter(
                 Q(sale__confirmed_at__date__gte=month) | Q(sale_id__in=[r['sale'] for r in lines])

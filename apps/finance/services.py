@@ -230,7 +230,10 @@ def settle(*, actor, key, title_id, account_id, date, principal, interest, disco
     if actual: Entry.objects.create(company_id=company_id,operation=op,account=account,amount=actual if title.direction=='RECEIVE' else -actual)
     before=title.settled; title.settled+=principal; title.revision+=1
     title.save(update_fields=['settled','revision'])
-    if title.category == 'ACCRUED_COMMISSION':
+    if company_id == 2 and (title.source == 'sale' or title.category == 'ACCRUED_COMMISSION'):
+        from apps.commissions.agro_obligations import record_settlement
+        record_settlement(title, op, actor)
+    elif title.category == 'ACCRUED_COMMISSION':
         from apps.commissions.obligations import record_settlement
         record_settlement(title, op, actor)
     audit(actor,op,'settle_title',{'settled':str(before)}, {'title':title.pk,'principal':str(principal),'interest':str(interest),'discount':str(discount),'actual':str(actual),'account':account.pk,'date':str(date)})
@@ -314,7 +317,10 @@ def reverse(*, actor, pk, date, reason, company_id=1, expected_status=None):
     if op.title_id:
         title=Title.objects.select_for_update().get(company_id=company_id,pk=op.title_id)
         title.settled-=op.principal; title.revision+=1; title.save(update_fields=['settled','revision'])
-        if title.category == 'ACCRUED_COMMISSION':
+        if company_id == 2 and (title.source == 'sale' or title.category == 'ACCRUED_COMMISSION'):
+            from apps.commissions.agro_obligations import undo_settlement
+            undo_settlement(title, op, reversal, actor, reason)
+        elif title.category == 'ACCRUED_COMMISSION':
             from apps.commissions.obligations import undo_settlement
             undo_settlement(title, op, reversal, actor, reason)
         # A direct account entry has no independent obligation to reopen.
@@ -337,6 +343,8 @@ def cancel_title(*, actor, pk, reason, company_id=1, revision=None):
     title=Title.objects.select_for_update().get(company_id=company_id,pk=pk)
     if company_id == 2 and (title.source != 'manual' or title.revision != revision):
         raise ValidationError('Confira a origem e a versão do título manual.')
+    if company_id == 2 and hasattr(title, 'agro_commission_link'):
+        raise ValidationError('O saldo pertence à apuração de comissões da Agro.')
     if title.sale_id or hasattr(title,'expense'): raise ValidationError('Cancele pela compra, venda ou despesa de origem, após estornar liquidações.')
     _cancel_titles(actor,Title.objects.filter(pk=pk),reason)
     if title.purchase_installment_id:

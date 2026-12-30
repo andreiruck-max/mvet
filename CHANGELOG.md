@@ -815,3 +815,9 @@ lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sal
 - Revisão auditada de percentual e valor fixo, reprogramação sem deslocar recebimentos e previsão por data de corte.
 - Conferência histórica de planos sobre lucro, com evidência por venda e sem ajuste automático.
 - Migração aditiva commissions 0013 e histórico de condições na memória de auditoria.
+
+### 29/12/2026 — Comissões e Financeiro da Agro (#281)
+
+- Vínculo auditado com título existente, revisão do saldo em aberto e bloqueio de pagamento avulso concorrente.
+- Pagamento e estorno pelo Financeiro com referência única no livro e na memória de auditoria.
+- Controle do principal liquidado e da compensação entre competências por parceiro da Agro.

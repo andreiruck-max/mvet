@@ -83,11 +83,16 @@ def bind(sale, rule, actor):
         'company_id': 2, 'sale': sale.pk, 'rule': rule.pk, 'source': rule.source, 'amount': str(sale.commission)})
 
 
-def refresh(sale, actor, reason, *, prior_tax):
+def refresh(sale, actor, reason, *, prior_tax, deferred=None):
     plan = AgroPlan.objects.select_related('rule').filter(sale=sale, rule__basis='PROFIT').first()
     if plan and sale.status == 'CONFIRMED':
         write_sale_cost(sale, actor, calculate(sale, plan.contract), reason[:500],
                         trigger='TAX' if prior_tax is not None else 'COST')
+        if deferred is None:
+            from .agro_obligations import reconcile_sale
+            reconcile_sale(sale, actor, reason)
+        else:
+            deferred[plan.rule.partner_id] = reason
 
 
 def effective_terms(sale, terms):
@@ -167,12 +172,13 @@ def positions(partners, *, details=False):
 
 def statement(partner):
     state = positions([partner], details=True)[partner.pk]
-    state['payments'] = AgroPayment.objects.filter(partner=partner).select_related('actor', 'reversal', 'bank_operation').order_by('-pk')
+    state['payments'] = AgroPayment.objects.filter(partner=partner).select_related('actor', 'reversal', 'bank_operation', 'title_operation__reversal_of').order_by('-pk')
     return state
 
 
 @transaction.atomic
-def record(actor, partner, key, amount, reason, reverse_id=None, account_id=None):
+def record(actor, partner, key, amount, reason, reverse_id=None, account_id=None, *, operation=None):
+    from .agro_obligations import outstanding, reconcile
     manage(actor)
     domain_lock()
     reason = reason_check(reason)
@@ -181,11 +187,15 @@ def record(actor, partner, key, amount, reason, reverse_id=None, account_id=None
         original = AgroPayment.objects.filter(pk=reverse_id, partner=partner, reversal_of=None).first()
         if not original:
             raise ValidationError('Pagamento inválido.')
+        if original.title_operation_id and not operation:
+            raise ValidationError('Estorne pelo título no Financeiro.')
         amount = -original.amount
     else:
         amount = number(amount, CENT)
     prior = AgroPayment.objects.filter(key=key).first()
     if prior:
+        if prior.title_operation_id != getattr(operation, 'pk', None):
+            raise ValidationError('Origem de pagamento diferente.')
         linked = getattr(prior, 'bank_operation', None)
         if not reverse_id and (linked.entries.get().account_id if linked else None) != account_id:
             raise ValidationError('Conta diferente do pagamento registrado.')
@@ -193,19 +203,25 @@ def record(actor, partner, key, amount, reason, reverse_id=None, account_id=None
                 actor.pk, partner.pk, amount, reason, reverse_id):
             raise ValidationError('Identificador já utilizado em outra operação.')
         return prior
+    if operation and account_id:
+        raise ValidationError('A baixa do título já movimenta a conta.')
+    if not operation and not original and outstanding(partner).exists():
+        raise ValidationError('Registre a baixa pelo título vinculado no Financeiro.')
     if original and hasattr(original, 'reversal'):
         raise ValidationError('Pagamento já estornado.')
     balance = positions([partner])[partner.pk]['balance']
     if not original and amount > balance:
         raise ValidationError('Valor superior ao saldo liberado após compensação.')
     payment = AgroPayment.objects.create(partner=partner, amount=amount, key=key, reason=reason,
-                                         actor=actor, reversal_of=original)
+                                         actor=actor, reversal_of=original, title_operation=operation)
     from apps.finance.agro_cash import debit
     if original and hasattr(original, 'bank_operation'):
         debit(actor, key, reason, payment=payment, reverse_id=original.bank_operation.pk)
     elif account_id and not original:
         debit(actor, key, reason, payment=payment, account_id=account_id)
+    if original or operation:
+        reconcile(partner, actor, reason)
     audit(actor, payment, 'agro_commission_payment', {'balance': str(balance)}, {
         'company_id': 2, 'partner': partner.pk, 'amount': str(amount),
-        'balance': str(balance-amount), 'reason': reason, 'reversal': reverse_id})
+        'balance': str(balance-amount), 'reason': reason, 'reversal': reverse_id, 'operation': payment.title_operation_id})
     return payment

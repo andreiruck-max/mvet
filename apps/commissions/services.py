@@ -356,7 +356,7 @@ def refresh_profit_commission(sale, actor, reason, *, prior_tax=None, deferred=N
     """Internal hook under the caller's sale/domain locks and atomic transaction."""
     if sale.company_id == 2:
         from .agro import refresh
-        return refresh(sale, actor, reason, prior_tax=prior_tax)
+        return refresh(sale, actor, reason, prior_tax=prior_tax, deferred=deferred)
     if not CommissionPlan.objects.filter(sale=sale,basis='PROFIT').exists():
         return
     previous = sale.commission

@@ -196,5 +196,8 @@ def correct_sale(*,actor,sale_id,revision,key,reason,values,channel_id=None,loca
     finally:
         if connection.vendor=='postgresql':
             with connection.cursor() as cursor:cursor.execute("SELECT set_config('mvet.sale_correction', '', true)")
+    if agro_plan:
+        from apps.commissions.agro_obligations import reconcile_sale
+        reconcile_sale(sale, actor, reason)
     audit(actor,sale,'correct_sale_values',before,dict(after,reason=reason,correction_id=entry.pk))
     return sale

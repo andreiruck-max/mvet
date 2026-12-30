@@ -457,3 +457,27 @@ posterior com base autorizada. A entrega não ativa integrações operacionais.
 Regressão local aprovada em PostgreSQL isolado com 275 testes, verificação
 do Django, conferência de migrations e matriz de rotas reproduzível.
 A regressão geral e a navegação em Chromium são verificadas no PR.
+
+### 29/12/2026 — Etapa 4, títulos consolidados e compensação (#281)
+
+Referência na main auditada em apps/commissions/obligations.py e
+CompensationTests.test_linked_title_payment_revision_and_reversal.
+A ADR 0185 documenta o vínculo segregado da Agro com o Financeiro.
+
+| Cobertura | Evidência de ManualAgroTests |
+|---|---|
+| Baixa parcial, repetição, imposto retroativo, quitação, DRE e estorno único | test_agro_linked_title_payment_revision_and_reversal |
+| Titularidade, permissões, versão, juros, baixa futura e cancelamento | test_agro_linked_title_guards |
+| Estorno de recebimento sem criar novo débito | test_agro_linked_title_receipt_reversal |
+| Nova liberação, devolução e recuperação do valor | test_agro_linked_title_partial_return_undo |
+| Compensação parcial e integral de saldo anterior | test_agro_linked_title_carry_and_offset |
+| Baixa futura efetivada por passagem da data e atualização explícita | test_agro_linked_title_future_refresh |
+| Bloqueio entre CNPJs e referências financeiras exclusivas do modelo de auditoria | test_agro_linked_audit_and_company |
+
+Regressão local com 333 testes aprovados no PostgreSQL isolado. Após
+acrescentar o detalhamento financeiro, os sete casos de vínculo passaram.
+A comparação visual e numérica completa dos três demonstrativos em múltiplas
+competências continua pendente. Migração real e implantação não autorizadas.
+
+Reexecução da seleção ampliada com o caso adicional de auditoria e
+segregação incluído no conjunto final. Todos os 334 testes passaram.
