@@ -94,6 +94,20 @@ def review(request, kind, pk):
     invoice = get_object_or_404(model.objects.select_related('connection', 'connection__company'),
                                 pk=pk, connection__company_id=2)
     action = request.POST.get('action')
+    if request.method == 'POST' and purchase and action in ('reject', 'reopen'):
+        from .purchase_services import set_rejected
+        decision = DecisionForm(request.POST)
+        if decision.is_valid():
+            try:
+                set_rejected(actor=request.user, company_id=2, invoice_id=pk, rejected=action == 'reject',
+                             **decision.cleaned_data)
+            except ValidationError as exc:
+                messages.error(request, ' '.join(exc.messages))
+            else:
+                messages.success(request, 'Nota rejeitada.' if action == 'reject' else 'Nota reaberta.')
+        else:
+            messages.error(request, 'Confira o motivo e a versão da nota.')
+        return redirect('bling_agro_review', kind=kind, pk=pk)
     preparing = request.method == 'POST' and action in ('prepare_sale', 'confirm_sale')
     if request.method == 'POST' and action == 'cancel_sale':
         if purchase:
@@ -210,7 +224,9 @@ def review(request, kind, pk):
                 and invoice.purchase.status == 'DRAFT')
     if (draft and not purchase) or (editing and not editable):
         raise PermissionDenied
-    form = DraftForm(request.POST if draft else None, initial={'revision': invoice.revision})
+    suggestions = invoice.review_overrides if purchase and not invoice.purchase_id else {}
+    form = DraftForm(request.POST if draft else None, initial={
+        'revision': invoice.revision, 'location': suggestions.get('location')})
     bonus = purchase and invoice.purchase_id and invoice.purchase.acquisition_kind == 'BONUS'
     offer_bonus = purchase and invoice.buyer_check == 'MATCH' and bonus_lines(invoice.source)
     editor = schedule = None
@@ -260,6 +276,9 @@ def review(request, kind, pk):
                 messages.success(request, f'Rascunho #{order.pk} vinculado à Agro.')
             return redirect('bling_agro_review', kind=kind, pk=pk)
     elif request.method == 'POST' and not preparing:
+        if action not in (None, 'refresh'):
+            from django.http import HttpResponseBadRequest
+            return HttpResponseBadRequest('Ação inválida para esta fila.')
         require(request.user, 'core.fetch_bling')
         try:
             refresh(request.user, invoice, purchase)
@@ -285,6 +304,9 @@ def review(request, kind, pk):
         from apps.expenses.models import ChartOfAccount
         categories = list(ChartOfAccount.objects.filter(company_id=2, active=True, postable=True,
                           nature__in=['OPERATING','FINANCIAL','UNCLASSIFIED']).order_by('code'))
+    suggested_category = None
+    if suggestions.get('item_mode') == 'NONSTOCK' and not offer_bonus:
+        suggested_category = next((c for c in categories if c.pk == suggestions.get('category')), None)
     choices = None
     for index, row in enumerate(items):
         product = saved[index].product if index < len(saved) else products.get(row.get('code'))
@@ -313,6 +335,7 @@ def review(request, kind, pk):
     return render(request, 'integrations/agro_review.html', {
         'has_return': not purchase and invoice.sale_id and invoice.sale.items.filter(partial_returns__isnull=False, partial_returns__operation__reversal=None).exists(),
         'preparation': preparation, 'alias_form': alias_form, 'decision_form': decision_form,
+        'suggested_category': suggested_category, 'suggestions': suggestions,
         'categories': categories, 'has_stock': has_stock, 'has_expenses': has_expenses,
         'stock_total': sum(line.allocated_total for line in saved),
         'expense_total': sum(line.nonstock_total for line in saved),

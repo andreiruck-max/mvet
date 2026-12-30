@@ -64,7 +64,7 @@ class CompanyContextMiddleware:
                 raise PermissionDenied
         elif name in {'bling_bank_overview', 'bling_bank_statement', 'bling_bank_settings', 'bling_bank_status', 'bling_bank_refresh',
                     'bling_connection', 'bling_connect', 'bling_callback', 'bling_disconnect',
-                    'bling_agro_review', 'bling_schedules', 'bling_queue', 'bling_purchase_queue', 'bling_query', 'bling_purchase_query'}:
+                    'bling_agro_review', 'bling_bulk', 'bling_schedules', 'bling_queue', 'bling_purchase_queue', 'bling_query', 'bling_purchase_query'}:
             if scope.group or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied
             # A different tab may have switched the session between two batches.

@@ -51,14 +51,10 @@ class ReviewForm(SaleForm):
             self.initial['discount'] = Decimal(invoice.source.get('discount', '0'))
             self.initial['shipping_received'] = Decimal(invoice.source.get('freight', '0'))
             self.initial['shipping_paid'] = self.initial['shipping_received']
-        from .models import ReviewDefaults
-        defaults = ReviewDefaults.objects.select_related('full_channel', 'full_location', 'default_channel', 'default_location').filter(pk=1).first()
-        self.routing_missing = defaults is None
-        if defaults:
-            prefix = 'full' if invoice.source.get('store') == defaults.full_store else 'default'
-            for field in ('channel', 'location'):
-                obj = getattr(defaults, prefix + '_' + field)
-                self.initial[field] = obj.pk if obj.active else None
+        from .services import review_routing
+        routing = review_routing(invoice)
+        self.routing_missing = not routing
+        self.initial.update(routing)
         self.initial.update(invoice.review_overrides)
         self.fields['shipping_received'].help_text = 'Frete da nota no Bling; confira e altere se necessário.'
         self.fields['shipping_paid'].help_text = 'Sugerido igual ao frete da nota. Ajuste para o custo efetivamente pago.'
@@ -91,7 +87,10 @@ class ReviewDefaultsForm(forms.ModelForm):
         for name in self.Meta.fields[1:]:
             self.fields[name].queryset = self.fields[name].queryset.filter(active=True)
             if name in ('full_channel', 'default_channel'):
-                self.fields[name].queryset = self.fields[name].queryset.filter(company_id=1)
+                self.fields[name].queryset = self.fields[name].queryset.filter(company_id=self.instance.pk or 1)
+        if self.instance.pk == 2:
+            self.fields['default_channel'].label = 'Canal da Agro para demais lojas'
+            self.fields['default_location'].label = 'Depósito da Agro para demais lojas'
 
     def clean_full_store(self):
         value = self.cleaned_data['full_store'].strip()

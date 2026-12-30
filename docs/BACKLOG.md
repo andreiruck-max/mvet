@@ -765,4 +765,13 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Conferir segregação, concorrência, classificação, histórico e cancelamento por parcela.
 - [x] Integrar títulos comerciais, previsões e arquivos do fluxo e de títulos.
 - [ ] Homologar saldos, extratos e DRE com cópia real autorizada e isolada.
-- [ ] Etapa 8 — revisar o Bling por CNPJ, inclusive a operação em lote.
+- [x] Etapa 8 — revisar o Bling por CNPJ, inclusive a operação em lote.
+
+### Etapa 8 — Integrações Bling (#289, ADR 0193)
+
+- [x] Revisar OAuth, renovação, consultas, filas, agendas e indicadores por conexão com respostas simuladas.
+- [x] Disponibilizar histórico e revisão em lote nas filas da Agro com prévia obrigatória.
+- [x] Segregar lojas, canais e sugestões de depósito. Revalidar classificação, comprador, CFOP e vínculos na conferência.
+- [ ] Homologar com cópia isolada autorizada. Manter rede e agendamentos externos bloqueados no laboratório.
+- [ ] Infraestrutura e sincronização continuam sob o plano de transição. Não ativar a origem real nem duplicar agendas.
+- [ ] Etapa 9 — abertura dos lançamentos da DRE da Agro, API, relatórios e exportações.

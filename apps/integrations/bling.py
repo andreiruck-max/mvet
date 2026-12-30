@@ -62,7 +62,10 @@ def app_credentials(company_id):
     if company_id == 1:
         return settings.BLING_CLIENT_ID, settings.BLING_CLIENT_SECRET
     if company_id == 2:
-        return settings.BLING_AGRO_CLIENT_ID, settings.BLING_AGRO_CLIENT_SECRET
+        client, secret = settings.BLING_AGRO_CLIENT_ID, settings.BLING_AGRO_CLIENT_SECRET
+        if (client and client == settings.BLING_CLIENT_ID) or (secret and secret == settings.BLING_CLIENT_SECRET):
+            raise BlingError('Configure credenciais exclusivas para o aplicativo Bling da Agro.')
+        return client, secret
     raise BlingError('Empresa sem aplicativo Bling.')
 
 
@@ -168,6 +171,11 @@ def get(path, *, method="GET", payload=None, company_id=1):
     """Serialize requests/refresh across workers; never hold the inventory lock."""
     ensure_network_enabled()
     obj = BlingConnection.objects.select_for_update(nowait=True).get(company_id=company_id)
+    if company_id == 2:
+        if not obj.company.active or obj.company.cnpj != obj.issuer:
+            raise BlingError('A conexão não corresponde ao CNPJ ativo da Agro.')
+        if not all(app_credentials(company_id)):
+            raise BlingError('Configure o aplicativo Bling da Agro antes de consultar.')
     if not obj.tokens: raise BlingError('Bling desconectado. Solicite autorização ao master.')
     try: tokens = json.loads(cipher().decrypt(obj.tokens.encode()))
     except (InvalidToken, ValueError): raise BlingError('Não foi possível abrir a credencial. Reautorize a conexão.') from None
@@ -179,7 +187,10 @@ def get(path, *, method="GET", payload=None, company_id=1):
     # Capture errors inside the transaction so a rotated refresh token is committed.
     failure = None
     try:
-        result = request_json(path, token=tokens['access']) if method == 'GET' else request_json(path, token=tokens['access'], method=method, payload=payload)
+        options = {} if method == 'GET' else {'method': method, 'payload': payload}
+        if company_id != 1:
+            options['company_id'] = company_id
+        result = request_json(path, token=tokens['access'], **options)
     except BlingError as exc: failure = exc; result = None
     obj.last_request_at = timezone.now(); obj.save(update_fields=['last_request_at'])
     return result, failure

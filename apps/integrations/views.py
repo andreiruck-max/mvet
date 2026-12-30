@@ -34,11 +34,12 @@ def queue(request):
     rows=bulk.filtered_rows('SALE',params,company_id=company_id)
     state=request.GET.get('status','PENDING')
     page=Paginator(rows,50).get_page(request.GET.get('page'))
+    bulk_context = bulk.context(request.user, 'SALE', rows, page) if request.user.has_perm('core.approve_bling') else {}
     if company_id == 2:
         return render(request, 'integrations/company_queue.html', {
+            **bulk_context, 'runs': ImportRun.objects.filter(connection__company_id=2, kind='SALE')[:10],
             'page': page, 'kind': 'venda', 'title': 'Notas de venda', 'query_form': QueryForm(),
             'query_url': 'bling_query', 'queue_url': 'bling_queue'})
-    bulk_context=bulk.context(request.user,'SALE',rows,page)
     return render(request, 'integrations/queue.html', {
         'page':page, 'state':state, **bulk_context,
         'series_choices': sorted(set(InvoiceImport.objects.filter(connection__company_id=company_id).exclude(series='').values_list('series',flat=True)) | {'1','2'}, key=lambda s: (not s.isdecimal(), int(s) if s.isdecimal() else s)),
@@ -137,20 +138,19 @@ def connection(request):
     company_id = bling.connection_owner(request.user)
     try: bling.configured(company_id)
     except ValidationError as exc: problem = '; '.join(exc.messages)
-    if company_id == 2:
-        if request.method != 'GET':
-            from django.http import HttpResponseNotAllowed
-            return HttpResponseNotAllowed(['GET'])
-        return render(request, 'integrations/connection.html', {
-            'connection': BlingConnection.objects.filter(company_id=company_id).first(),
-            'problem': problem, 'secondary': True})
-    defaults = ReviewDefaults.objects.filter(pk=1).first() or ReviewDefaults(pk=1)
+    defaults = ReviewDefaults.objects.filter(pk=company_id).first() or ReviewDefaults(pk=company_id)
     defaults_form = ReviewDefaultsForm(request.POST if request.method == 'POST' else None, instance=defaults)
     if request.method == 'POST' and defaults_form.is_valid():
-        services.save_review_defaults(actor=request.user, data=defaults_form.cleaned_data)
-        messages.success(request, 'Sugestões de canal e estoque salvas.')
-        return redirect('bling_connection')
-    return render(request, 'integrations/connection.html', {'connection': BlingConnection.objects.filter(pk=1).first(), 'problem': problem, 'defaults_form': defaults_form})
+        try:
+            services.save_review_defaults(actor=request.user, data=defaults_form.cleaned_data)
+        except ValidationError as exc:
+            defaults_form.add_error(None, exc)
+        else:
+            messages.success(request, 'Sugestões de canal e estoque salvas.')
+            return redirect('bling_connection')
+    return render(request, 'integrations/connection.html', {
+        'connection': BlingConnection.objects.filter(company_id=company_id).first(),
+        'problem': problem, 'defaults_form': defaults_form, 'secondary': company_id == 2})
 
 
 @login_required

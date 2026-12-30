@@ -1812,3 +1812,203 @@ class AgroReviewTests(Fixture, TestCase):
         order.refresh_from_db()
         self.assertEqual(order.status,'ORDERED')
         self.assertEqual(FinancialTitle.objects.get().amount,100)
+
+    def bulk_preview(self, kind, action='ignore', **fields):
+        queue = reverse('bling_queue' if kind == 'SALE' else 'bling_purchase_queue')
+        page = self.client.get(queue, {'status': 'all'})
+        url = reverse('bling_bulk', args=[kind])
+        choice = self.client.post(url, dict(bling_company='2', scope='all', all_selection=page.context['bulk_all']))
+        self.assertContains(choice, 'Revisar alterações')
+        data = dict(bling_company='2', selection=choice.context['selection'], action=action,
+                    reason='Conferência da Agro', **fields)
+        preview = self.client.post(url, dict(data, preview='1'))
+        self.assertTrue(preview.context['preview'], preview.context['form'].errors)
+        return url, dict(data, confirmation=preview.context['confirmation'], apply='1')
+
+    def test_both_bulk_queues_do_not_post_or_reimport(self):
+        from apps.core.models import AuditLog
+        moves = StockMovement.objects.count()
+        with patch.object(bling, 'read') as remote:
+            for kind, obj, field, original, ignored in [
+                    ('SALE', self.sale, 'status', 'PENDING', 'IGNORED'),
+                    ('PURCHASE', self.buy, 'rejected', False, True)]:
+                checked, revision = obj.checked_at, obj.revision
+                for action, state in [('ignore', ignored), ('reopen', original)]:
+                    url, data = self.bulk_preview(kind, action)
+                    obj.refresh_from_db()
+                    self.assertEqual(obj.revision, revision)
+                    self.assertEqual(self.client.post(url, data).status_code, 302)
+                    self.client.post(url, data)
+                    obj.refresh_from_db()
+                    revision += 1
+                    self.assertEqual((getattr(obj, field), obj.revision, obj.checked_at), (state, revision, checked))
+            remote.assert_not_called()
+        self.other.refresh_from_db()
+        self.other_purchase.refresh_from_db()
+        self.assertEqual(self.other.status, 'PENDING')
+        self.assertFalse(self.other_purchase.rejected)
+        self.assertEqual(AuditLog.objects.filter(operation__startswith='bling_bulk_', after__company=2).count(), 4)
+        self.assertEqual(StockMovement.objects.count(), moves)
+        self.assertFalse(Sale.objects.exists() or Purchase.objects.exists() or FinancialTitle.objects.exists())
+
+    def test_bulk_preview_owner_actor_scope_and_permission(self):
+        from apps.accounts.models import UserCompanyAccess
+        url, data = self.bulk_preview('SALE')
+        from time import time
+        with patch('django.core.signing.time.time', return_value=time()+3700):
+            self.assertContains(self.client.post(url, data, follow=True), 'Seleção expirada')
+        self.assertContains(self.client.post(url, dict(data, reason='Outro motivo')), 'A decisão mudou')
+        self.assertContains(self.client.post(url, dict(data, action='reopen')), 'A decisão mudou')
+        self.assertEqual(self.client.post(url, dict(data, bling_company=['2','2'])).status_code, 409)
+        self.assertEqual(self.client.post(reverse('bling_bulk', args=['PURCHASE']), data).status_code, 302)
+        self.select('group')
+        self.assertEqual(self.client.post(url, data).status_code, 403)
+        self.select('1')
+        self.assertEqual(self.client.post(url, data).status_code, 409)
+        self.assertEqual(self.client.post(url, dict(data, bling_company='1')).status_code, 403)
+        grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2,
+            rules={'core.review_bling': True, 'core.approve_bling': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        url, own = self.bulk_preview('SALE')
+        grant.rules = {'core.review_bling': True}
+        grant.save()
+        self.assertNotContains(self.client.get(reverse('bling_queue')), 'data-select-page')
+        self.assertEqual(self.client.post(url, own).status_code, 403)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status, 'PENDING')
+
+    def test_bulk_stale_row_blocks_entire_selection_and_history_is_scoped(self):
+        from .models import ImportRun
+        day = self.sale.issued_on
+        for obj, kind, message in [(self.sale, 'SALE', 'Falha da Agro'), (self.sale, 'PURCHASE', 'Fila de entrada'),
+                                   (self.other, 'SALE', 'Falha da matriz')]:
+            ImportRun.objects.create(actor=self.actor, connection=obj.connection, kind=kind,
+                                     start=day, end=day, page=1, message=message)
+        second = services.stage(actor=self.actor, connection=self.sale.connection,
+            payload=dict(self.outgoing, id=1001, numero='124', serie=2,
+                         chaveAcesso=self.outgoing['chaveAcesso'].replace('001000000123', '002000000124')))
+        page = self.client.get(reverse('bling_queue'), {'series': '2'})
+        self.assertContains(page, 'Falha da Agro')
+        self.assertNotContains(page, 'Falha da matriz')
+        self.assertNotContains(page, 'Fila de entrada')
+        self.assertContains(self.client.get(reverse('bling_purchase_queue')), 'Fila de entrada')
+        self.assertEqual(page.context['bulk_count'], 1)
+        selected = page.context['bulk_all']
+        url, data = self.bulk_preview('SALE')
+        self.assertContains(self.client.post(url, dict(data, selection=selected)), 'A decisão mudou')
+        self.assertEqual(self.client.post(url, {'bling_company': 2, 'selected': [selected, selected]}).status_code, 302)
+        second.revision += 1
+        second.save(update_fields=['revision'])
+        page = self.client.post(url, data, follow=True)
+        self.assertContains(page, 'Nenhuma alteração aplicada')
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.status, 'PENDING')
+
+    def test_bulk_requires_new_sale_preparation_preserving_financial_fields(self):
+        from apps.sales.models import SalesChannel
+        url, data = self.ready_sale()
+        channel = SalesChannel.objects.create(company_id=2, name='Shopee')
+        bulk_url, edit = self.bulk_preview('SALE', 'edit', channel=channel.pk)
+        self.assertFalse(self.client.post(bulk_url, dict(edit, channel=self.channel.pk)).context['preview'])
+        self.assertEqual(self.client.post(bulk_url, edit).status_code, 302)
+        page = self.client.get(url)
+        self.assertContains(page, 'O lote alterou')
+        fields = page.context['preparation'].initial
+        self.assertEqual((fields['channel'], fields['fees'], fields['shipping_paid'], fields['discount']),
+                         (channel.pk, 1, 7, 10))
+        self.sale.refresh_from_db()
+        data.update(revision=self.sale.revision, channel=channel.pk)
+        self.client.post(url, data)
+        self.assertFalse(Sale.objects.exists())
+        self.client.post(url, dict(data, action='prepare_sale'))
+        self.sale.refresh_from_db()
+        self.client.post(url, dict(data, revision=self.sale.revision))
+        sale = Sale.objects.get()
+        self.assertEqual((sale.company_id, sale.channel_id, sale.fees, sale.shipping_received), (2, channel.pk, 1, 5))
+        self.assertEqual(self.client.get(reverse('bling_queue')).context['bulk_count'], 0)
+        self.assertEqual(self.client.get(reverse('bling_purchase_queue'), {'status':'all'}).context['bulk_count'], 0)
+
+    def test_bulk_purchase_classification_and_individual_rejection(self):
+        from apps.expenses.models import ChartOfAccount
+        detail, _ = self.draft_data()
+        checked = self.buy.checked_at
+        category = ChartOfAccount.objects.create(company_id=2, code='02.06', name='Embalagens', nature='OPERATING')
+        other = ChartOfAccount.objects.create(company_id=1, code='02.06', name='Material', nature='OPERATING')
+        url, edit = self.bulk_preview('PURCHASE', 'edit', item_mode='NONSTOCK',
+                                      category=category.pk, location=self.location.pk)
+        self.assertFalse(self.client.post(url, dict(edit, category=other.pk)).context['preview'])
+        self.assertEqual(self.client.post(url, edit).status_code, 302)
+        page = self.client.get(detail)
+        self.assertEqual(page.context['suggested_category'], category)
+        self.assertEqual(page.context['draft_form'].initial['location'], self.location.pk)
+        self.buy.refresh_from_db()
+        decision = dict(bling_company='2', action='reject', revision=self.buy.revision)
+        self.client.post(detail, decision)
+        self.buy.refresh_from_db()
+        self.assertFalse(self.buy.rejected)
+        self.client.post(detail, dict(decision, reason='Sem relação com a compra'))
+        self.buy.refresh_from_db()
+        self.assertTrue(self.buy.rejected)
+        self.client.post(detail, dict(decision, action='reopen', reason='Conferir novamente'))
+        self.buy.refresh_from_db()
+        self.assertTrue(self.buy.rejected)
+        self.client.post(detail, dict(decision, action='reopen', revision=self.buy.revision, reason='Revisar'))
+        self.buy.refresh_from_db()
+        self.assertFalse(self.buy.rejected)
+        self.assertEqual(self.buy.checked_at, checked)
+        self.assertEqual(self.buy.review_overrides['category'], category.pk)
+        self.assertFalse(Purchase.objects.exists() or FinancialTitle.objects.exists())
+
+    def test_company_store_channels_and_depots(self):
+        from decimal import Decimal
+        from django.db import IntegrityError, transaction
+        from apps.inventory.models import StockLocation
+        from apps.sales.models import SalesChannel
+        from .models import ReviewDefaults
+        full = StockLocation.objects.create(name='Full')
+        names = ['Mercado Livre', 'Shopee', 'E-commerce próprio', 'Loja física', 'Outros']
+        channels = [SalesChannel.objects.create(company_id=2, name=name) for name in names]
+        url = reverse('bling_connection')
+        primary = dict(bling_company=1, full_store='42', full_location=self.location.pk,
+                       full_channel=self.channel.pk, default_channel=self.channel.pk, default_location=self.location.pk)
+        self.select('1')
+        self.assertEqual(self.client.post(url, primary).status_code, 302)
+        self.select('2')
+        self.assertEqual(self.client.post(url, primary).status_code, 409)
+        self.assertEqual(self.client.post(url, dict(primary, bling_company=2)).status_code, 200)
+        self.assertFalse(ReviewDefaults.objects.filter(pk=2).exists())
+        routing = dict(primary, bling_company=2, full_location=full.pk, full_channel=channels[0].pk,
+                       default_channel=channels[2].pk)
+        self.assertEqual(self.client.post(url, routing).status_code, 302)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ReviewDefaults.objects.filter(pk=2).update(default_channel=self.channel)
+        self.assertEqual(services.review_routing(self.other)['channel'], self.channel.pk)
+        detail = reverse('bling_agro_review', args=['venda', self.sale.pk])
+        for store, channel, location in [('42', channels[0], full), ('43', channels[2], self.location),
+                                         ('', channels[2], self.location)]:
+            services.stage(actor=self.actor, connection=self.sale.connection,
+                           payload=dict(self.outgoing, loja={'id': store}, valorFrete='12.34'))
+            initial = self.client.get(detail).context['preparation'].initial
+            self.assertEqual((initial['channel'], initial['location']), (channel.pk, location.pk))
+            self.assertEqual((initial['shipping_received'], initial['shipping_paid'], initial['fees']),
+                             (Decimal('12.34'), Decimal('12.34'), 0))
+        for channel in channels:
+            url, data = self.bulk_preview('SALE', 'edit', channel=channel.pk)
+            self.assertEqual(self.client.post(url, data).status_code, 302)
+            self.assertEqual(self.client.get(detail).context['preparation'].initial['channel'], channel.pk)
+        self.assertFalse(Sale.objects.exists())
+
+    def test_bonus_bulk_rejects_incompatible_mode_and_other_buyer(self):
+        from apps.expenses.models import ChartOfAccount
+        self.bonus_data()
+        category = ChartOfAccount.objects.create(company_id=2, code='02.06', name='Embalagens', nature='OPERATING')
+        url, edit = self.bulk_preview('PURCHASE', 'edit', acquisition_kind='BONUS')
+        edit.pop('apply')
+        self.assertContains(self.client.post(url, dict(edit, preview='1', acquisition_kind='',
+                            item_mode='NONSTOCK', category=category.pk)), 'Confira o CFOP')
+        PurchaseInvoiceImport.objects.filter(pk=self.buy.pk).update(buyer_check='MISMATCH')
+        self.assertContains(self.client.post(url, dict(edit, preview='1')), 'outra compradora')
+        self.buy.refresh_from_db()
+        self.assertFalse(self.buy.review_overrides or Purchase.objects.exists())

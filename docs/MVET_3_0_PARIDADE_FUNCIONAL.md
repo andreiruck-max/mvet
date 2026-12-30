@@ -623,3 +623,29 @@ incluindo concorrência e restrições diferidas. Check do Django sem problemas 
 nenhuma migration pendente de geração. Regressão geral, histórico, CDC e
 navegadores são verificados no PR. Homologação operacional depende de cópia
 isolada autorizada. Nenhum acesso ao banco real ou agendamento externo.
+
+### Etapa 8 — Integrações Bling · 30/12/2026
+
+PR #289, ADR 0193. Referência 2.0 inalterada em 1f5bdaac. Mantidos os
+fluxos bancários de #151, #224 e #226 indicados na revisão acima.
+
+| Fluxo | Adaptação e evidência |
+| --- | --- |
+| Conexão | AdapterTests cobre retorno após troca de empresa, renovação com credencial própria, emitente divergente e desconexão. |
+| Agendas e consultas | ScheduleTests e AdapterTests verificam cursor, repetição de IDs externos e isolamento da consulta. |
+| Lote | BulkTests e AgroReviewTests verificam seleção, assinatura da prévia, revisão, permissões e ausência de efeitos financeiros ou de estoque. |
+| Conferência | AgroReviewTests cobre canais, depósito, frete, SKU, NCM, classificação, preparação, rejeição, reabertura e confirmação individual. |
+| Bancos | BankTests cobre as duas filas, recuperação de lacunas, limites, volume, histórico e painel gerencial do Grupo. |
+
+A matriz revisada relaciona as 23 rotas Bling de origem a testes da Agro,
+incluindo o estoque do #287. O inventário automático indica 12 ausências
+em outros módulos. Após aplicar as evidências, restam 11 ausências e 29
+rotas parciais no conjunto de 165 rotas de origem. As classificações de
+implementação não substituem homologação operacional.
+
+PostgreSQL isolado, 305 testes de integrações aprovados e 14 de navegador
+reservados à execução com Chromium. Após os ajustes de datas de consulta
+e seleção expirada, 152 testes direcionados aprovados. Verificações Django
+e de geração de migrations sem pendências. A regressão geral e os ensaios
+de navegador, migração histórica e CDC ficam registrados no PR. O laboratório
+não utiliza o Bling real nem o banco operacional.

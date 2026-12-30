@@ -8,6 +8,14 @@
 <p class="muted">A conferência e o rascunho não movimentam estoque nem geram títulos.</p>
 {% if invoice.error %}<p class="notice" role="alert">{{ invoice.error }}</p>{% endif %}
 {% if purchase %}<p>{{ invoice.get_buyer_check_display }}</p>{% endif %}
+{% if purchase and not invoice.purchase_id %}
+<details class="panel"><summary>{% if invoice.rejected %}Reabrir nota{% else %}Rejeitar nota{% endif %}</summary>
+<form method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
+<input type="hidden" name="revision" value="{{ invoice.revision|stringformat:'d' }}">
+<label>Motivo da decisão <input name="reason" maxlength="500" required></label>
+{% if invoice.rejected %}<button name="action" value="reopen">Confirmar reabertura</button>
+{% else %}<button name="action" value="reject">Confirmar rejeição</button>{% endif %}</form></details>
+{% endif %}
 {% if source %}
 <section class="panel">
 <h2>{% if purchase %}Fornecedor · {{ source.supplier_name|default:"Sem nome" }}{% else %}Cliente · {{ source.customer_name|default:"Sem nome" }}{% endif %}</h2>
@@ -49,7 +57,7 @@
 <label>Destino do item {{ forloop.counter }}
 <select form="agro-draft" name="category_{{ forloop.counter0 }}">
 <option value="">Estoque</option>
-{% for category in categories %}<option value="{{ category.pk }}">Despesa · {{ category }}</option>{% endfor %}
+{% for category in categories %}<option value="{{ category.pk }}"{% if suggested_category.pk == category.pk %} selected{% endif %}>Despesa · {{ category }}</option>{% endfor %}
 </select></label>
 <label>Competência se for despesa
 <input type="date" form="agro-draft" name="competence_{{ forloop.counter0 }}" value="{{ invoice.issued_on|date:'Y-m-d' }}"></label>
@@ -138,6 +146,9 @@
 <h2>Rascunho de compra</h2>
 <p>Confira o fornecedor, os produtos sugeridos e as parcelas. O rascunho ficará vinculado à nota. Confira as parcelas antes de confirmar.</p>
 <form id="agro-draft" method="post">{% csrf_token %}{% include 'integrations/company_field.html' %}
+{% if suggestions.acquisition_kind == 'BONUS' %}<p>Bonificação sugerida no lote. Confira o CFOP e a ausência de cobrança.</p>
+{% elif suggestions.acquisition_kind == 'NORMAL' %}<p>Compra com financeiro sugerida no lote. Confira os vencimentos.</p>{% endif %}
+{% if suggestions.item_mode == 'NONSTOCK' and not suggested_category %}<p class="notice">A classificação sugerida está indisponível. Confira o destino de cada item.</p>{% endif %}
 {{ draft_form.as_p }}
 {% if offer_bonus %}
 <label><input type="checkbox" name="bonus" required value="yes"> Conferi a finalidade da NF-e e confirmo a bonificação sem cobrança.</label>
@@ -174,10 +185,10 @@
 {% else %}<p>Salvar a preparação mantém a nota pendente. A confirmação registra a venda e baixa o estoque da Agro.</p>{% endif %}
 {% if preparation %}
 <h3>Preparação comercial da Agro</h3>
-<p>Confira o desconto e o frete. Informe zero nos custos que não se aplicam.</p>
+<p>Confira o desconto e os fretes. O frete pago sugerido acompanha o valor fiscal e pode ser ajustado.</p>
 {% if not source.purpose %}<p class="notice">Finalidade ausente no Bling. Confira se é uma venda normal antes da confirmação.</p>{% endif %}
 {% if preparation.stale %}
-<p class="notice">A NF-e mudou desde a última preparação. Confira novamente os valores e salve.</p>
+<p class="notice">{% if preparation.outdated %}A NF-e mudou desde a última preparação.{% else %}O lote alterou a sugestão da venda.{% endif %} Confira novamente os valores e salve.</p>
 {% elif preparation.saved %}
 {% with saved=preparation.saved %}
 <p><strong>Última preparação salva</strong> · Produtos R$ {{ saved.gross|floatformat:2 }} · Receita R$ {{ saved.revenue|floatformat:2 }}</p>

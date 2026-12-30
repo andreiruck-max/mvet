@@ -191,3 +191,26 @@ No ensaio, a conexão mantém sua identidade para preservar os vínculos da Merc
 A autorização não acompanha a identidade. O cache é descartável e consultas
 incompletas bloqueiam a preparação. O histórico publicado de conferência permanece
 separado das páginas temporárias. Ver ADR 0175.
+
+## MVet 3.0 · revisão por empresa (ADR 0193)
+
+1. Selecione o CNPJ antes de abrir a conexão. Cada empresa tem aplicativo,
+   autorização, fila e agendamento próprios. A Agro recusa credenciais de
+   aplicativo coincidentes com as da Mercadovet. Confirme o emitente ativo.
+2. Em Conexão Bling, configure a identificação numérica da loja Full e as
+   sugestões de canal e depósito para Full e para demais lojas. A última
+   opção também atende notas sem loja. Revise o canal efetivo em cada venda.
+3. Na fila, confira as consultas recentes, os erros e as notas pendentes.
+   Selecione notas, página ou filtro. Revise a ação, a quantidade e o motivo.
+   Aplique a prévia em até uma hora. Em caso de conflito, recarregue a fila.
+4. Para corrigir uma sugestão, edite apenas os campos desejados. Salve
+   novamente a preparação da venda alterada. Confira categoria e competência
+   de cada item de consumo. Confirme a bonificação individualmente.
+5. Notas vinculadas não voltam para o lote. Uma reconsulta pode indicar
+   divergência sem recriar o lançamento. Use o fluxo próprio de estorno
+   ou cancelamento quando houver uma operação já registrada.
+
+Em laboratório, manter BLING_NETWORK_ENABLED=0, sem segredos reais ou
+tarefas operacionais. Não iniciar buscas simultâneas reais da Mercadovet
+no 2.0 e no 3.0 durante a transição. O Grupo consulta o estado das contas.
+Uma igualdade de saldos não autoriza combinar movimentos pelo valor.

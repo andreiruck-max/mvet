@@ -532,3 +532,38 @@ class BlingBrowser(Fixture, StaticLiveServerTestCase):
         purchase=Purchase.objects.get()
         self.assertEqual((purchase.company_id,purchase.total,purchase.acquisition_total),(1,110,130))
         self.assertEqual(purchase.installments.get().amount,110)
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_agro_selected_sale_bulk_preview(self):
+        from django.urls import reverse
+        from playwright.sync_api import sync_playwright
+        from apps.accounts.company_context import CompanyScope
+        from apps.core.models import Company
+        issuer = '12345678000299'
+        Company.objects.update_or_create(pk=2, defaults={'cnpj': issuer, 'active': True})
+        self.actor._mvet_company_scope = CompanyScope((2,))
+        conn = BlingConnection.objects.create(pk=2, company_id=2, issuer=issuer)
+        document = payload()
+        document['chaveAcesso'] = document['chaveAcesso'].replace(ISSUER, issuer)
+        row = stage(actor=self.actor, connection=conn, payload=document)
+        client = Client()
+        client.force_login(self.actor)
+        session = client.session
+        session['company_selection'] = '2'
+        session.save()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context(viewport={'width': 1440, 'height': 1000})
+            context.add_cookies([{'name': 'sessionid', 'value': client.cookies['sessionid'].value,
+                                  'url': self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('bling_queue'))
+            page.get_by_label('Selecionar página', exact=True).check()
+            page.get_by_role('button', name='Ignorar / modificar em massa', exact=True).click()
+            page.get_by_role('button', name='Revisar alterações', exact=True).click()
+            page.get_by_role('button', name='Aplicar nas 1 notas', exact=True).click()
+            page.get_by_text('1 notas atualizadas. Estoque e financeiro não foram movimentados.', exact=True).wait_for()
+            browser.close()
+        row.refresh_from_db()
+        self.assertEqual(row.status, 'IGNORED')
+        self.assertFalse(Sale.objects.exists())
