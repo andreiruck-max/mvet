@@ -1,6 +1,12 @@
 {% extends 'base.html' %}{% block content %}
-<h1>Contas bancárias da Agro</h1>
+<a href="{% url 'agro_cash_flow' %}">Fluxo de caixa</a><h1>Contas bancárias da Agro</h1>
 <table><thead><tr><th>Conta</th><th>Instituição</th><th>Data inicial</th><th>Saldo inicial</th><th>Situação</th><th>Movimentos</th></tr></thead>
-<tbody>{% for account in accounts %}<tr><td>{% if can_edit %}<a href="{% url 'agro_account_edit' account.pk %}">{{ account.name }}</a>{% else %}{{ account.name }}{% endif %}</td><td>{{ account.institution }}</td><td>{{ account.opening_date|date:'d/m/Y' }}</td><td>R$ {{ account.opening_balance|floatformat:2 }}</td><td>{{ account.active|yesno:'Ativa,Inativa' }}</td><td><a href="{% url 'agro_statement' account.pk %}">Ver extrato</a> · <a href="{% url 'bling_bank_statement' account.pk %}">Conferir com Bling</a></td></tr>{% empty %}<tr><td colspan="6">Nenhuma conta cadastrada.</td></tr>{% endfor %}</tbody></table>
-{% if can_edit %}<h2>{% if form.instance.pk %}Editar conta{% else %}Nova conta{% endif %}</h2><form method="post" class="panel">{% csrf_token %}{{ form.as_p }}<button>Salvar conta da Agro</button></form>{% endif %}
+<tbody>{% for account in accounts %}<tr><td>{% if can_edit %}<a href="{% url 'agro_account_edit' account.pk %}">{{ account.name }}</a>{% else %}{{ account.name }}{% endif %}</td><td>{{ account.institution }}</td><td>{{ account.opening_date|date:'d/m/Y' }}</td><td>R$ {{ account.opening_balance|floatformat:2 }}</td><td>{{ account.active|yesno:'Ativa,Inativa' }}</td><td><a href="{% url 'agro_statement' account.pk %}">Ver extrato</a> · <a href="{% url 'bling_bank_statement' account.pk %}">Conferir com Bling</a>
+{% if account.active and perms.core.operate_finance and perms.core.create_financial_titles %}
+<a href="{% url 'agro_account_entry' account.pk %}">Lançar entrada ou saída</a>
+<a href="{% url 'agro_title_new' %}?account={{ account.pk }}">Agendar título</a>{% endif %}
+{% if can_edit %}<details><summary>Excluir conta sem histórico</summary>
+<form method="post" action="{% url 'agro_account_delete' account.pk %}">{% csrf_token %}
+<input type="hidden" name="company" value="2"><button>Confirmar exclusão de {{ account.name }}</button></form></details>{% endif %}</td></tr>{% empty %}<tr><td colspan="6">Nenhuma conta cadastrada.</td></tr>{% endfor %}</tbody></table>
+{% if can_edit %}<h2>{% if form.instance.pk %}Editar conta{% else %}Nova conta{% endif %}</h2><form method="post" class="panel">{% csrf_token %}<input type="hidden" name="company" value="2">{{ form.as_p }}<button>Salvar conta da Agro</button></form>{% endif %}
 {% endblock %}

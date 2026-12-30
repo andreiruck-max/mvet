@@ -9,6 +9,8 @@ from django.utils.http import url_has_allowed_host_and_scheme
 
 QUICK_ACTIONS = frozenset({
     'bling_detail', 'bling_purchase_detail', 'purchase_detail',
+    'agro_account_entry', 'agro_day', 'agro_operation', 'agro_account_edit',
+    'agro_schedule', 'agro_reclassify', 'agro_title_new', 'agro_title_edit',
     'financial_account', 'financial_day', 'financial_operation', 'bling_bank_statement',
     'financial_transfer', 'financial_account_entry', 'financial_account_new', 'financial_account_edit',
     'financial_title_new', 'financial_title_edit',

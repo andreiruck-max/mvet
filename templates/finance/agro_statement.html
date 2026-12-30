@@ -3,12 +3,16 @@
 <a href="{% url 'agro_cash_flow' %}">Fluxo de caixa</a>
 <h1>Extrato · {{ account.name }}</h1>
 <a href="{% url 'bling_bank_statement' account.pk %}">Conferir com Bling</a>
+{% if account.active and perms.core.operate_finance and perms.core.create_financial_titles %}
+<a href="{% url 'agro_account_entry' account.pk %}">Lançar entrada ou saída</a>
+<a href="{% url 'agro_title_new' %}?account={{ account.pk }}">Agendar título</a>{% endif %}
 <form method="get">{{ form.as_p }}<button>Consultar</button></form>
 {% if page != None %}
 <p>Saldo inicial do período R$ {{ initial|floatformat:2 }} · Saldo final R$ {{ closing|floatformat:2 }}</p>
 {% if opens_in_period %}<p>Abertura da conta em {{ account.opening_date|date:'d/m/Y' }} · R$ {{ account.opening_balance|floatformat:2 }}</p>{% endif %}
 <table><thead><tr><th>Data</th><th>Operação</th><th>Parcela</th><th>Movimento</th><th>Saldo</th></tr></thead>
-<tbody>{% for entry in page %}<tr><td>{{ entry.operation.date|date:'d/m/Y' }}</td><td>{{ entry.operation.get_kind_display }}</td>
+<tbody>{% for entry in page %}<tr><td>{{ entry.operation.date|date:'d/m/Y' }}</td><td><a href="{% url 'agro_operation' entry.operation_id %}">{{ entry.operation.get_kind_display }}</a>
+{{ entry.operation.statement_title.get_category_display }}</td>
 <td>
 {% if entry.operation.kind == 'TRANSFER' or entry.operation.reversal_of.kind == 'TRANSFER' %}
 <a href="{% url 'agro_bank_transfers' %}">{{ entry.operation.description }}</a>
@@ -17,7 +21,8 @@
 {% elif entry.operation.title.sale_id %}<a href="{% url 'agro_receivable' entry.operation.title.sale_id %}">{{ entry.operation.title.description }}</a>
 {% elif entry.operation.reversal_of.title.sale_id %}<a href="{% url 'agro_receivable' entry.operation.reversal_of.title.sale_id %}">{{ entry.operation.reversal_of.title.description }}</a>
 {% elif entry.operation.title_id %}<a href="{% url 'agro_payment' entry.operation.title_id %}">{{ entry.operation.title.description }}</a>
-{% else %}<a href="{% url 'agro_payment' entry.operation.reversal_of.title_id %}">{{ entry.operation.reversal_of.title.description }}</a>{% endif %}</td>
+{% else %}<a href="{% url 'agro_payment' entry.operation.reversal_of.title_id %}">{{ entry.operation.reversal_of.title.description }}</a>{% endif %}
+{% include 'finance/statement_detail.html' with title=entry.operation.statement_title description=entry.operation.description only %}</td>
 <td>R$ {{ entry.amount|floatformat:2 }}</td><td>R$ {{ entry.running_balance|floatformat:2 }}</td></tr>
 {% empty %}<tr><td colspan="5">Nenhum movimento no período.</td></tr>{% endfor %}</tbody></table>
 {% include 'finance/pagination.html' %}

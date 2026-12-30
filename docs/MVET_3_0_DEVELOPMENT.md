@@ -227,3 +227,16 @@ Reproduzir em PostgreSQL isolado com BLING_NETWORK_ENABLED=0.
 
 Executar também o cenário de navegador test_agro_inventory_and_scoped_entry
 com MVET_BROWSER_TESTS=1. A homologação real continua separada da CI.
+
+### Etapa 7 — ADR 0192
+
+Aplicar finance.0025 apenas no PostgreSQL isolado. Manter BLING_NETWORK_ENABLED=0.
+O contexto de empresa determina o titular da API diária. Novas ações da
+Agro usam company=2 e validação de titular e de permissões no servidor.
+
+    python manage.py test apps.finance apps.sales.test_agro_manual apps.purchases.test_agro_manual apps.expenses.test_agro_manual apps.integrations.test_agro_review apps.reporting.test_intercompany apps.reporting.test_exports apps.core.test_functional_inventory apps.core.test_modals apps.accounts.test_company_context
+    python manage.py test
+    MVET_BROWSER_TESTS=1 python manage.py test apps.finance.test_browser apps.expenses.test_browser
+
+Conferir a matriz com o checkout auditado do 2.0 e o parâmetro --check de
+scripts/parity/functional.py. Os resultados de CI ficam no PR #288.

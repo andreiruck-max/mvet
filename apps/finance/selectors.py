@@ -25,6 +25,43 @@ def titles(data, *, company_id=1):
     return rows.order_by(data.get('sort') or 'due_date','pk')
 
 
+def agro_title_rows(data, *, limit=None):
+    # One row per obligation. For split sales use the next unpaid, renegotiated maturity.
+    from django.db.models import Exists, OuterRef
+    from .installments import with_receipts
+    from .models import FinancialOperation
+    from .receivables import with_totals
+    today = timezone.localdate()
+    source = data.get('source')
+    status = data.get('status')
+    rows = titles(dict(data, start=None, end=None, status='all'), company_id=2)
+    if source:
+        rows = rows.filter(source=source)
+    if status == 'cancelled':
+        rows = rows.filter(status='CANCELLED')
+    elif status in ('pending', 'overdue', 'paid'):
+        rows = rows.filter(status='OPEN')
+    future = FinancialOperation.objects.filter(title=OuterRef('pk'), kind='SETTLEMENT', date__gt=today, reversal=None)
+    rows = with_totals(rows.select_related('purchase_installment__purchase__supplier')).annotate(
+        future_settlement=Exists(future))
+    if status in ('pending', 'overdue', 'paid'):
+        due = Q(settled__lt=F('amount') - F('returned_total'))
+        rows = rows.filter(~due if status == 'paid' else due)
+    result = []
+    for title in with_receipts(rows).iterator(chunk_size=500):
+        title.display_due = title.next_due or title.due_date
+        if (status == 'overdue' and title.display_due >= today or
+                data.get('start') and title.display_due < data['start'] or
+                data.get('end') and title.display_due > data['end']):
+            continue
+        result.append(title)
+        if limit and len(result) >= limit:
+            break
+    if data.get('sort') != '-amount':
+        result.sort(key=lambda t: t.display_due, reverse=data.get('sort') == '-due_date')
+    return result
+
+
 def with_statement_details(rows):
     return rows.select_related(
         'operation__title__purchase_installment__purchase__supplier',
@@ -56,6 +93,17 @@ def pending_cash_titles(end, *, company_id=1):
     return Title.objects.filter(horizon, company_id=company_id, status='OPEN').annotate(
         forecast_amount=face - F('settled')).filter(forecast_amount__gt=0).annotate(
         forecast_account_id=account)
+
+
+def agro_forecasts(end, *, account_id=None, category=None):
+    from .installments import expand
+    pending = pending_cash_titles(end, company_id=2).select_related('account')
+    if account_id is not None:
+        pending = pending.filter(forecast_account_id=account_id)
+    if category and category != 'all_classified':
+        pending = pending.filter(category=category)
+    pending = pending.annotate(returned_total=F('amount') - F('settled') - F('forecast_amount'))
+    return expand(pending, end)
 
 
 def daily_cash(start,end,account_id=None, *, active_only=False, company_id=1, include_forecast=True):
@@ -90,6 +138,8 @@ def daily_cash(start,end,account_id=None, *, active_only=False, company_id=1, in
     forecast_titles = []
     if include_forecast:
         pending = pending_cash_titles(end, company_id=company_id)
+        if company_id == 2 and account_id is not None:
+            pending = pending.filter(forecast_account_id=account_id)
         if company_id == 2:
             from .installments import expand
             from itertools import chain
@@ -228,29 +278,21 @@ def category_entries(entries, category):
                           Q(operation__reversal_of__title__category=category))
 
 
-def classification_flow(start, end, *, category=None, account=None, projected=False):
+def classification_flow(start, end, *, category=None, account=None, projected=False, company_id=1):
     """Net actual cash by posting date. Open principal uses its forecast account.
     A future settlement is already reserved and only appears on its posting date.
     """
     from django.db.models.functions import Coalesce
-    booked = Entry.objects.filter(company_id=1,operation__status='POSTED', operation__date__range=(start, end))
+    booked = Entry.objects.filter(company_id=company_id,operation__status='POSTED', operation__date__range=(start, end))
     booked = booked.annotate(
         classification=Coalesce('operation__title__category', 'operation__reversal_of__title__category'),
         direction=Coalesce('operation__title__direction', 'operation__reversal_of__title__direction'))
     booked = booked.exclude(classification__isnull=True)
-    pending = Title.objects.filter(company_id=1,status='OPEN', settled__lt=F('amount'), due_date__lte=end).annotate(
-        forecast_account=Case(When(due_payment__enabled=True, then='due_payment__account'), default='account'))
     if category and category != 'all_classified':
         booked = booked.filter(classification=category)
-        pending = pending.filter(category=category)
     if account:
         booked = booked.filter(account=account)
-        pending = pending.filter(forecast_account=account.pk)
     today = timezone.localdate()
-    if not projected or start > today:
-        pending = pending.filter(due_date__gte=start)
-    if projected and end < today:
-        pending = pending.none()
     flows = defaultdict(lambda: dict(paid=ZERO, received=ZERO, payable=ZERO, receivable=ZERO))
     for day, code, direction, amount in booked.order_by().values_list(
             'operation__date', 'classification', 'direction').annotate(total=Sum('amount')):
@@ -258,18 +300,33 @@ def classification_flow(start, end, *, category=None, account=None, projected=Fa
             flows[day, code]['paid'] -= amount
         else:
             flows[day, code]['received'] += amount
-    for due, code, direction, amount in pending.order_by().values_list(
-            'due_date', 'category', 'direction').annotate(total=Sum(F('amount') - F('settled'))):
-        day = max(today, due) if projected else due
-        flows[day, code]['payable' if direction == 'PAY' else 'receivable'] += amount
+    if not projected or end >= today:
+        if company_id == 2:
+            lines = agro_forecasts(end, account_id=account.pk if account else None, category=category)
+            amounts = ((max(t.due_date, t.account.opening_date) if projected and t.forecast_account_id
+                        else t.due_date, t.category, t.direction, t.forecast_amount) for t in lines)
+        else:
+            pending = pending_cash_titles(end, company_id=company_id)
+            if account:
+                pending = pending.filter(forecast_account_id=account.pk)
+            if category and category != 'all_classified':
+                pending = pending.filter(category=category)
+            if not projected or start > today:
+                pending = pending.filter(due_date__gte=start)
+            amounts = pending.order_by().values_list('due_date', 'category', 'direction').annotate(
+                total=Sum('forecast_amount'))
+        for due, code, direction, amount in amounts:
+            day = max(today, due) if projected else due
+            if start <= day <= end:
+                flows[day, code]['payable' if direction == 'PAY' else 'receivable'] += amount
     labels = dict(Title.CATEGORIES)
     return [dict(date=day, category=code, label=labels[code], **values)
             for (day, code), values in sorted(flows.items())]
 
 
-def classified_cash_report(data):
+def classified_cash_report(data, *, company_id=1):
     rows = classification_flow(data['start'], data['end'], category=data['category'],
-        account=data.get('account'), projected=data['mode'] == 'projected')
+        account=data.get('account'), projected=data['mode'] == 'projected', company_id=company_id)
     keys = ('paid', 'received', 'payable', 'receivable')
     totals = {key: ZERO for key in keys}
     by_category = {}

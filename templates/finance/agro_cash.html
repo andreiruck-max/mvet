@@ -3,12 +3,12 @@
 {% block content %}
 <h1>Fluxo de caixa · MVet Agro</h1>
 <nav class="actions"><a href="{% url 'agro_accounts' %}">Contas bancárias</a>
-<a href="{% url 'agro_titles' %}">Títulos manuais</a> · <a href="{% url 'company_payables' %}">Contas a pagar</a>
+<a href="{% url 'agro_titles' %}">Títulos</a> · <a href="{% url 'company_payables' %}">Contas a pagar</a>
 <a href="{% url 'agro_receivables' %}">Contas a receber</a><a href="{% url 'agro_bank_transfers' %}">Transferências</a>
 <a href="{% url 'agro_withdrawals' %}">Retiradas de sócios</a></nav>
 {% include 'integrations/bank_overview.html' with company_id=2 %}
 <form method="get" class="panel filter-form">{{ form.as_p }}
-<button>Consultar</button><button name="export" value="pdf">PDF</button><button name="export" value="xlsx">Excel</button><a href="{% url 'agro_cash_flow' %}">Limpar filtros</a></form>
+<button>Consultar</button>{% if perms.core.export_finance %}<button name="export" value="pdf">PDF</button><button name="export" value="xlsx">Excel</button>{% endif %}<a href="{% url 'agro_cash_flow' %}">Limpar filtros</a></form>
 {% if not form.errors %}
 <section class="grid">
 <article class="card"><h2>Realizado hoje · {{ today|date:'d/m/Y' }}</h2><strong>R$ {{ current|floatformat:2 }}</strong></article>
@@ -32,7 +32,7 @@
 <summary>{{ row.account|default:'Sem conta prevista' }} · saldo final R$ {% with closing_cell=row.cells|last %}{{ closing_cell.balance|floatformat:2 }}{% endwith %}</summary>
 {% if row.account %}<p><a href="{% url 'agro_statement' row.account.pk %}?start={{ start|date:'Y-m-d' }}&amp;end={{ end|date:'Y-m-d' }}">Abrir extrato do período</a></p>{% endif %}
 <div class="table-wrap"><table><thead><tr><th>Data</th><th>Entradas</th><th>Saídas</th><th>Saldo final</th></tr></thead>
-<tbody>{% for cell in row.cells %}{% if cell %}<tr><th scope="row">{{ cell.date|date:'d/m/Y' }}</th>
+<tbody>{% for cell in row.cells %}{% if cell %}<tr><th scope="row">{% if row.account %}<a href="{% url 'agro_day' row.account.pk cell.date|date:'Y-m-d' %}?mode={{ form.cleaned_data.mode }}">{{ cell.date|date:'d/m/Y' }}</a>{% else %}{{ cell.date|date:'d/m/Y' }}{% endif %}</th>
 <td>{{ cell.credits|floatformat:2 }}</td><td>{{ cell.debits|floatformat:2 }}</td><td>{{ cell.balance|floatformat:2 }}</td></tr>{% endif %}{% endfor %}</tbody></table></div>
 </details>{% endfor %}
 {% endif %}

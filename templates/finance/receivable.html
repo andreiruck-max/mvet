@@ -2,6 +2,7 @@
 {% block title %}Recebimento · MVet Agro{% endblock %}
 {% block content %}
 <a href="{% url 'agro_receivables' %}">Contas a receber da Agro</a>
+{% if title %}{% include 'finance/agro_title_history.html' %}{% endif %}
 {% if not title %}
 <h1>{{ sale.reference }} · {{ sale.customer_name|default:'Sem cliente informado' }}</h1>
 <section class="panel"><p>Venda #{{ sale.pk }} de {{ sale.date|date:'d/m/Y' }} · {{ sale.channel }}</p>

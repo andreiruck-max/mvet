@@ -62,3 +62,28 @@ rota.inventory_reconcile,Agro 3.0,"Implementada, pendente de homologação",#287
 rota.bling_stock_comparison,Agro 3.0,"Implementada, pendente de homologação",#287,integrations.test_agro_stock.AgroStockTests.test_bling_cache_token_and_corrections,Consulta e correção com conector simulado
 rota.named_edit,Agro 3.0,"Implementada, pendente de homologação",#287,inventory.test_agro_operations.AgroStockTests.test_shared_depot_protection_and_inactivation,Depósito padrão protegido contra inativação
 rota.product_inactivate,Agro 3.0,"Implementada, pendente de homologação",#287,inventory.test_agro_operations.AgroStockTests.test_shared_depot_protection_and_inactivation,Inativação compartilhada preserva o saldo por CNPJ
+rota.cash_api,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_parity.AgroParity.test_schedule_partial_forecast_and_api,Fluxo por conta sem títulos de terceiros ou sem conta
+rota.finance,Agro 3.0,"Implementada, pendente de homologação",#288,sales.test_agro_manual.ManualAgroTests.test_agro_daily_forecast_after_partial_return,Realizado e projeção após devolução parcial
+rota.financial_account,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_parity.AgroParity.test_entry_statement_replay_and_reversal,Extrato com filtro e saldo da conta inteira
+rota.financial_account_delete,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_parity.AgroParity.test_delete_unused_only,Exclusão auditada de conta nunca usada
+rota.financial_account_edit,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_bank.AgroBank.test_disable_requires_resolving_pending_transfer,Inativação protegida por transferência pendente
+rota.financial_account_entry,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_parity.ConcurrentAgroEntries.test_same_entry_two_sessions,Um crédito para dois envios concorrentes
+rota.financial_account_new,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_company_identity.AgroAccountAccessTests.test_agro_bank_same_name_separate_opening_and_legacy_flow,Aberturas distintas com mesmo nome
+rota.financial_accounts,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_company_identity.AgroAccountAccessTests.test_agro_bank_same_name_separate_opening_and_legacy_flow,Lista segregada por titular
+rota.financial_cancel,Agro 3.0,"Implementada, pendente de homologação",#288,purchases.test_agro_manual.ManualPurchaseTests.test_cancel_single_agro_term,Parcela e título cancelados sem reverter estoque
+rota.financial_day,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_parity.AgroParity.test_schedule_partial_forecast_and_api,Dia realizado e previsto conforme vencimento
+rota.financial_due_payment,Agro 3.0,"Implementada, pendente de homologação",#288,expenses.test_agro_manual.AgroExpenseTests.test_pay_remaining_on_due_date_without_duplicate,Baixa do saldo na data prevista sem pagamento externo
+rota.financial_operation,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_parity.AgroParity.test_entry_statement_replay_and_reversal,Detalhe com origem e vínculo de estorno
+rota.financial_post,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_bank.AgroBank.test_planned_post_replay_and_reversal,Efetivação única de transferência
+rota.financial_reverse,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_parity.AgroParity.test_entry_statement_replay_and_reversal,Estorno sem previsão residual
+rota.financial_schedule,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_parity.AgroParity.test_schedule_partial_forecast_and_api,Versão e conta conferidas no reagendamento
+rota.financial_settle,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_titles.AgroTitles.test_loan_partial_interest_reversal_cancel,Baixa parcial com juros e estorno
+rota.financial_settlement_form,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_parity.AgroParity.test_schedule_partial_forecast_and_api,Principal com multa e desconto
+rota.financial_title,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_parity.AgroParity.test_classification_history_and_files,Histórico de classificação e saldo
+rota.financial_title_edit,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_titles.AgroTitles.test_capital_receipt_and_reclassification,Edição versionada de título manual
+rota.financial_title_new,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_titles.AgroTitles.test_lifecycle_boundaries,Abertura e bloqueio de despesa operacional manual
+rota.financial_title_reclassify,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_parity.AgroParity.test_classification_history_and_files,Revisão de título baixado preserva razão bancário
+rota.financial_titles,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_parity.AgroParity.test_classification_history_and_files,Títulos por origem com PDF e Excel segregados
+rota.financial_transfer,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_bank.AgroBank.test_boundaries,Bloqueio entre empresas e perfis
+rota.financial_withdrawals,Agro 3.0,"Implementada, pendente de homologação",#288,finance.test_agro_bank.AgroBank.test_withdrawal_and_reversal,Retiradas líquidas dos estornos
+rota.finance,Grupo,"Consulta gerencial, pendente de homologação",#288,expenses.test_agro_manual.AgroExpenseTests.test_group_cash_requires_both_grants_and_shows_only_posted_ledger,Disponibilidade por titular e consolidada com duas permissões
