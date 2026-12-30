@@ -821,3 +821,5 @@ lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sal
 - Vínculo auditado com título existente, revisão do saldo em aberto e bloqueio de pagamento avulso concorrente.
 - Pagamento e estorno pelo Financeiro com referência única no livro e na memória de auditoria.
 - Controle do principal liquidado e da compensação entre competências por parceiro da Agro.
+
+30/12/2026 — MVet 3.0. Demonstrativos da Agro com fechamento, recebimentos por parcela ou venda, previsão e recuperação de custos e impostos por competência. ADR 0186.

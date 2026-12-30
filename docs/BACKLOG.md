@@ -739,4 +739,5 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Parcelas manuais, consulta própria, filtros e condições iniciais na memória de auditoria.
 - [x] Revisão de contratos após confirmação, reprogramação das parcelas e conferência histórica em lote (#280, ADR 0184).
 - [x] Vínculo de títulos da Agro, baixas, estornos e compensações em várias competências (#281, ADR 0185).
-- [ ] Concluir a comparação dos três demonstrativos entre empresas e com a referência visual da Mercadovet.
+- [x] Comparar os três modelos em cenários sintéticos e conferir o layout de referência (#282, ADR 0186).
+- [ ] Homologar com base histórica somente após autorização e validação da migração.

@@ -155,3 +155,11 @@ de venda se tornar efetiva apenas pela passagem da data, use **Atualizar saldo
 do título** antes de pagar. A baixa desse título substitui o registro de
 pagamento avulso. O Financeiro controla o estorno. A memória de auditoria
 identifica livro, título, operação, data efetiva e valor.
+
+### Demonstrativos da Agro
+
+Em pagamento, confira primeiro o saldo do parceiro. O valor revisado por
+parcela é a comissão dos recebimentos nas condições do corte. A baixa do
+parceiro é global dentro da Agro. Desmarque o detalhe das parcelas para
+agrupar por venda. O completo inclui previsões e pagamentos. A auditoria
+inclui condições, revisões e vínculos financeiros. Consulte a ADR 0186.

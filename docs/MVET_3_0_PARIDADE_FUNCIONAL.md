@@ -481,3 +481,25 @@ competências continua pendente. Migração real e implantação não autorizada
 
 Reexecução da seleção ampliada com o caso adicional de auditoria e
 segregação incluído no conjunto final. Todos os 334 testes passaram.
+
+### Etapa 4 — Demonstrativos por competência (#282, ADR 0186)
+
+Referência main `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`. Base 3.0
+`6d7b8263fdc59efdad5b6ff2b95243f0d3cfb25f`. A Mercadovet mantém seu livro.
+A Agro compartilha os indicadores comerciais e a apresentação das previsões.
+A visão Grupo permanece gerencial.
+
+| Evidência em ManualAgroTests | Verificação |
+|---|---|
+| test_agro_statement_commercial_parts | Parcelas, valores únicos por venda, restrições e primeira página |
+| test_agro_statement_credit_next_month | Transporte de saldo e compensação nos três modelos |
+| test_agro_statement_historical_cost_tax_and_reversal | Preservação do corte após revisões e estorno |
+
+Ensaio sintético de exportação com inspeção visual dos três PDFs e validação
+do XML dos três XLSX. O pagamento da Agro é por parceiro. A composição de
+uma revisão dentro do mês pode diferir por usar a taxa no corte. A conferência
+do líquido separa recebimentos, pagamentos e saldo anterior com demais ajustes.
+A homologação com histórico real continua pendente de autorização.
+
+Regressão local em PostgreSQL isolado com 337 testes aprovados. Verificações
+do Django e da matriz concluídas sem erros. Sem migrations novas.

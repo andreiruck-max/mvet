@@ -168,3 +168,11 @@ reconciliação, exigências de baixa e tratamento de históricos sem vínculo.
 Reproduzir os casos test_agro_linked de ManualAgroTests em PostgreSQL
 isolado. A mudança não inclui agendador, integração externa ou criação
 automática de dívida. A matriz mapeia commission_link_title à rota da Agro.
+
+### Etapa 4 — Demonstrativos da Agro (#282)
+
+ADR 0186. Sem migration. Para reproduzir em PostgreSQL isolado, executar
+`python manage.py test apps.sales.test_agro_manual -k test_agro_statement`.
+Conferir os três tipos em PDF e Excel, inclusive após uma revisão tributária.
+Comparar o saldo com o livro e o principal com as baixas efetivas. Na Agro
+não há rateio do pagamento do parceiro por nota.
