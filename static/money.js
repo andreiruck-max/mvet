@@ -91,7 +91,7 @@
     if(raw.includes(','))raw=raw.replace(/\./g,'').replace(',','.');
     if(raw.includes('.')){
       const [whole,fraction]=raw.split('.');
-      if(!/^\d+$/.test(whole)||!/^\d{1,6}$/.test(fraction))return;
+      if(!/^\d+$/.test(whole)||!/^\d{1,10}$/.test(fraction))return;
       // Pasted unit costs keep their existing precision; no rounding of CMV inputs.
       const precision=e.target.step?Math.max(2,(e.target.step.split('.')[1]||'').length):2;
       if(fraction.length>precision)return;

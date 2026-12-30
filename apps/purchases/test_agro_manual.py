@@ -52,6 +52,15 @@ class ManualPurchaseTests(Fixture, TestCase):
         self.order.refresh_from_db()
         return response
 
+    def test_form_defaults_for_both_companies(self):
+        self.select('1')
+        primary = self.client.get(reverse('purchase_new'))
+        self.assertEqual(primary.context['form']['date'].value(), self.date)
+        self.select('2')
+        agro = self.client.get(self.new)
+        self.assertEqual(agro.context['form']['date'].value(), self.date)
+        self.assertContains(agro, 'step="0.0000000001"')
+
     def test_direct_and_reverse(self):
         self.assertContains(self.client.get(self.new), reverse('agro_purchase_products'))
         self.create()

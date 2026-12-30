@@ -45,3 +45,11 @@ forçar reversão. Nenhuma autorização de produção faz parte desta decisão.
 A geração de títulos específicos de ST e DIFAL externos continua separada.
 A identificação fiscal de fornecedores sem documento não é inferida pelo
 nome. A compra entre empresas identificadas deve seguir o fluxo próprio.
+
+## Regressão do formulário
+
+A primeira execução no navegador detectou data em branco ao abrir uma compra
+com instância nova. Inicializar a data local explicitamente para os dois
+CNPJs. ManualPurchaseTests.test_form_defaults_for_both_companies verifica
+o campo em ambos e o passo decimal de dez casas na Agro. Os dez casos
+locais da compra manual passaram após o ajuste.
