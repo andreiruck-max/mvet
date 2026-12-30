@@ -351,7 +351,7 @@ class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
             page.goto(self.live_server_url + reverse('agro_commissions'))
             page.get_by_role('link', name='Parceiro direto', exact=True).click()
             page.get_by_role('link', name='Ajustar comissão').click()
-            page.locator('#id_override_total').fill('6')
+            page.locator('#id_override_total').fill('6,00')
             page.locator('#id_reason').fill('Acordo por venda')
             page.get_by_role('button', name='Salvar revisão').click()
             page.get_by_role('link', name='Reprogramar parcelas').click()
