@@ -32,6 +32,7 @@ class PurchaseForm(forms.ModelForm):
         if self.instance.pk:
             self.initial['key']=self.instance.key;self.initial['revision']=self.instance.revision
         else:
+            self.initial['date'] = timezone.localdate()
             company=Company.objects.filter(pk=self.instance.company_id).first()
             if company and company.default_stock_location_id and company.default_stock_location.active:self.initial['location']=company.default_stock_location_id
         for field in ['discount','freight','other_costs','external_freight','acquisition_kind']:self.fields[field].required=False
@@ -60,7 +61,8 @@ class ItemForm(forms.Form):
             self.fields['category'].queryset = self.fields['category'].queryset.filter(
                 nature__in=['OPERATING','FINANCIAL','UNCLASSIFIED'])
             self.fields['unit_cost'] = forms.DecimalField(
-                label='Preço unitário (R$)', max_digits=28, decimal_places=10, min_value=0)
+                label='Preço unitário (R$)', max_digits=28, decimal_places=10, min_value=0,
+                widget=forms.NumberInput(attrs={'step':'0.0000000001'}))
 
 
     mode=forms.ChoiceField(label='Destino do item',choices=[('STOCK','Movimentar estoque'),('NONSTOCK','Somente financeiro — sem estoque')],initial='STOCK',required=False)
