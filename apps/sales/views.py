@@ -345,7 +345,7 @@ def sale_correct_cost(request, pk, agro=False):
                 from apps.commissions.agro import calculate
                 projected = copy(sale)
                 projected.cmv_adjustment = Decimal(after['total']) - sale.cmv
-                projected.commission = calculate(projected, sale.agro_plan.rule)
+                projected.commission = calculate(projected, sale.agro_plan.contract)
                 new_contribution = projected.contribution
             context.update(preview_rows=list(zip(before['items'], after['items'])),
                            before_total=before['total'], after_total=after['total'],

@@ -1690,3 +1690,239 @@ class ManualAgroTests(Fixture, TestCase):
                 sheet = b"".join(book.read(name) for name in book.namelist() if name.startswith("xl/worksheets/sheet"))
                 self.assertEqual(b'Valor fixo' in sheet, mode == 'audit')
             self.assertTrue(self.client.get(url, dict(export='pdf', report_type=mode)).content.startswith(b'%PDF'))
+
+    def plan_request(self, **values):
+        self.sale.refresh_from_db()
+        self.adjust_url = reverse('agro_commission_adjust', args=[self.plan.pk])
+        self.schedule_url = reverse('agro_commission_schedule', args=[self.plan.pk])
+        data = dict(sales_company='2', key=uuid4(), revision=self.plan.contract.revision,
+                    sale_revision=self.sale.revision, reason='Condição individual', rate='5')
+        return dict(data, **values)
+
+    def commission_terms(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        day = timezone.localdate()
+        self.data.update({'terms-TOTAL_FORMS': 2, 'terms-INITIAL_FORMS': 0,
+            'terms-0-due_date': day, 'terms-0-amount': 20,
+            'terms-1-due_date': day + timedelta(days=5), 'terms-1-amount': 80})
+        self.commission_sale()
+        return self.plan_request(reason='', **{'terms-TOTAL_FORMS': 2, 'terms-INITIAL_FORMS': 2,
+            'terms-0-installment_id': 1, 'terms-0-due_date': day, 'terms-0-amount': 40,
+            'terms-1-installment_id': 2, 'terms-1-due_date': day + timedelta(days=30), 'terms-1-amount': 60})
+
+    def test_agro_plan_adjust_paid(self):
+        from decimal import Decimal as D
+        from django.db import DatabaseError, transaction, connection
+        from apps.commissions.models import AgroPayment, AgroRule
+        from apps.finance.models import FinancialEntry
+        from .models import SaleCorrection
+        self.commission_sale()
+        self.receive_agro(50)
+        self.client.post(self.partner_url, dict(action='pay', key=uuid4(), reason='Pago', amount='3.50', sales_company='2'))
+        data = self.plan_request()
+        self.assertContains(self.client.get(self.partner_url), self.adjust_url)
+        self.assertEqual(self.client.get(self.adjust_url).context['form']['rate'].value(), 10)
+        for _ in range(2):
+            self.assertRedirects(self.client.post(self.adjust_url, data), self.partner_url)
+        connection.check_constraints()
+        change = self.plan.revisions.get()
+        self.assertEqual((change.before['released'], change.after['released']), ('3.50', '1.75'))
+        self.assertEqual(AgroRule.objects.get().percent, 10)
+        self.assertEqual(self.plan.contract.percent, 5)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.contribution, D('66.50'))
+        self.assertEqual(SaleCorrection.objects.get().after['commission_trigger'], 'PLAN')
+        self.assertEqual(self.client.get(self.partner_url).context['balance'], D('-1.75'))
+        self.assertEqual(AgroPayment.objects.get().amount, D('3.50'))
+        self.assertEqual(FinancialEntry.objects.count(), 1)
+        self.assertContains(self.client.get(self.adjust_url), 'Condição individual')
+        self.assertContains(self.client.post(self.adjust_url, dict(data, rate=4)), 'outros dados')
+        self.assertContains(self.client.post(self.adjust_url, dict(data, key=uuid4())), 'Reabra a página')
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            self.plan.revisions.update(reason='Forçar alteração')
+        self.receive_agro(50)
+        self.assertEqual(self.client.get(self.partner_url).context['balance'], 0)
+        self.assertEqual(AgroPayment.objects.count(), 1)
+
+    def test_agro_plan_schedule_cutoff(self):
+        from datetime import timedelta, datetime, time
+        from decimal import Decimal as D
+        from unittest.mock import patch
+        from django.utils import timezone
+        from apps.commissions.agro_closing import calculate
+        from apps.commissions.agro_statements import forecast
+        from apps.commissions.models import AgroClosing
+        from .models import SaleCorrection
+        data = self.commission_terms()
+        self.receive_agro(10)
+        old_title = FinancialTitle.objects.values().get()
+        partner = self.plan.rule.partner
+        route = reverse('agro_commission_closing', args=[partner.pk])
+        month = self.sale.date.replace(day=1)
+        following = (month + timedelta(days=32)).replace(day=1)
+        original = calculate(partner, month)
+        self.assertEqual(original['balance'], '1.75')
+        self.assertContains(self.client.get(self.schedule_url), 'terms-0-amount')
+        later = timezone.make_aware(datetime.combine(following, time(12)))
+        with patch('django.utils.timezone.now', return_value=later):
+            self.client.post(route, dict(month=month.strftime('%Y-%m'), sales_company='2'))
+            for _ in range(2):
+                self.assertRedirects(self.client.post(self.schedule_url, data), self.partner_url)
+            self.assertEqual(self.plan.revisions.get().reason, 'Cronograma de comissão atualizado.')
+            self.assertEqual(self.client.get(self.partner_url).context['balance'], D('0.88'))
+            self.assertEqual(calculate(partner, following)['negative'], '-0.87')
+            self.assertEqual(calculate(partner, month), dict(original, end=str(following-timedelta(days=1))))
+            self.assertEqual(AgroClosing.objects.get().snapshot['balance'], '1.75')
+            prior = list(forecast(partner, following-timedelta(days=1), True))[1].rows
+            current = list(forecast(partner, following, True))[1].rows
+            self.assertEqual([p[3] for p in prior], [10, 80])
+            self.assertEqual([p[3] for p in current], [30, 60])
+            self.assertEqual(sum(p[4] for p in current), D('6.12'))
+            self.assertFalse(SaleCorrection.objects.exists())
+            self.assertEqual(FinancialTitle.objects.values().get(), old_title)
+            self.assertContains(self.client.post(self.schedule_url, dict(data, key=uuid4())), 'Reabra a página')
+            self.assertRedirects(self.client.post(self.adjust_url, self.plan_request(rate=20)), self.partner_url)
+            self.assertEqual(self.plan.contract.terms[0]['amount'], '40.00')
+            self.assertEqual(self.sale.commission_installments[0]['amount'], '20.00')
+            self.assertEqual(self.client.get(self.partner_url).context['balance'], D('1.75'))
+
+    def test_agro_plan_schedule_guards(self):
+        from datetime import timedelta
+        data = self.commission_terms()
+        for changes, message in [
+                ({'terms-1-installment_id': 1}, 'numeração original'),
+                ({'terms-0-amount': 30}, 'devem somar'),
+                ({'terms-0-due_date': self.sale.date - timedelta(days=1)}, 'anterior à venda'),
+                ({'terms-0-due_date': self.sale.date + timedelta(days=40)}, 'ordem cronológica')]:
+            self.assertContains(self.client.post(self.schedule_url, dict(data, **changes)), message)
+        self.receive_agro(10)
+        self.receive_agro(30, days=1)
+        self.assertContains(self.client.post(self.schedule_url, data), 'já recebido ou reservado')
+        self.assertFalse(self.plan.revisions.exists())
+        self.assertEqual(self.client.get(self.partner_url).context['balance'], 1.75)
+        dates = dict(data, **{'terms-0-amount': 20, 'terms-1-amount': 80})
+        self.assertRedirects(self.client.post(self.schedule_url, dates), self.partner_url)
+        self.assertFalse(self.plan.contract.adjusted)
+
+    def test_agro_plan_fixed_tax_return_and_revert(self):
+        from decimal import Decimal as D
+        self.commission_sale()
+        data = self.plan_request(override_total=0)
+        self.assertRedirects(self.client.post(self.adjust_url, data), self.partner_url)
+        self.client.post(reverse('agro_tax_change', args=[self.data['tax_rule']]),
+            dict(sales_company='2', effective_from=self.sale.date, rate=9, base='REVENUE',
+                 reason='Revisão', revision=0))
+        self.sale.refresh_from_db()
+        self.assertEqual((self.sale.tax_amount, self.sale.commission), (9, 0))
+        row = self.finish_return()
+        self.assertEqual(self.sale.commission, 0)
+        self.undo_return(row)
+        self.assertEqual(self.sale.commission, 0)
+        self.assertRedirects(self.client.post(self.adjust_url, self.plan_request(rate=20)), self.partner_url)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.commission, D('13.60'))
+        data = self.commercial_data(fees=10)
+        self.assertRedirects(self.client.post(self.correct_url, data), self.register)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.commission, D('11.60'))
+
+    def test_agro_plan_history_check(self):
+        from unittest.mock import patch
+        from decimal import Decimal
+        from apps.core.models import AuditLog
+        from apps.commissions.models import AgroPartner
+        from apps.finance.models import FinancialOperation
+        from .models import SaleCorrection
+        self.commission_sale()
+        self.receive_agro(50)
+        check = reverse('agro_commission_check_history')
+        self.assertContains(self.client.get(reverse('agro_commissions')), check)
+        self.assertEqual(self.client.get(check).status_code, 405)
+        data = dict(sales_company=2)
+        other = AgroPartner.objects.create(name='Outro')
+        self.assertEqual(self.client.post(check, dict(data, partner=other.pk)).context['count'], 0)
+        self.assertEqual(self.client.post(check, data).context['automatic'], 1)
+        with patch('apps.commissions.agro.calculate', return_value=Decimal('3.00')):
+            page = self.client.post(check, dict(data, partner=self.plan.rule.partner_id))
+            self.assertContains(page, 'Comissão na venda')
+            self.assertContains(page, 'Liberação por recebimento')
+        self.assertFalse(SaleCorrection.objects.exists())
+        self.assertEqual(AuditLog.objects.filter(operation='agro_commission_history_check').count(), 2)
+        data_adjust = self.plan_request(override_total=0)
+        self.assertRedirects(self.client.post(self.adjust_url, data_adjust), self.partner_url)
+        page = self.client.post(check, data)
+        self.assertEqual(len(page.context['fixed']), 1)
+        self.assertFalse(page.context['findings'])
+        self.assertEqual(FinancialOperation.objects.count(), 1)
+        self.assertEqual(StockMovement.objects.filter(company_id=2).count(), 1)
+
+    def test_agro_plan_permissions_rollback_cancel(self):
+        from unittest.mock import patch
+        from django.core.exceptions import ValidationError
+        from .models import SaleCorrection
+        self.commission_sale('PRODUCTS')
+        data = self.plan_request()
+        check = reverse('agro_commission_check_history')
+        for url in (self.adjust_url, self.schedule_url, check):
+            self.assertEqual(self.client.post(url, dict(data, sales_company=1)).status_code, 409)
+        with patch('apps.commissions.agro_contracts.audit', side_effect=ValidationError('Auditoria indisponível')):
+            self.assertContains(self.client.post(self.adjust_url, data), 'Auditoria indisponível')
+        self.assertFalse(self.plan.revisions.exists())
+        self.assertFalse(SaleCorrection.objects.exists())
+        self.client.post(self.detail, dict(self.post, revision=2, action='cancel', reason='Teste'))
+        self.assertContains(self.client.post(self.adjust_url, data), 'plano alterado ou cancelado')
+        for selection in ('1', 'group'):
+            self.select(selection)
+            for url in (self.adjust_url, self.schedule_url, check):
+                self.assertEqual(self.client.post(url, data).status_code, 403)
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2, rules={'core.manage_commissions': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.post(check, dict(sales_company=2)).status_code, 403)
+        self.assertFalse(self.plan.revisions.exists())
+
+    def test_agro_plan_revision_exports_and_cmv(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        from decimal import Decimal
+        self.commission_sale()
+        data = self.plan_request(rate=20)
+        self.assertRedirects(self.client.post(self.adjust_url, data), self.partner_url)
+        self.sale.refresh_from_db()
+        cost = reverse('sale_correct_cost', args=[self.sale.pk])
+        change = dict(key=uuid4(), revision=self.sale.revision, reason='Custo real', sales_company='2',
+                      **{f'cost_{self.sale.items.get().pk}': '12'})
+        preview = self.client.post(cost, change)
+        self.assertEqual(self.client.post(cost, dict(change, confirm=1,
+            preview_token=preview.context['preview_token'])).status_code, 302)
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.commission, Decimal('13.20'))
+        self.assertEqual(self.sale.contribution, preview.context['new_contribution'])
+        self.receive_agro(50)
+        url = reverse('agro_commission_closing', args=[self.plan.rule.partner_id])
+        self.assertEqual(self.client.get(url).context['summary']['balance'], '6.60')
+        for mode in ('payment', 'full', 'audit'):
+            response = self.client.get(url, dict(export='xlsx', report_type=mode))
+            with ZipFile(BytesIO(response.content)) as book:
+                sheets = b''.join(book.read(name) for name in book.namelist() if name.startswith('xl/worksheets/sheet'))
+                from html import unescape
+                self.assertEqual('Revisões do plano' in unescape(sheets.decode()), mode == 'audit')
+                self.assertNotIn('Condição individual'.encode(), sheets)
+            self.assertTrue(self.client.get(url, dict(export='pdf', report_type=mode)).content.startswith(b'%PDF'))
+
+    def test_agro_plan_products_schedule_does_not_change_rate_or_receipts(self):
+        from datetime import timedelta
+        self.commission_sale('PRODUCTS')
+        self.receive_agro(50)
+        data = self.plan_request(rate='12.5')
+        self.assertRedirects(self.client.post(self.adjust_url, data), self.partner_url)
+        data = self.plan_request(reason='', **{'terms-TOTAL_FORMS': 1, 'terms-INITIAL_FORMS': 1,
+            'terms-0-installment_id': 1, 'terms-0-due_date': self.sale.date+timedelta(days=15), 'terms-0-amount': 100})
+        self.assertRedirects(self.client.post(self.schedule_url, data), self.partner_url)
+        self.assertEqual(self.client.get(self.partner_url).context['balance'], 6.25)
+        self.assertEqual(FinancialTitle.objects.get().settled, 50)
+        self.assertEqual(self.plan.contract.percent, 12.5)
+        self.assertEqual(self.plan.contract.revision, 2)
+        response = self.client.post(reverse('agro_commission_check_history'), dict(sales_company=2))
+        self.assertEqual(response.context['count'], 0)

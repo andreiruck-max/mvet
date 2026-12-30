@@ -1,1 +1,1 @@
-{% if row.plan.rule.fixed_total != None %}Fixa · R$ {{ row.plan.rule.fixed_total|floatformat:2 }}{% else %}{{ row.plan.rule.percent|floatformat:'-4' }}% · {{ row.plan.rule.get_basis_display }} · {{ row.plan.rule.get_source_display }}{% endif %}
+{% if row.contract.fixed_total != None %}Fixa · R$ {{ row.contract.fixed_total|floatformat:2 }}{% else %}{{ row.contract.percent|floatformat:'-4' }}% · {{ row.plan.rule.get_basis_display }} · {% if row.contract.adjusted %}Revisada{% else %}{{ row.plan.rule.get_source_display }}{% endif %}{% endif %}

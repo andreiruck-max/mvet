@@ -255,3 +255,59 @@ def group(request):
         companies = Company.objects.in_bulk([1,2])
     return render(request,'commissions/group.html',dict(month=month,
         groups=[(companies[1],rows),(companies[2],secondary)]))
+
+
+@login_required
+@never_cache
+@require_http_methods(['GET', 'POST'])
+def revise(request, pk, *, scheduling=False):
+    from . import agro_contracts
+    from .agro_forms import AgroAdjustForm, AgroScheduleForm
+    from .forms import ScheduleRows
+    from .models import AgroPlan
+
+    agro.manage(request.user)
+    conflict = stale(request)
+    if conflict:
+        return conflict
+    plan = get_object_or_404(AgroPlan.objects.select_related('sale', 'rule__partner'), pk=pk, sale__company_id=2)
+    contract = plan.contract
+    data = request.POST if request.method == 'POST' else None
+    form = (AgroScheduleForm if scheduling else AgroAdjustForm)(data, initial={
+        'revision': contract.revision, 'sale_revision': plan.sale.revision,
+        'rate': contract.percent, 'override_total': contract.fixed_total})
+    terms = agro_contracts.schedule(plan.sale, contract)
+    rows = ScheduleRows(data, initial=terms, prefix='terms') if scheduling else None
+    if data is not None and form.is_valid() and (rows is None or rows.is_valid()):
+        try:
+            agro_contracts.revise(request.user, pk, rows=rows.cleaned_data if rows is not None else None,
+                                  **form.cleaned_data)
+        except ValidationError as exc:
+            form.add_error(None, ' '.join(exc.messages))
+        else:
+            messages.success(request, 'Revisão registrada. Confira a posição atualizada.')
+            return redirect('agro_commission_partner', pk=plan.rule.partner_id)
+    sale = plan.sale
+    realized, reserved = agro_contracts.receipts(sale)
+    return render(request, 'commissions/agro_revision.html', dict(
+        plan=plan, sale=sale, contract=contract, rows=rows, form=form, scheduling=scheduling,
+        face=sale.products_amount-sale.discount+sale.shipping_received, realized=realized, reserved=reserved,
+        history=plan.revisions.select_related('actor').order_by('-revision')))
+
+
+@login_required
+@never_cache
+@require_http_methods(['POST'])
+def check_history(request):
+    from apps.accounts.access import master
+    from .agro_contracts import check_history as check
+    master(request.user)
+    agro.manage(request.user)
+    conflict = stale(request)
+    if conflict:
+        return conflict
+    pk = request.POST.get('partner')
+    if pk and (not pk.isdecimal() or len(pk) > 18):
+        return HttpResponse('Comissionado inválido.', status=400)
+    person = get_object_or_404(AgroPartner, pk=pk) if pk else None
+    return render(request, 'commissions/agro_check.html', check(request.user, person))

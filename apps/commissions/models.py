@@ -225,6 +225,33 @@ class AgroPlan(Immutable):
     class Meta:
         default_permissions = ()
 
+    @property
+    def contract(self):
+        from .agro_contracts import conditions
+        return conditions(self)
+
+
+class AgroPlanRevision(Immutable):
+    plan = models.ForeignKey(AgroPlan, related_name='revisions', on_delete=models.PROTECT)
+    revision = models.PositiveIntegerField()
+    sale_revision = models.PositiveIntegerField()
+    kind = models.CharField(max_length=10, choices=[('ADJUST', 'Condições'), ('SCHEDULE', 'Parcelas')])
+    key = models.UUIDField(unique=True)
+    fingerprint = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reason = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+    before = models.JSONField()
+    after = models.JSONField()
+
+    class Meta:
+        default_permissions = ()
+        constraints = [
+            models.UniqueConstraint(fields=['plan', 'revision'], name='agro_contract_version'),
+            models.CheckConstraint(condition=models.Q(kind__in=('ADJUST', 'SCHEDULE'), revision__gt=0),
+                                   name='agro_contract_kind'),
+        ]
+
 
 class AgroPayment(Immutable):
     partner = models.ForeignKey(AgroPartner, on_delete=models.PROTECT)

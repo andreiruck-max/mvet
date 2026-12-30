@@ -431,3 +431,29 @@ adicionais executados após ajustar a memória de auditoria e a validação de
 acesso passaram. A regressão geral e o teste em navegador constam do PR.
 A equivalência dos ajustes de contratos já confirmados, da conferência
 histórica e da integração com títulos de comissão permanece em revisão.
+
+### 29/12/2026 — Etapa 4, revisão de planos confirmados (#280)
+
+Origem na main auditada acima, em apps/commissions/services.py (adjust e
+revise_schedule), review.py (check_history) e nas ADRs 0053 e 0059.
+Base do 3.0 no PR #279, commit dacaf44dc5f7085858b54aff54db567721faf881.
+A ADR 0184 detalha a adaptação às baixas do Financeiro da Agro.
+
+| Comportamento na Agro | Evidência |
+|---|---|
+| Recalcular após pagamento e absorver diferença por parceiro | test_agro_plan_adjust_paid |
+| Conservar parcelas recebidas, reservas futuras, posição e previsão por corte | test_agro_plan_schedule_guards, test_agro_plan_schedule_cutoff |
+| Fixar zero, voltar ao automático, revisar imposto e estornar devolução | test_agro_plan_fixed_tax_return_and_revert, test_agro_bling_explicit_fixed |
+| Conferir planos sobre lucro em lote, identificar diferenças sem lançar | test_agro_plan_history_check |
+| Isolar permissões e reverter falha de auditoria | test_agro_plan_permissions_rollback_cancel |
+| CMV efetivo e exportação dos três modelos em PDF e Excel | test_agro_plan_revision_exports_and_cmv |
+| Percentual sobre produtos e mudança de prazo | test_agro_plan_products_schedule_does_not_change_rate_or_receipts |
+
+A matriz detalhada mantém commission_action parcial até a validação integral
+das ações financeiras. Permanecem a equivalência do título de comissão e das
+compensações, a comparação completa dos três demonstrativos e a homologação
+posterior com base autorizada. A entrega não ativa integrações operacionais.
+
+Regressão local aprovada em PostgreSQL isolado com 275 testes, verificação
+do Django, conferência de migrations e matriz de rotas reproduzível.
+A regressão geral e a navegação em Chromium são verificadas no PR.

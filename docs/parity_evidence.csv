@@ -24,3 +24,6 @@ rota.commission_payee_edit,Agro 3.0,Parcialmente implementada,#279,ManualAgroTes
 rota.commissions,Agro 3.0,Parcialmente implementada,#279,ManualAgroTests.test_agro_fixed_zero_and_employee_scope,Consulta própria filtrada por login e empresa
 rota.commission_sale,Agro 3.0,Parcialmente implementada,#279,ManualAgroTests.test_agro_payee_selection_and_schedule,Escolha direta e parcelas na venda antes da confirmação
 rota.commission_monthly,Agro 3.0,Parcialmente implementada,#279,ManualAgroTests.test_agro_fixed_partial_and_statement,Pagamento parcial e memória de auditoria com condições da venda
+rota.commission_schedule,Agro 3.0,Implementada,#280,ManualAgroTests.test_agro_plan_schedule_cutoff,Reprogramação por parcela com principal protegido e reconstrução do fechamento anterior
+rota.commission_action,Agro 3.0,Parcialmente implementada,#280,ManualAgroTests.test_agro_plan_adjust_paid,Revisão auditada e compensação por parceiro após pagamento sem alterar a saída bancária
+rota.commission_check_history,Agro 3.0,Implementada,#280,ManualAgroTests.test_agro_plan_history_check,Conferência master de planos sobre lucro por titular com auditoria e sem lançamentos

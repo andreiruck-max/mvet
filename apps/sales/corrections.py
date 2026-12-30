@@ -146,9 +146,10 @@ def correct_sale(*,actor,sale_id,revision,key,reason,values,channel_id=None,loca
         face = sale.products_amount - sale.discount + sale.shipping_received
         if agro_plan and face <= 0:
             raise ValidationError('Venda com comissão exige valor a receber positivo.')
-        if sale.commission_installments:
+        terms = agro_plan.contract.terms if agro_plan else sale.commission_installments
+        if terms:
             from .installments import normalize_terms
-            normalize_terms(sale.commission_installments, sale.date, face)
+            normalize_terms(terms, sale.date, face)
     if revenue_changed and FinancialTitle.objects.filter(sale=sale).exists():
         raise ValidationError('Esta venda possui recebível histórico. A receita exige conciliação específica; taxas e frete pago podem ser corrigidos.')
     # Use the historic tax terms, never silently replace them with today's rate.
@@ -178,7 +179,7 @@ def correct_sale(*,actor,sale_id,revision,key,reason,values,channel_id=None,loca
     sale.location = location
     if agro_plan:
         from apps.commissions.agro import calculate
-        sale.commission = calculate(sale, agro_plan.rule)
+        sale.commission = calculate(sale, agro_plan.contract)
     elif managed_plan:
         from apps.commissions.services import sync_sale_values
         sync_sale_values(sale,actor,reason,prior_tax=before)
