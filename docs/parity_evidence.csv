@@ -35,8 +35,9 @@ rota.supplier_new,Agro 3.0,"Implementada, pendente de homologação",#283,AgroRe
 rota.supplier_edit,Agro 3.0,Parcialmente implementada,#283,AgroReviewTests.test_agro_supplier_permissions,Edição compartilhada sem acesso às observações legadas
 rota.purchase_new,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_scope,Entrada manual por titular
 rota.purchase_edit,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_precision_and_partial,Edição com preço fiscal e preservação de parcelas
-rota.purchase_detail,Agro 3.0,Parcialmente implementada,#284,ManualPurchaseTests.test_direct_and_reverse,Itens e histórico sem geração dos títulos fiscais externos
+rota.purchase_detail,Agro 3.0,"Implementada, pendente de homologação",#284 e #285,ManualPurchaseTests.test_tax_independent,Itens e histórico com títulos fiscais distintos
 rota.purchase_confirm,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_consumption_no_stock,Obrigação sem entrada de consumo no estoque
 rota.purchase_receive,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_precision_and_partial,Recebimento após confirmação
 rota.purchase_confirm_receive,Agro 3.0,"Implementada, pendente de homologação",#284,ManualPurchaseTests.test_direct_and_reverse,Recebimento atômico com rollback
 rota.purchase_cancel,Agro 3.0,Parcialmente implementada,#284,ManualPurchaseTests.test_precision_and_partial,Cancelamento após estorno da baixa em compra confirmada
+rota.purchase_tax_obligation,Agro 3.0,"Implementada, pendente de homologação",#285,ManualPurchaseTests.test_tax_independent,ST e DIFAL externos com baixa e estorno sem repetir o custo

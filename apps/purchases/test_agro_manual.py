@@ -213,3 +213,73 @@ class ManualPurchaseTests(Fixture, TestCase):
             with self.assertRaises(IntegrityError), transaction.atomic():
                 fields = dict(status='ORDERED',confirmed_by=self.admin,confirmed_at=timezone.now(),revision=2)
                 Purchase.objects.filter(pk=self.order.pk).update(**{**fields,**changes})
+
+    def tax_data(self):
+        self.payload.update({'form-0-st':'12.11','form-0-difal':'2.37'})
+        self.create()
+        self.tax = reverse('agro_purchase_tax', args=[self.order.pk])
+        self.post('direct')
+        self.assertEqual(self.order.status, 'RECEIVED')
+        self.tax_fields = dict(kind='ST', counterparty='Credor fiscal', purchase_company=2,
+                               due_date=self.date, revision=self.order.revision)
+
+    def test_tax_independent(self):
+        from apps.finance.models import FinancialEntry
+        from django.db import connection
+        self.tax_data()
+        self.assertEqual(StockMovement.objects.get().value, D('69.48'))
+        response = self.client.post(self.tax, self.tax_fields)
+        if response.status_code == 200:
+            self.fail(str(response.context["tax_form"].errors))
+        st = FinancialTitle.objects.get(source='purchase_tax')
+        with connection.cursor() as cursor:
+            cursor.execute('SET CONSTRAINTS agro_fiscal_link IMMEDIATE')
+            cursor.execute('SET CONSTRAINTS agro_fiscal_link DEFERRED')
+        payment = reverse('agro_payment',args=[st.pk])
+        self.assertRedirects(response, payment)
+        self.assertRedirects(self.client.post(self.tax, self.tax_fields), payment)
+        self.assertContains(self.client.post(self.tax, dict(self.tax_fields, counterparty='Outro')), 'Já existe')
+        self.client.post(self.tax, dict(self.tax_fields, kind='DIFAL'))
+        difal = self.order.tax_obligations.get(kind='DIFAL').title
+        self.assertEqual((st.amount,difal.amount), (D('12.11'),D('2.37')))
+        self.assertEqual(FinancialTitle.objects.count(), 4)
+        self.assertEqual(sum(t.amount for t in FinancialTitle.objects.filter(source='purchase')),50)
+        self.assertFalse(FinancialEntry.objects.exists())
+        self.assertContains(self.client.get(self.detail), payment)
+        self.assertContains(self.client.get(reverse('company_payables')), payment)
+        self.post('cancel')
+        self.assertEqual(self.order.status,'RECEIVED')
+        account = FinancialAccount.objects.create(company_id=2,name='Agro',kind='BANK',opening_date=self.date)
+        self.client.post(payment,dict(key=uuid4(), revision=st.revision,company=2,
+            account=account.pk,date=self.date,principal='10',actual='10',discount='0',interest='0'))
+        entry = FinancialEntry.objects.get()
+        self.assertEqual(entry.amount,-10)
+        self.client.post(reverse('agro_payment_reverse', args=[st.pk,entry.operation_id]),
+                         dict(company=2,date=self.date, reason='Reversão'))
+        for title in (st,difal):
+            title.refresh_from_db()
+            self.client.post(reverse('agro_title_cancel',args=[title.pk]),
+                dict(company=2,reason='Nota cancelada',revision=title.revision))
+        self.post('cancel')
+        self.assertEqual(self.order.status,'CANCELLED')
+        self.assertEqual(sum(FinancialEntry.objects.values_list('amount',flat=True)),0)
+        self.assertEqual(FinancialTitle.objects.filter(status='CANCELLED').count(),4)
+
+    def test_tax_guards(self):
+        from django.db import connection, IntegrityError, transaction
+        self.tax_data()
+        self.assertEqual(self.client.post(self.tax,dict(self.tax_fields,purchase_company=1)).status_code,403)
+        self.assertContains(self.client.post(self.tax,dict(self.tax_fields,revision=1)), 'Reabra')
+        account = FinancialAccount.objects.create(company_id=1,name='Outra',kind='BANK',opening_date=self.date)
+        self.assertEqual(self.client.post(self.tax,dict(self.tax_fields,account=account.pk)).status_code,200)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            FinancialTitle.objects.create(company_id=2, source='purchase_tax', direction='PAY',
+                category='PRINCIPAL', date=self.date, due_date=self.date, amount=100, actor=self.admin)
+            with connection.cursor() as cursor:
+                cursor.execute('SET CONSTRAINTS agro_fiscal_link IMMEDIATE')
+        UserCompanyAccess.objects.create(user=self.buyer,company_id=2,
+            rules={'core.operate_purchases':True,'core.view_finance':True,'core.operate_finance':True})
+        self.client.force_login(self.buyer)
+        self.select('2')
+        self.assertEqual(self.client.post(self.tax,self.tax_fields).status_code,403)
+        self.assertFalse(self.order.tax_obligations.exists())

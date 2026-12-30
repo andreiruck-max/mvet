@@ -194,3 +194,11 @@ Conferir também os testes de importação, baixas, estornos, exportações e
 compatibilidade histórica. A compra manual usa as ações da Agro e mantém
 as restrições das rotas originais. Não habilitar pagamentos automáticos
 ou importações reais em laboratório.
+
+### Etapa 5 — Títulos fiscais da Agro (#285)
+
+ADR 0189. Aplicar finance 0024 após purchases 0025 em laboratório.
+Reproduzir com `python manage.py test apps.purchases.test_agro_manual -k test_tax`.
+Verificar a criação do título sem lançamento bancário, o vínculo na compra,
+a baixa e o estorno pelo Financeiro. As permissões de compras e de criação
+de títulos são cumulativas. Não usar credenciais operacionais.

@@ -393,21 +393,33 @@ def cancel(*,actor,purchase_id,reason):
 
 
 @transaction.atomic
-def create_tax_obligation(*,actor,purchase_id,kind,counterparty,due_date,account=None):
+def create_tax_obligation(*,actor,purchase_id,kind,counterparty,due_date,account=None,company_id=1,revision=None):
     """One independently payable tax per kind and invoice; never settle it here."""
     from uuid import uuid4
     from .models import PurchaseTaxObligation
     from apps.finance.services import _create_title
-    owner = _require_owner(1, actor)
+    if company_id == 2:
+        from apps.expenses.services import require_owner
+        require_owner(actor, 2, 'core.operate_purchases','core.view_finance',
+                      'core.operate_finance','core.create_financial_titles')
+        owner = 2
+    else:
+        owner = _require_owner(company_id, actor)
     for perm in ('core.operate_purchases','core.operate_finance','core.create_financial_titles'):
         require(actor,perm)
     domain_lock()
     purchase=Purchase.objects.select_for_update().get(pk=purchase_id,company_id=owner)
+    if owner == 2 and purchase.revision != revision:
+        raise ValidationError('A compra mudou. Reabra a nota antes de gerar o tributo.')
     if purchase.status not in ('ORDERED','RECEIVED'):
         raise ValidationError('Confirme a compra antes de registrar a obrigação fiscal.')
     if kind not in ('ST','DIFAL'): raise ValidationError('Tributo inválido.')
     existing=purchase.tax_obligations.filter(kind=kind,company_id=owner).select_related('title').first()
     if existing:
+        if owner == 2 and (existing.title.status != 'OPEN' or existing.title.due_date != due_date
+                           or existing.title.account_id != getattr(account, 'pk', None)
+                           or existing.title.counterparty != counterparty.strip()):
+            raise ValidationError('Já existe título para este tributo. Confira o histórico da compra.')
         return existing.title
     validate_bling_buyer(purchase)
     counterparty=counterparty.strip()

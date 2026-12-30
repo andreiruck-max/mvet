@@ -86,7 +86,7 @@ def create_title(*, actor, key, data, company_id=1):
 
 def _create_title(*, actor, key, data, source, company_id):
     from apps.inventory.services import _require_owner
-    if company_id == 2 and source == 'manual':
+    if company_id == 2 and source in ('manual', 'purchase_tax'):
         from apps.sales.tax_access import require_agro_configuration
         require_agro_configuration(actor, 'core.view_finance', 'core.operate_finance', 'core.create_financial_titles')
     else:
@@ -186,6 +186,14 @@ def settle(*, actor, key, title_id, account_id, date, principal, interest, disco
             if (title.direction != 'RECEIVE' or title.sale.company_id != 2
                     or title.sale.status != 'CONFIRMED'):
                 raise ValidationError('Recebimento exige uma venda confirmada da Agro.')
+        elif title.source == 'purchase_tax':
+            from apps.purchases.models import PurchaseTaxObligation
+            from apps.expenses.services import require_owner
+            require_owner(actor, 2, 'core.operate_finance', 'core.pay_titles')
+            if not PurchaseTaxObligation.objects.filter(
+                    company_id=2, title=title, purchase__company_id=2,
+                    purchase__status__in=('ORDERED','RECEIVED')).exists():
+                raise ValidationError('O tributo exige uma compra ativa da Agro.')
         elif title.source == 'expense':
             from apps.expenses.models import Expense
             from apps.expenses.services import require_owner
@@ -343,8 +351,8 @@ def cancel_title(*, actor, pk, reason, company_id=1, revision=None):
     require(actor,'core.cancel_financial_titles')
     require(actor,'core.operate_finance'); domain_lock()
     title=Title.objects.select_for_update().get(company_id=company_id,pk=pk)
-    if company_id == 2 and (title.source != 'manual' or title.revision != revision):
-        raise ValidationError('Confira a origem e a versão do título manual.')
+    if company_id == 2 and (title.source not in ('manual', 'purchase_tax') or title.revision != revision):
+        raise ValidationError('Confira a origem e a versão do título.')
     if company_id == 2 and hasattr(title, 'agro_commission_link'):
         raise ValidationError('O saldo pertence à apuração de comissões da Agro.')
     if title.sale_id or hasattr(title,'expense'): raise ValidationError('Cancele pela compra, venda ou despesa de origem, após estornar liquidações.')

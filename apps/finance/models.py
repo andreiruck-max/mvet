@@ -78,6 +78,10 @@ class FinancialTitle(models.Model):
             ) & (models.Q(opening=True, category='OPENING') | models.Q(
                 opening=False, category__in=[key for key, _ in CHOICES if key not in ('OPERATING', 'OPENING')]
             )) | models.Q(
+                company_id=2, source='purchase_tax', direction='PAY', category='PRINCIPAL',
+                group_transfer__isnull=True, purchase_installment__isnull=True, sale__isnull=True,
+                opening=False, external_id='', receipt_plan=[], due_date__gte=models.F('date')
+            ) | models.Q(
                 company_id=2, source='expense', direction='PAY', category__in=('OPERATING', 'OTHER'),
                 group_transfer__isnull=True, purchase_installment__isnull=True, sale__isnull=True,
                 opening=False, due_date__gte=models.F('date')
