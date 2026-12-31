@@ -33,6 +33,17 @@ class BrowserAcceptance(StaticLiveServerTestCase):
             page=context.new_page();errors=[]
             page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto(self.live_server_url+'/estoque/produtos/')
+            page.get_by_role('link',name='Relatório de estoque',exact=True).click()
+            page.locator('#id_day').fill(company.cutover_date.isoformat())
+            page.get_by_role('button',name='Consultar',exact=True).click()
+            page.get_by_text('TEST-01',exact=True).first.wait_for()
+            with page.expect_download() as download:
+                page.get_by_role('button',name='Exportar Excel',exact=True).click()
+            self.assertIn(company.cutover_date.isoformat(),download.value.suggested_filename)
+            page.get_by_role('button',name='Salvar posição de estoque',exact=True).click()
+            page.get_by_text('Posição salva · versão 1',exact=False).first.wait_for()
+            page.screenshot(path=str(output/'inventory-history.png'),full_page=True)
+            page.goto(self.live_server_url+'/estoque/produtos/')
             page.get_by_role('link',name='Produto de demonstração',exact=True).wait_for()
             self.assertLess(page.locator('.stock-page table').first.bounding_box()['y'],450)
             page.screenshot(path=str(output/'products-desktop.png'),full_page=True)

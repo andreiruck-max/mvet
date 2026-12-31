@@ -106,6 +106,9 @@ class ReconciliationTests(Fixture,TestCase):
         self.assertEqual((self.product.quantity,self.product.value),(15,96))
         self.assertEqual(other.quantity,0)
         self.assertEqual(Product.objects.get(sku='NEW').value,6)
+        from apps.inventory.history import position
+        from apps.inventory.test_history import filters
+        self.assertIn('Contagem',str(position(self.actor,filters(base))['warnings']))
         call_command('check_inventory')
 
     def test_negative_base_balance_reconciles_without_receipt_variance(self):

@@ -62,10 +62,16 @@ class InventoryTests(StockFixtures,TestCase):
         target=Product.objects.create(sku='FRAC',name='Fração')
         self.op();self.op('SPLIT',quantity=D('2'),target_product_id=target.pk,target_quantity=D('50'))
         target.refresh_from_db();self.assertEqual(target.average_cost,D('0.2'));self.assertEqual(target.value+self.fresh().value,50)
+        from apps.inventory.history import position
+        from apps.inventory.test_history import filters
+        self.assertEqual(position(self.actor,filters(DAY))['net'],50)
     def test_kit_snapshot_reversal_ignores_new_composition(self):
         kit=Product.objects.create(sku='KIT',name='Kit teste',kind='KIT')
         self.op();set_components(actor=self.actor,kit_id=kit.pk,items=[(self.p.pk,D('2'))])
         op=self.op('KIT_ISSUE',product_id=kit.pk,quantity=D('2'))
+        from apps.inventory.history import position
+        from apps.inventory.test_history import filters
+        self.assertEqual(position(self.actor,filters(DAY))['net'],30)
         self.assertEqual(self.fresh().quantity,6)
         set_components(actor=self.actor,kit_id=kit.pk,items=[(self.p.pk,D('3'))])
         reverse(actor=self.actor,operation_id=op.pk,key=uuid4(),date=DAY,reason='Cancelar kit')

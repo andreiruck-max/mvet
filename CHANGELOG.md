@@ -1,3 +1,5 @@
+31/12/2026 — Inventário histórico por SKU e depósito com data-base, conferência do livro, versões documentais imutáveis, PDF e Excel. Ver docs/INVENTORY.md.
+
 26/12/2026 — Comissões do MVet 2.0. Demonstrativos de pagamento, completo e de auditoria em PDF e Excel com fechamento inicial, recebimentos, compensações por venda e previsão mensal. Sem mudanças no livro ou na DRE.
 
 26/12/2026 — Financeiro confere saldos Bling a cada hora, recupera lacunas e permite atualizar todas as contas vinculadas. Os indicadores mostram a última consulta e a diferença sem alterar o livro financeiro.

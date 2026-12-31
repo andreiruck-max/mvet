@@ -1,7 +1,10 @@
 from django.urls import path
+from .history_views import inventory_report
 from . import views
 from apps.integrations.stock_views import comparison, catalog
 urlpatterns=[
+ path("relatorio/", inventory_report, name="inventory_report"),
+ path("relatorio/<int:pk>/", inventory_report, name="inventory_saved"),
  path("transferir-varios/", views.transfer_batch_new, name="transfer_batch"),
  path("conferir-bling/cadastrar/", catalog, name="bling_product_catalog"),
  path("conferir-bling/", comparison, name="bling_stock_comparison"),
