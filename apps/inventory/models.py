@@ -110,4 +110,5 @@ class InventorySnapshot(Immutable):
                                     & (Q(company_id=2) | Q(company__isnull=True)))
                                     & (Q(legacy=False) | Q(company__isnull=False)), name='inventory_snapshot_scope'),
         ]
+        default_permissions = ()
         ordering = ['-day', '-version']

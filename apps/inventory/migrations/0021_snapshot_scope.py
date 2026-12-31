@@ -14,6 +14,10 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.AlterModelOptions(
+            name='inventorysnapshot',
+            options={'default_permissions': (), 'ordering': ['-day', '-version']},
+        ),
         migrations.RemoveConstraint(
             model_name='inventorysnapshot',
             name='inventory_snapshot_version',

@@ -123,3 +123,45 @@ class OwnerHistory(StockFixtures, TestCase):
         grant.active=False
         grant.save()
         self.assertEqual(self.client.get(self.url).status_code,403)
+
+    def test_group_only_agro_and_physical_mismatch(self):
+        from apps.products.models import Product
+        self.select(2)
+        self.op(company_id=2)
+        self.select(None)
+        self.assertEqual(position(self.actor,filters(DAY))['net'],50)
+        Product.objects.filter(pk=self.p.pk).update(quantity=11,value=55)
+        warnings = str(position(self.actor,filters(DAY))['warnings'])
+        self.assertIn('estoque físico diverge',warnings)
+        self.assertIn('valor patrimonial diverge',warnings)
+        self.p.refresh_from_db()
+        self.assertEqual((self.p.quantity,self.p.value),(11,55))
+
+    def test_high_volume_constant_queries(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from apps.products.models import Product
+        self.op('OPENING')
+        self.select(None)
+        with CaptureQueriesContext(connection) as baseline:
+            position(self.actor,filters(DAY))
+        from .models import StockBalance
+        items = Product.objects.bulk_create([Product(sku=f'V{i}',name='Carga',quantity=10,value=50,
+                                                      average_cost=5) for i in range(1000)])
+        StockBalance.objects.bulk_create([StockBalance(product=item,location=self.loc,quantity=10,
+                                                       value=50,average_cost=5) for item in items])
+        op = StockOperation.objects.get()
+        sample = StockMovement.objects.get()
+        def movement(item):
+            from copy import copy
+            row = copy(sample)
+            row.pk = None
+            row.product = item
+            row.operation = op
+            return row
+        StockMovement.objects.bulk_create([movement(item) for item in items])
+        with CaptureQueriesContext(connection) as queries:
+            result = position(self.actor,filters(DAY))
+        self.assertLessEqual(len(queries),len(baseline)+2)
+        self.assertEqual(result['skus'],1001)
+        self.assertEqual(result['quantity'],10010)

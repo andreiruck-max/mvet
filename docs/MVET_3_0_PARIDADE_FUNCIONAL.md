@@ -818,4 +818,4 @@ confirmada. A revisão de equivalência funcional continua aberta.
 
 ## Inventário histórico — 31/12/2026
 
-Origem #294 (6ed6d991fef31309765b47913614cc046b8e6dd0), integrada em fa805778e30b352166cd33e92fe073a2738119fb. Adaptação #295 sobre 14391a79bd61c58940c845b20ac8a3f77956b35a. ADR 0198. Livro por CNPJ e depósito, Grupo com a margem da DRE, documentos imutáveis, PDF, Excel e captura incremental de versões. Ensaio sintético de 86 modelos sem diferenças e 25 testes focados aprovados. A validação com dados operacionais continua bloqueada.
+Origem #294 (6ed6d991fef31309765b47913614cc046b8e6dd0), integrada em fa805778e30b352166cd33e92fe073a2738119fb. Adaptação #295 sobre 14391a79bd61c58940c845b20ac8a3f77956b35a. ADR 0198. Livro por CNPJ e depósito, Grupo com a margem da DRE, documentos imutáveis, PDF, Excel e captura incremental de versões. Ensaio sintético de 86 modelos sem diferenças e 28 testes focados aprovados (incluindo carga com 1.001 SKUs, confronto físico, fornecimento entre competências e estorno). A validação com dados operacionais continua bloqueada.

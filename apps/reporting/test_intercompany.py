@@ -147,6 +147,8 @@ class IntercompanyTests(Fixture, TestCase):
         for location, quantity, net in [(self.location, 9, 45), (other, 1, 5)]:
             row = self.client.get(reverse('group_stock'), {'location':location.pk}).context['page'][0]
             self.assertEqual((row['total'], row['spread'], row['net']), (quantity, D('7.50'), net))
+            report = self.client.get(reverse('inventory_report'), {'location':location.pk}).context['r']
+            self.assertEqual((report['quantity'],report['elimination'],report['net']), (quantity,D('-7.50'),net))
         self.assertEqual(self.group().context['display'][-1][1][-1], result)
         with self.assertRaises(ValidationError):
             undo(actor=self.actor, company_id=2, operation_id=self.transfer.incoming_id,
@@ -172,6 +174,9 @@ class IntercompanyTests(Fixture, TestCase):
         ledger = trace(invoices())
         cell = (2, self.product.pk, self.location.pk)
         self.assertEqual(ledger.balances[cell], D('11.25'))
+        self.select('group')
+        report = self.client.get(reverse('inventory_report')).context['r']
+        self.assertEqual(report['elimination'], D('-11.25'))
         self.assertEqual(ledger.realized[timezone.localdate()], D('3.75'))
         move('SALE_RETURN', 1, 10, issue)
         ledger = trace(invoices())

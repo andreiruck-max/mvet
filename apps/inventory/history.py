@@ -162,6 +162,8 @@ def reconstruct(company, f, costs, *, allow_empty=False):
     for (pid,lid),(q,v,_) in balances.items():
         if q or (costs and v):
             ledger[pid][lid] = (ZERO,ZERO,0,['Saldo sem movimentos verificáveis'])
+    if any(q < 0 for items in ledger.values() for q,_,_,_ in items.values()) and company.pk == 2:
+        warnings.append('Estoque negativo da MVet Agro. Verifique custo provisório e regularização pendente.')
     if any(issues for items in ledger.values() for _,_,_,issues in items.values()):
         warnings.append('Há saldos sem correspondência no livro. Confira por depósito antes de enviar à contabilidade.')
     warnings.extend(reconcile(day,totals,costs,locations.get(f.get('location')),company.pk))
