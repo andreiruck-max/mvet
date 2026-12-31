@@ -118,6 +118,9 @@ class AgroAlerts(ReportingFixture, TestCase):
 
     def test_rules_database_limits_and_revoked_management(self):
         from .models import AgroAlertConfiguration
+        from django.contrib.auth.models import Permission
+        self.assertFalse(Permission.objects.filter(content_type__app_label='notifications',
+                                                  content_type__model='agroalertconfiguration').exists())
         configure = reverse('notification_configuration')
         process = reverse('notification_refresh')
         grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2,

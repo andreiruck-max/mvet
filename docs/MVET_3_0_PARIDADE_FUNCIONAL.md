@@ -747,3 +747,17 @@ migrations passaram. Exigir regressão completa, navegador, laboratório,
 migração histórica e CDC nos checks do PR. As conferências reais, a
 infraestrutura de origem, a ativação da captura e o corte continuam sem
 autorização. A próxima etapa é a revisão de acessos e configurações.
+
+### Conferência de atualização do #291
+
+O #290 foi integrado em e0ef20aa16e2596c0c56a17c9dfc7a54ce62a7ca com
+as quatro verificações aprovadas. Os 1.341 testes incluem 76 de navegador.
+Na primeira revisão do #291 o laboratório detectou novas permissões
+automáticas e duas rotas cuja simulação não fornecia os parâmetros GET.
+A tabela de alertas reutiliza a autorização existente, e o teste de rotas
+agora usa RequestFactory. A verificação de histórico continua inalterada.
+
+Passaram 26 testes específicos. O ensaio local em PostgreSQL atualizou uma
+base sintética do #290 e reaplicou as migrations sem divergência nos 112
+modelos originais. Confirmados o prazo da Agro, a separação do backup e a
+ausência de permissões novas. A conferência histórica real continua pendente.

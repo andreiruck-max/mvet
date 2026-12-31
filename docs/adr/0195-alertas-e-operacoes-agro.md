@@ -20,8 +20,10 @@ da aplicação até o primeiro salvamento ou processamento. Ler a tela
 não cria configuração nem alerta.
 
 Os dados de backup e o indicador de monitoramento continuam na instalação,
-sob administração da Mercadovet. A nova tabela não participa da captura do
-2.0. Reverter a migration descarta os parâmetros exclusivos da Agro. Antes
+sob administração da Mercadovet. A configuração reutiliza core.manage_alerts.
+O ensaio sobre o laboratório anterior detectou as quatro permissões
+automáticas do Django. A nova tabela dispensa essas permissões sem modificar
+a comparação de auth.permission. Ela não participa da captura do 2.0. Reverter a migration descarta os parâmetros exclusivos da Agro. Antes
 de eventual retorno em laboratório, registrar esses parâmetros. Não há
 exclusão do histórico de notificações, preferências ou leituras na mudança.
 

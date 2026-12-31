@@ -34,6 +34,7 @@ class Migration(migrations.Migration):
                 ('last_refresh', models.DateTimeField(blank=True, editable=False, null=True)),
             ],
             options={
+                'default_permissions': (),
                 'constraints': [models.CheckConstraint(condition=models.Q(('company_id', 2)), name='agro_alert_configuration_owner'), models.CheckConstraint(condition=models.Q(('due_days__lte', 90)), name='agro_alert_configuration_days')],
             },
         ),

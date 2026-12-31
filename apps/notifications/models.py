@@ -84,6 +84,8 @@ class AgroAlertConfiguration(models.Model):
     last_refresh = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
+        # The existing core.manage_alerts grant controls both company contexts.
+        default_permissions = ()
         constraints = [
             models.CheckConstraint(condition=models.Q(company_id=2), name='agro_alert_configuration_owner'),
             models.CheckConstraint(condition=models.Q(due_days__lte=90), name='agro_alert_configuration_days'),

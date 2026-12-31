@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.core.exceptions import PermissionDenied
-from django.test import SimpleTestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, override_settings
 
 from apps.accounts.company_context import CompanyContextMiddleware, CompanyScope
 from scripts.parity.functional import AGRO, BOTH, GLOBAL, GROUP, ROOT, apply_reviews, routes
@@ -12,8 +12,10 @@ from scripts.parity.functional import AGRO, BOTH, GLOBAL, GROUP, ROOT, apply_rev
 @override_settings(COMPANY_CONTEXT_ENABLED=True)
 class ContextMatrixTests(SimpleTestCase):
     def allowed(self, name, scope):
-        request = SimpleNamespace(method='GET', session={}, resolver_match=SimpleNamespace(url_name=name),
-                                  user=SimpleNamespace(is_authenticated=True, is_active=True, is_superuser=True))
+        request = RequestFactory().get('/')
+        request.session = {}
+        request.resolver_match = SimpleNamespace(url_name=name)
+        request.user = SimpleNamespace(is_authenticated=True, is_active=True, is_superuser=True)
         with patch('apps.accounts.company_context.resolve_scope', return_value=scope), \
                 patch('apps.crm.access.can_operate', return_value=True):
             try:
