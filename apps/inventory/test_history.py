@@ -78,6 +78,7 @@ class InventoryReportTests(StockFixtures,TestCase):
     def test_snapshot_reissue_and_access(self):
         self.op('OPENING')
         self.assertContains(self.client.get(self.url),'Salvar posição de estoque')
+        self.assertContains(self.client.get(self.url),'id="id_day"',count=1)
         params=filters(DAY)
         response=self.client.post(self.url,dict(params,save='yes'))
         saved=InventorySnapshot.objects.get()

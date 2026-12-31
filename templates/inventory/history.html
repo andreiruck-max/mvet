@@ -35,7 +35,7 @@
 {% else %}<a class="button" href="{% querystring export='xlsx' page=None %}">Exportar Excel</a>
 <a class="button" href="{% querystring export='pdf' page=None %}">Exportar PDF</a>{% endif %}{% endif %}
 {% if request.user.is_superuser and not pk %}
-<form method="post">{% csrf_token %}{% for field in form %}{{ field.as_hidden }}{% endfor %}
+<form method="post">{% csrf_token %}{% for field in snapshot_form %}{{ field.as_hidden }}{% endfor %}
 <button name="save" value="yes">Salvar posição de estoque</button> <small>{{ r.day|date:"d/m/Y" }} · Recalcula os filtros da última consulta.</small></form>{% endif %}
 </div></div>
 <div class="table-wrap"><table><thead><tr><th>SKU</th><th>Produto</th><th>NCM</th><th>Un.</th>

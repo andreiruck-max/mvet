@@ -81,5 +81,6 @@ def inventory_report(request, pk=None):
         return HttpResponseBadRequest('Revise a data e os filtros do inventário.')
     saved = InventorySnapshot.objects.select_related('actor').defer('payload') if actor.has_perm('core.view_costs') else []
     page = Paginator(result[result['filters']['mode']],80).get_page(params.get('page')) if result else None
-    return render(request,'inventory/history.html',dict(form=form,r=result,page=page,saved=saved,pk=pk),
+    return render(request,'inventory/history.html',dict(form=form,r=result,page=page,saved=saved,pk=pk,
+                  snapshot_form=Filters(params,auto_id=False)),
                   status=200 if result else 400)
