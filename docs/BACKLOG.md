@@ -783,4 +783,14 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Adaptar a planilha de canais, despesas por competência, compras a pagar e arquivos por titular.
 - [ ] Homologar legibilidade e indicadores em cópia real isolada no mesmo ponto de sincronização, após autorização.
 - [ ] Manter pendentes a configuração de infraestrutura e a ativação da captura real até a liberação específica.
-- [ ] Etapa 10 — CRM, despesas, planejamento de compras e notificações.
+- [x] Etapa 10 — CRM, despesas, planejamento de compras e notificações.
+
+### Etapa 10 — CRM, despesas, planejamento e notificações (#291, ADR 0195)
+
+- [x] Revisar carteiras, edição, histórico, distribuição, importação, aprovação, indicadores e link de WhatsApp.
+- [x] Testar plano de contas, regras, competência, vínculo fiscal, baixas, estornos e preservação do histórico.
+- [x] Revisar reposição, fornecedor e cotação e abrir a posição do SKU da Agro.
+- [x] Segregar regras, prazos e processamento manual dos alertas. Restringir as evidências de backup à Mercadovet.
+- [ ] Homologar a cópia histórica após autorização e confirmar os parâmetros por empresa.
+- [ ] Configurar a infraestrutura de captura e iniciar sincronização real somente com autorização.
+- [ ] Etapa 11 — gestão de acessos, segurança empresarial e configurações.

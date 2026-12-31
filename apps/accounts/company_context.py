@@ -57,6 +57,10 @@ class CompanyContextMiddleware:
         if request.user.is_superuser and name in {'company_registry','company_registry_edit','company_user_access','user_access','user_access_list','employee_new','employee_password'}:
             return None
         scope = resolve_scope(request.user, request.session.get('company_selection', '1'))
+        if name in {'product_detail', 'sale_detail'} and 'origin_company' in request.GET:
+            if scope.group or request.GET.getlist('origin_company') != [str(scope.company_ids[0])]:
+                from django.http import HttpResponse
+                return HttpResponse('Empresa alterada. Reabra a consulta de origem.', status=409)
         # Legacy routes cannot serve secondary/group data before tenant migration.
         if (name in {'cash_api', 'dre_sources', 'dre_api', 'purchase_payables', 'expense_report', 'expense_report_api', 'sales_sheet', 'sales', 'sale_detail', 'sale_result', 'sale_recover', 'sale_correct', 'sale_correct_cost', 'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
                 or (name == 'report_export' and view_kwargs.get('kind') in ('dashboard', 'purchases', 'stock', 'dre', 'expenses', 'payables', 'sales'))):
@@ -74,7 +78,8 @@ class CompanyContextMiddleware:
                 if request.headers.get('Accept') == 'application/json':
                     return JsonResponse({'message': message}, status=409)
                 return HttpResponse(message, content_type='text/plain; charset=utf-8', status=409)
-        elif name in {'notifications', 'notifications_api', 'notification_read', 'notification_preferences'}:
+        elif name in {'notifications', 'notifications_api', 'notification_read', 'notification_preferences',
+                      'notification_configuration', 'notification_refresh'}:
             if scope.group or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied
             if request.method == 'POST' and request.POST.getlist('alert_company') != [str(scope.company_ids[0])]:
@@ -211,7 +216,7 @@ def secondary_menu(request, selection):
         return request.user.is_superuser or rules.get('core.' + code) is True
 
     return {
-        'show_agro_alerts': allowed('view_stock') or allowed('view_finance') or (allowed('view_sales_report') and allowed('view_margins')),
+        'show_agro_alerts': allowed('manage_alerts') or allowed('view_stock') or allowed('view_finance') or (allowed('view_sales_report') and allowed('view_margins')),
         'show_agro_dre': allowed('view_dre'),
         'show_agro_bling': allowed('review_bling'),
         'show_agro_accounts': allowed('view_finance'),

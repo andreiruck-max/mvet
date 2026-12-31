@@ -16,6 +16,9 @@ class NotificationCompanyMigrationTests(TransactionTestCase):
         try:
             executor.migrate(before)
             state = executor.loader.project_state(before).apps
+            Company.objects.get_or_create(pk=2, defaults={'active':False})
+            state.get_model('notifications', 'AlertConfiguration').objects.update_or_create(
+                pk=1, defaults={'stock':False, 'backup':True, 'due_days':11})
             alert = state.get_model('notifications', 'Notification').objects.create(
                 kind='DUE', entity_id=123, title='Histórico', description='Sintético',
                 severity='WARNING', fingerprint='a' * 64, revision=3)
@@ -30,6 +33,12 @@ class NotificationCompanyMigrationTests(TransactionTestCase):
                 originals[name] = (fields, list(model.objects.order_by('pk').values(*fields)))
             executor = MigrationExecutor(connection)
             executor.migrate(latest)
+            from .models import AlertConfiguration, AgroAlertConfiguration
+            config = AgroAlertConfiguration.objects.get(company_id=2)
+            self.assertFalse(config.stock)
+            self.assertEqual(config.due_days, 11)
+            self.assertFalse(hasattr(config, 'backup'))
+            self.assertTrue(AlertConfiguration.objects.get(pk=1).backup)
             for model in [Notification, NotificationRead, NotificationPreference]:
                 fields, rows = originals[model.__name__]
                 self.assertEqual(list(model.objects.order_by('pk').values(*fields)), rows)

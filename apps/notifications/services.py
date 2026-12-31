@@ -8,8 +8,8 @@ from django.db.models import F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from apps.core.services import audit, require
-from .models import AlertConfiguration, BackupEvidence, Notification, NotificationPreference, NotificationRead
-from .selectors import allowed_kinds, visible, owner
+from .models import BackupEvidence, Notification, NotificationPreference, NotificationRead
+from .selectors import allowed_kinds, visible, owner, configuration_for
 
 
 def notification_lock():
@@ -46,7 +46,7 @@ def conditions(config, now, company_id=1):
             days = (title.due_date-today).days
             label = 'vencida' if days < 0 else ('vence hoje' if days == 0 else 'a vencer')
             yield 'DUE', title.pk, f'Conta {title.get_direction_display().lower()} · {label}', f'{title.description} · vencimento {title.due_date:%d/%m/%Y} · saldo R$ {title.remaining:.2f}.', 'CRITICAL' if days < 0 else ('WARNING' if days == 0 else 'INFO')
-    if config.backup and company_id == 1:
+    if company_id == 1 and config.backup:
         last = BackupEvidence.objects.first()
         success = BackupEvidence.objects.filter(success=True).first()
         since = success.occurred_at if success else config.backup_started_at
@@ -59,13 +59,31 @@ def conditions(config, now, company_id=1):
 @transaction.atomic
 def refresh():
     notification_lock()
-    config, _ = AlertConfiguration.objects.get_or_create(pk=1)
-    now = timezone.now()
     from django.conf import settings
     from apps.core.models import Company
-    total = refresh_company(config, now, 1)
+    now = timezone.now()
+    total = process_owner(1, now)
     if getattr(settings, 'COMPANY_CONTEXT_ENABLED', False) and Company.objects.filter(pk=2, active=True).exists():
-        total += refresh_company(config, now, 2)
+        total += process_owner(2, now)
+    return total
+
+
+@transaction.atomic
+def refresh_selected(*, actor):
+    notification_lock()
+    require(actor, 'core.manage_alerts')
+    company_id = owner(actor)
+    from apps.core.models import Company
+    from django.shortcuts import get_object_or_404
+    company = get_object_or_404(Company, pk=company_id, active=True)
+    total = process_owner(company_id, timezone.now())
+    audit(actor, company, 'notification_refresh', after={'company':company_id, 'active':total})
+    return total
+
+
+def process_owner(company_id, now):
+    config = configuration_for(company_id, create=True)
+    total = refresh_company(config, now, company_id)
     config.last_refresh = now
     config.save(update_fields=['last_refresh'])
     return total
@@ -110,12 +128,17 @@ def preferences(*, actor, enabled):
 def configure(*, actor, data):
     require(actor, 'core.manage_alerts')
     notification_lock()
-    obj, _ = AlertConfiguration.objects.get_or_create(pk=1)
-    fields = ('stock', 'margin', 'due', 'due_days', 'backup', 'backup_hours')
+    company_id = owner(actor)
+    obj = configuration_for(company_id, create=True)
+    fields = ('stock', 'margin', 'due', 'due_days')
+    if company_id == 1:
+        fields += ('backup', 'backup_hours')
+    elif 'backup' in data or 'backup_hours' in data:
+        raise ValidationError('O monitoramento de backup é exclusivo da administração da Mercadovet.')
     before = {k: getattr(obj, k) for k in fields}
     for key in fields:
         setattr(obj, key, data[key])
-    if obj.backup and not before['backup']:
+    if company_id == 1 and obj.backup and not before['backup']:
         obj.backup_started_at = timezone.now()
     obj.full_clean()
     obj.save()

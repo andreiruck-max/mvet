@@ -119,6 +119,26 @@ class AgroTitles(Fixture, TestCase):
         self.assertEqual(self.client.get(self.detail).status_code, 403)
         self.assertEqual(self.client.get(reverse('financial_title', args=[title.pk])).status_code, 404)
 
+    def test_independent_due_days_and_repeated_processing(self):
+        from apps.notifications.services import refresh
+        from apps.notifications.models import Notification
+        title = self.create(due_date=self.today + timedelta(days=5))
+        config = reverse('notification_configuration')
+        params = {'alert_company':2, 'due':'on', 'due_days':4}
+        self.assertEqual(self.client.post(config, params).status_code, 302)
+        refresh()
+        alerts = Notification.objects.filter(kind='DUE', company_id=2, entity_id=title.pk)
+        self.assertFalse(alerts.exists())
+        self.assertEqual(self.client.post(config, dict(params, due_days=5)).status_code, 302)
+        refresh()
+        refresh()
+        self.assertEqual(alerts.get().revision, 1)
+        result = self.client.get(reverse('notifications_api'), {'kind':'DUE'}).json()['results']
+        self.assertEqual([(n['company_id'], n['url']) for n in result], [(2, self.detail)])
+        self.assertEqual(self.client.get(self.detail).status_code, 200)
+        self.assertFalse(FinancialEntry.objects.exists())
+        self.assertEqual(FinancialTitle.objects.filter(company_id=2).count(), 1)
+
     def test_receivable_alert_links_to_manual_title(self):
         from apps.notifications.services import refresh
         title = self.create(direction='RECEIVE', category='FINANCIAL')

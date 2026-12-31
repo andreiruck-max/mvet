@@ -158,8 +158,10 @@ class FoundationTests(TestCase):
 
     def test_empty_setup_has_useful_message(self):
         from apps.crm.models import RecurrenceRule, IntakeSettings
+        from apps.notifications.models import AgroAlertConfiguration
         RecurrenceRule.objects.all().delete()
         IntakeSettings.objects.all().delete()
+        AgroAlertConfiguration.objects.all().delete()
         Company.objects.all().delete()
         self.client.force_login(self.configurator)
         response = self.client.get(reverse("configuration"))

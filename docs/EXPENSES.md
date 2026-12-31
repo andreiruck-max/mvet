@@ -89,3 +89,11 @@ A ficha da despesa abre diretamente o pagamento total/parcial do título. Inform
 ## Transição MVet 3.0
 Plano de contas e regras de classificação têm empresa proprietária (ADR 0074),
 ainda restrita à Mercadovet. Nenhuma despesa histórica é reclassificada.
+
+## Verificação multiempresa da etapa 10
+
+Ao renomear uma categoria ou editar uma regra da Agro, as despesas já
+apropriadas conservam a classificação histórica e o título original.
+Conferir a origem das compras mistas e a competência pelo relatório.
+A alteração de cadastro não gera pagamento nem novo lançamento na DRE.
+Ver AgroExpenseTests e ADR 0195.

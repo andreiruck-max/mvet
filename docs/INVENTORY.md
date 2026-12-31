@@ -251,3 +251,10 @@ na origem. O custo médio de saída é o do produto no depósito do titular.
 O cadastro é compartilhado. Para mudar só o mínimo, use Estoque mínimo da
 empresa na ficha. Inativar afeta as duas empresas. A remoção de produtos
 utilizados mantém os registros e o saldo. O Grupo não lança movimentos.
+
+## Planejamento da Agro na etapa 10
+
+O SKU no planejamento abre a posição do produto na empresa selecionada.
+Reabra o planejamento depois de trocar de empresa. Para cotar, mantenha
+os filtros da titular e a seleção dos produtos elegíveis. A cotação não
+movimenta estoque nem cria pedido. Ver ADRs 0164 e 0195.

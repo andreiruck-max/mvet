@@ -48,3 +48,11 @@ Atividade realizada por filtra o autor histórico, incluindo usuários inativos;
 Regras de retorno e distribuição diária recebem empresa proprietária (ADR 0076).
 A migration garante primeiro a empresa principal sem alterar cadastro existente.
 Operação secundária permanece bloqueada até contextualização dos serviços.
+
+## Verificação multiempresa da etapa 10
+
+O mesmo telefone ou e-mail pode constar em carteiras de CNPJs diferentes.
+A atualização de um contato preserva a carteira da outra empresa. A fila
+de aprovação, o relatório de interações e os atalhos de contato respeitam
+o contexto ativo. A repetição do registro com a mesma chave conserva uma
+única interação. Ver CompanyOperations e ADR 0195.

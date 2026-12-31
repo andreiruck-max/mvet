@@ -39,3 +39,36 @@ class NotificationsBrowser(ReportingFixture, StaticLiveServerTestCase):
                 self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 390, name)
             self.assertEqual(errors, []); browser.close()
         self.assertEqual(NotificationRead.objects.count(), 1)
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_agro_settings_refresh_and_stock(self):
+        from playwright.sync_api import sync_playwright
+        from apps.core.models import Company
+        from apps.products.models import CompanyProductPolicy
+        from .models import AgroAlertConfiguration, Notification
+        Company.objects.update_or_create(pk=2, defaults={'active':True, 'cnpj':'12345678000299'})
+        CompanyProductPolicy.objects.create(company_id=2, product=self.product, minimum=2)
+        client = Client()
+        client.force_login(self.actor)
+        session = client.session
+        session['company_selection'] = '2'
+        session.save()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context(viewport={'width':390, 'height':844}, locale='pt-BR')
+            context.add_cookies([{'name':'sessionid', 'value':client.cookies['sessionid'].value,
+                                  'url':self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('notifications'))
+            page.get_by_role('link', name='Configurar alertas', exact=True).click()
+            self.assertEqual(page.locator('#id_backup').count(), 0)
+            page.locator('#id_due_days').fill('7')
+            page.get_by_role('button', name='Salvar preferências', exact=True).click()
+            page.get_by_text('Configuração salva.', exact=False).wait_for()
+            page.get_by_role('link', name='Voltar às notificações', exact=True).click()
+            page.get_by_role('button', name='Atualizar alertas', exact=True).click()
+            page.locator('.notification').get_by_role('link', name='Abrir registro relacionado').click()
+            page.wait_for_url(self.live_server_url + reverse('product_detail', args=[self.product.pk]) + '?origin_company=2')
+            browser.close()
+        self.assertEqual(AgroAlertConfiguration.objects.get().due_days, 7)
+        self.assertEqual(Notification.objects.get().company_id, 2)
