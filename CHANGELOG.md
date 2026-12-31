@@ -850,3 +850,7 @@ Requer notifications.0004_agro_operational_alerts. ADR 0195.
 31/12/2026 — MVet 3.0 (#292). Entrada de funcionários exclusivos da Agro,
 senha pessoal e central de configurações por titular. Verificação de vínculos
 e revisão concorrente dos parâmetros. ADR 0196.
+
+31/12/2026 — MVet 3.0 (#293). Conferência de comissões da Agro por venda,
+detalhe do plano e histórico paginado de pagamentos e estornos por parceiro.
+Minhas comissões mostra os vencimentos vigentes. ADR 0197.

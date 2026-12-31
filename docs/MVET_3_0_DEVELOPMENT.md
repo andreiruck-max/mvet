@@ -291,3 +291,12 @@ de acesso por empresa. ConcurrentSettings requer PostgreSQL. No Chromium,
 entrar como funcionário exclusivo da Agro, editar a margem e abrir a troca
 de senha. Revalidar matriz, laboratório, histórico e CDC. Não utilizar
 credenciais nem agendamentos operacionais.
+
+## Etapa 11 — consulta de comissões por perfil
+
+PR #293 sobre a revisão 0da0160a do #292. Ver ADR 0197. Sem migration.
+Exercitar apps.sales.test_agro_manual, apps.commissions e a matriz de
+contextos. Conferir no Chromium a abertura de uma venda com recebimento
+integral e o retorno aos filtros. Verificar que o teste de fornecedor
+compartilhado do #292 permanece aprovado. Rodar regressão completa,
+histórico, laboratório e CDC em bancos sintéticos.

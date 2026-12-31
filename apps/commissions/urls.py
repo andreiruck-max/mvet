@@ -1,5 +1,5 @@
 from django.urls import path
-from . import agro_views, views
+from . import agro_review, agro_views, views
 urlpatterns=[
     path('agro/parceiro/<int:pk>/titulo/', agro_views.link_title, name='agro_commission_link_title'),
     path('agro/plano/<int:pk>/condicoes/', agro_views.revise, name='agro_commission_adjust'),
@@ -27,4 +27,7 @@ urlpatterns=[
     path('<int:pk>/',views.detail,name='commission_detail'),
     path('<int:pk>/parcelas/',views.schedule,name='commission_schedule'),
     path('acao/<str:kind>/<int:pk>/',views.action,name='commission_action'),
+    path('agro/conferencia/', agro_review.index, name='agro_commission_review'),
+    path('agro/plano/<int:pk>/', agro_review.detail, name='agro_commission_detail'),
+    path('agro/pagamentos/', agro_review.payments, name='agro_commission_payments'),
 ]

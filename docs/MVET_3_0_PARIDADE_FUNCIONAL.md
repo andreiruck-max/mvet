@@ -796,3 +796,22 @@ confere o segundo vínculo estrutural separadamente e revalida ambos na
 gravação. O reteste de fornecedores, acesso, concorrência, produtos e matriz
 passou nos 25 casos focados. A regressão completa da revisão anterior não
 vale como aprovação da correção.
+
+## Etapa 11 — conferência e histórico individual da Agro (#293)
+
+Referência do 2.0 em apps/commissions/views.py, selectors.py e forms.py.
+A conferência, o detalhe e os pagamentos agora têm rotas específicas da
+Agro. A projeção do livro serve tanto à gestão quanto ao titular. A posição
+de pagamentos continua por parceiro. Ver ADRs 0186 e 0197. Não há migration.
+
+Na primeira rodada ampliada de 191 casos houve 189 aprovações e duas
+reservas ao navegador. Os sete testes focados da revisão com pagamentos
+passaram em PostgreSQL. A integração depende dos quatro fluxos do GitHub
+na revisão que inclui o ajuste de fornecedores do #292.
+
+A matriz com evidências registra 165 rotas de origem, 275 no destino
+e 4.015 itens técnicos. Na Agro há 14 rotas implementadas, 143 com
+homologação pendente, seis parciais, uma ausente e uma de administração
+global. A rota ausente é commission_new. O lançamento na confirmação
+da venda não comprova a inclusão posterior de um plano em venda já
+confirmada. A revisão de equivalência funcional continua aberta.

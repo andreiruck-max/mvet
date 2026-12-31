@@ -803,3 +803,12 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [ ] Concluir a revisão dos serviços e das rotas de comissões, inclusive as consultas do próprio parceiro.
 - [ ] Revalidar a matriz depois das entregas restantes e seguir para navegação e identidade visual.
 - [ ] Homologação real, infraestrutura de origem e ativação de captura permanecem condicionadas a autorização.
+
+### Etapa 11 — conferência de comissões (#293, ADR 0197)
+
+- [x] Separar conferência geral e consulta do funcionário pelo vínculo ativo.
+- [x] Mostrar o cronograma vigente com revisões e devoluções em Minhas comissões.
+- [x] Consultar pagamentos e estornos pela data do registro e preservar a origem.
+- [ ] Revisar criação posterior do plano em venda já confirmada, inclusive cortes históricos.
+- [ ] Revisar as seis rotas parciais de comissões identificadas pela matriz com evidências.
+- [ ] Revalidar perfis e serviços antes de concluir a etapa de acessos.

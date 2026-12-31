@@ -1,16 +1,18 @@
 {% extends 'base.html' %}
 {% block title %}Minhas comissões · MVet Agro{% endblock %}
 {% block content %}
-<header class="page-heading"><div><p class="eyebrow">MVet Agro · {{ person.name }}</p><h1>Minhas comissões</h1></div></header>
+<header class="page-heading"><div><p class="eyebrow">MVet Agro · {{ person.name }}</p><h1>Minhas comissões</h1></div>
+<a class="button" href="{% url 'agro_commission_review' %}?mine=1">Conferência de comissões</a></header>
 <section class="panel"><h2>{% if balance < 0 %}Saldo a compensar{% else %}Saldo a receber{% endif %} · R$ {{ balance|floatformat:'2g' }}</h2>
 <p>A liberar R$ {{ pending|floatformat:'2g' }} · Liberado R$ {{ released|floatformat:'2g' }} · Pago líquido R$ {{ paid|floatformat:'2g' }}</p></section>
 {% include 'commissions/agro_filter.html' %}
 <div class="table-wrap"><table><thead><tr><th>Data</th><th>Venda</th><th>Regra</th><th>Comissão</th><th>Liberada</th></tr></thead>
-<tbody>{% for row in rows %}<tr><td>{{ row.sale.date|date:'d/m/Y' }}</td><td>{{ row.sale.reference }} · {{ row.sale.get_status_display }}
-{% if row.sale.commission_installments %}<details><summary>Vencimentos</summary>{% for part in row.sale.commission_installments %}<p>{{ forloop.counter }} · {{ part.due_date }}</p>{% endfor %}</details>{% endif %}</td>
+<tbody>{% for row in rows %}<tr><td>{{ row.sale.date|date:'d/m/Y' }}</td><td><a href="{% url 'agro_commission_detail' row.plan.pk %}?mine=1">{{ row.sale.reference }}</a> · {{ row.sale.get_status_display }}
+{% if row.terms %}<details><summary>Vencimentos</summary>{% for due, amount in row.terms %}<p>{{ forloop.counter }} · {{ due|date:'d/m/Y' }}</p>{% endfor %}</details>{% endif %}</td>
 <td>{% include 'commissions/agro_basis.html' %}</td><td>R$ {{ row.current|floatformat:'2g' }}</td><td>R$ {{ row.credit|floatformat:'2g' }}</td></tr>
 {% empty %}<tr><td colspan="5">Nenhuma venda encontrada.</td></tr>{% endfor %}</tbody></table></div>
 {% include 'finance/pagination.html' with page=rows %}
 <h2>Pagamentos e estornos</h2>
+<a href="{% url 'agro_commission_payments' %}?mine=1">Filtrar pagamentos e estornos</a>
 {% for item in payments %}<p>{{ item.created_at|date:'d/m/Y' }} · {% if item.reversal_of_id %}Estorno{% else %}Pagamento{% endif %} · R$ {{ item.amount|floatformat:'2g' }}</p>{% empty %}<p>Sem pagamentos.</p>{% endfor %}
 {% endblock %}

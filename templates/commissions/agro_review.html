@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block title %}Conferência de comissões · MVet Agro{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><p class="eyebrow">MVet Agro · {% if manager %}Carteira de comissionados{% else %}Minhas comissões{% endif %}</p>
+    <h1>Conferência de comissões</h1></div>
+  {% if manager %}<a href="{% url 'agro_commissions' %}">Comissões da Agro</a>
+  {% else %}<a href="{% url 'agro_commission_mine' %}">Minhas comissões</a>{% endif %}
+</header>
+{% if not form.errors %}
+<div class="commission-cards">
+  <div class="panel"><small>Liberado acumulado</small><strong>R$ {{ released|floatformat:'2g' }}</strong></div>
+  <div class="panel"><small>Pago líquido</small><strong>R$ {{ paid|floatformat:'2g' }}</strong></div>
+  <div class="panel"><small>Saldo a pagar</small><strong>R$ {{ due|floatformat:'2g' }}</strong></div>
+  <div class="panel"><small>Saldo a compensar</small><strong>R$ {{ debt|floatformat:'2g' }}</strong></div>
+</div>
+<p class="muted">O resumo considera todo o histórico autorizado. Os filtros selecionam vendas.
+  Os pagamentos são apurados por parceiro. Cada saldo devedor permanece com seu titular.</p>
+{% endif %}
+<form method="get" class="panel form-grid">
+  {% if not manager %}<input type="hidden" name="mine" value="1">{% endif %}
+  {{ form.as_p }}
+  <div class="actions"><button>Filtrar vendas</button><a href="{{ request.path }}{% if not manager %}?mine=1{% endif %}">Limpar filtros</a></div>
+</form>
+{% if not form.errors %}
+<div class="table-wrap"><table>
+  <thead><tr><th>Data</th><th>Venda</th>{% if manager %}<th>Comissionado</th>{% endif %}<th>Recebimento</th>
+    <th>Situação da comissão</th><th>Atual</th><th>Liberada</th><th>A liberar</th></tr></thead>
+  <tbody>
+    {% for row in page %}
+    <tr><td>{{ row.sale.date|date:'d/m/Y' }}</td>
+      <td><a href="{% url 'agro_commission_detail' row.plan.pk %}{% querystring %}">{{ row.sale.reference }}</a>
+        {% if form.customers and row.sale.customer_name %}<br>{{ row.sale.customer_name }}{% endif %}</td>
+      {% if manager %}<td><a href="{% url 'agro_commission_partner' row.plan.rule.partner_id %}">{{ row.plan.rule.partner }}</a></td>{% endif %}
+      <td>{{ row.receipt_label }}</td><td>{{ row.state_label }}</td>
+      <td>R$ {{ row.current|floatformat:'2g' }}</td><td>R$ {{ row.credit|floatformat:'2g' }}</td>
+      <td>R$ {{ row.pending|floatformat:'2g' }}</td></tr>
+    {% empty %}<tr><td colspan="{% if manager %}8{% else %}7{% endif %}">Nenhuma venda encontrada.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% include 'finance/pagination.html' %}
+{% endif %}
+{% endblock %}
