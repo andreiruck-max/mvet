@@ -258,6 +258,13 @@ class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
             page.get_by_text('Recebimento registrado.', exact=True).wait_for()
             receipt_url = page.url
             page.goto(self.live_server_url + reverse('agro_commissions'))
+            page.get_by_role('link', name='Conferência de comissões', exact=True).click()
+            page.locator('#id_receipt').select_option('FULL')
+            page.get_by_role('button', name='Filtrar vendas', exact=True).click()
+            page.locator('tbody tr td:nth-child(2) a').click()
+            page.get_by_role('heading', name='Condições da comissão').wait_for()
+            page.get_by_role('link', name='Voltar à conferência').click()
+            self.assertEqual(page.locator('#id_receipt').input_value(), 'FULL')
             page.get_by_role('link', name='Parceiro de teste').click()
             page.get_by_text('Disponível para pagamento · R$ 9,00', exact=True).wait_for()
             page.get_by_text('Registrar pagamento', exact=True).click()

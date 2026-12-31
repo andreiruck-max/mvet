@@ -59,6 +59,8 @@ def mine(request):
     person = get_object_or_404(AgroPartner, profile__user=request.user, profile__active=True)
     state = agro.statement(person)
     filter_rows(request, state)
+    for row in state['rows']:
+        row['terms'] = agro.effective_terms(row['sale'], row['contract'].terms) if row['sale'].status == 'CONFIRMED' else []
     return render(request, 'commissions/agro_mine.html', state)
 
 
@@ -98,6 +100,7 @@ def settings(request, pk=None):
 
 
 @login_required
+@never_cache
 @require_GET
 def index(request):
     agro.manage(request.user)
@@ -143,6 +146,7 @@ def channel(request, pk):
 
 
 @login_required
+@never_cache
 @require_http_methods(['GET', 'POST'])
 def partner(request, pk):
     agro.manage(request.user)

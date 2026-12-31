@@ -105,9 +105,12 @@ class FilterForm(forms.Form):
     state=forms.ChoiceField(label='Comissão',required=False,choices=[('','Todas'),('FORECAST','Prevista'),('PARTIAL','Parcialmente liberada'),('RELEASED','Totalmente liberada'),('PART_PAID','Parcialmente paga'),('PAID','Totalmente paga'),('CANCELLED','Cancelada'),('NEGATIVE','A compensar')])
     receipt=forms.ChoiceField(label='Recebimento da venda',required=False,choices=[('','Todos'),('OPEN','Não recebida'),('PARTIAL','Parcial'),('FULL','Integral')])
     payment=forms.ChoiceField(label='Pagamento',required=False,choices=[('','Todos'),('PENDING','Pendente'),('PAID','Pago'),('UNPAID','Sem pagamento')])
+    def can_choose_payee(self,actor):
+        return actor.has_perm('core.manage_commissions')
+
     def __init__(self,*args,actor,**kwargs):
         super().__init__(*args,**kwargs)
-        if not actor.has_perm('core.manage_commissions'):self.fields.pop('payee')
+        if not self.can_choose_payee(actor):self.fields.pop('payee')
         if self.is_bound:
             today=timezone.localdate()
             week=today-timedelta(days=today.weekday())

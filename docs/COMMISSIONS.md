@@ -163,3 +163,20 @@ parcela é a comissão dos recebimentos nas condições do corte. A baixa do
 parceiro é global dentro da Agro. Desmarque o detalhe das parcelas para
 agrupar por venda. O completo inclui previsões e pagamentos. A auditoria
 inclui condições, revisões e vínculos financeiros. Consulte a ADR 0186.
+
+### Conferência individual da Agro
+
+Abra **Comissões → Conferência de comissões** ou **Minhas comissões**.
+O resumo inclui toda a carteira autorizada. Os filtros afetam a lista de
+vendas. Escolha o período, o estado da liberação, o recebimento da venda
+ou a posição do parceiro. Para consultar uma baixa, informe as datas do
+recebimento. A busca considera baixas efetivas até hoje, sem estornos.
+A coluna liberada mostra o acumulado atual da venda, inclusive recebimentos
+anteriores ao intervalo. A busca por cliente requer gestão e consulta de vendas.
+
+Clique na venda para conferir a condição atual, o valor original, o que já
+foi liberado e o cronograma vigente. Uma devolução reduz as parcelas finais.
+O histórico de pagamentos e estornos usa a data de registro no livro.
+Quando há vínculo financeiro, a gestão também vê a data da operação.
+Clique no parceiro para abrir o registro correspondente. O funcionário
+vê apenas os próprios registros, sem motivos internos ou contas bancárias.

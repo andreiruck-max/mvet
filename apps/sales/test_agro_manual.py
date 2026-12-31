@@ -2403,3 +2403,177 @@ class ManualAgroTests(Fixture, TestCase):
             text = b''.join(book.read(k) for k in book.namelist()).decode()
             for blocked in ('CMV', 'COMISSÃO', 'Contribuição', 'Margem', 'Canal teste'):
                 self.assertNotIn(blocked, text)
+
+    def test_agro_review_realized_and_cancellation(self):
+        from datetime import timedelta
+        from decimal import Decimal
+        from apps.finance.models import FinancialOperation
+        from apps.commissions.models import AgroPayment
+        self.commission_sale()
+        self.receive_agro(50)
+        self.receive_agro(50, days=2)
+        url = reverse('agro_commission_review')
+        detail = reverse('agro_commission_detail', args=[self.plan.pk])
+        day = self.sale.date
+        counts = [FinancialOperation, FinancialTitle, StockMovement, AgroPayment]
+        before = [m.objects.count() for m in counts]
+        response = self.client.get(url, dict(payee=self.plan.rule.partner_id, period='today', receipt='PARTIAL',
+                                              state='PARTIAL', received_start=day, received_end=day, order='credit'))
+        self.assertContains(response, self.sale.reference)
+        self.assertContains(response, detail)
+        self.assertContains(response, 'Parcialmente liberada')
+        self.assertEqual(response.context['due'], Decimal('3.50'))
+        self.assertEqual(response.context['page'][0]['credit'], self.client.get(self.partner_url).context['balance'])
+        self.assertEqual(self.client.get(detail).context['row']['principal'], 50)
+        for query in (dict(received_start=day + timedelta(days=1)), dict(period='yesterday'),
+                      dict(receipt='FULL'), dict(state='RELEASED'), dict(payment='PAID')):
+            self.assertNotContains(self.client.get(url, query), self.sale.reference)
+        for query in (dict(payee=999999), dict(state='PAID'), dict(received_start=day, received_end=day-timedelta(days=1))):
+            self.assertEqual(self.client.get(url, query).status_code, 400)
+        for path in (url, detail):
+            self.assertEqual(self.client.post(path, self.post).status_code, 405)
+        self.assertEqual(before, [m.objects.count() for m in counts])
+        for op in FinancialTitle.objects.get().operations.all():
+            self.client.post(reverse('agro_receive_reverse', args=[self.sale.pk, op.pk]),
+                             dict(sales_company='2', date=day, reason='Estorno'))
+        self.assertNotContains(self.client.get(url, {'received_start': day}), self.sale.reference)
+        self.assertContains(self.client.get(url, dict(receipt='OPEN', state='FORECAST')), self.sale.reference)
+        self.client.post(self.detail, dict(self.post, revision=2, action='cancel', reason='Teste'))
+        self.assertContains(self.client.get(url, dict(state='CANCELLED')), self.sale.reference)
+        self.assertNotContains(self.client.get(detail), 'Vencimentos vigentes')
+        self.assertEqual(self.client.get(detail).context['row']['pending'], 0)
+
+    def test_agro_review_employee_revised_terms(self):
+        from datetime import timedelta
+        from apps.commissions.models import AgroPartner
+        grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2,
+            rules={'core.view_own_commissions': True})
+        self.data.update(customer_name='Cliente confidencial')
+        data = self.commission_terms()
+        self.assertRedirects(self.client.post(self.schedule_url, data), self.partner_url)
+        person = self.plan.rule.partner
+        other = AgroPartner.objects.create(name='Outro parceiro')
+        edit = reverse('agro_commission_edit', args=[person.pk])
+        self.assertRedirects(self.client.post(edit, dict(sales_company=2, user=self.operator.pk,
+            kind='PARTNER_PROFIT', active='on', revision=0, reason='Cadastro')), reverse('agro_commissions'))
+        url = reverse('agro_commission_review')
+        detail = reverse('agro_commission_detail', args=[self.plan.pk])
+        self.assertContains(self.client.get(url, dict(q='confidencial')), self.sale.reference)
+        self.assertNotContains(self.client.get(url, dict(payee=other.pk)), self.sale.reference)
+        self.client.force_login(self.operator)
+        self.select('2')
+        original = (self.sale.date + timedelta(days=5)).strftime('%d/%m/%Y')
+        revised = (self.sale.date + timedelta(days=30)).strftime('%d/%m/%Y')
+        for link in (reverse('agro_commission_mine'), detail):
+            page = self.client.get(link)
+            self.assertContains(page, revised)
+            self.assertNotContains(page, original)
+            self.assertNotContains(page, 'R$ 60,00')
+            self.assertNotContains(page, 'Cliente confidencial')
+            self.assertNotContains(page, 'Reprogramar parcelas')
+            self.assertNotContains(page, 'Cronograma de comissão atualizado.')
+        page = self.client.get(url, dict(payee=other.pk, mine='0', q=self.sale.pk))
+        self.assertContains(page, self.sale.reference)
+        self.assertNotContains(page, other.name)
+        self.assertNotContains(page, 'Cliente confidencial')
+        self.assertNotContains(self.client.get(url, dict(q='confidencial')), self.sale.reference)
+        self.assertIn('no-store', page['Cache-Control'])
+        grant.rules = {}
+        grant.save()
+        for path in (url, detail):
+            self.assertEqual(self.client.get(path).status_code, 403)
+
+    def test_agro_review_rejects_foreign_plan(self):
+        from apps.commissions.models import Payee
+        grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2,
+            rules={'core.view_own_commissions': True})
+        self.register_agro(user=self.operator.pk)
+        self.data.update(customer_name='Cliente sem acesso')
+        self.commission_sale()
+        Payee.objects.create(name=self.plan.rule.partner.name, user=self.operator)
+        url = reverse('agro_commission_review')
+        detail = reverse('agro_commission_detail', args=[self.plan.pk])
+        for company in ('1', 'group'):
+            self.select(company)
+            for path in (url, detail):
+                self.assertEqual(self.client.get(path).status_code, 403)
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertNotContains(self.client.get(url, dict(payee=self.plan.rule.partner_id)), self.sale.reference)
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.assertEqual(self.client.get(reverse('agro_commission_detail', args=[2**64])).status_code, 404)
+        grant.rules = {'core.manage_commissions': True}
+        grant.save()
+        self.assertContains(self.client.get(url), self.sale.reference)
+        self.assertNotContains(self.client.get(url), 'Cliente sem acesso')
+        self.assertNotContains(self.client.get(url, dict(q='Cliente sem acesso')), self.sale.reference)
+        self.assertContains(self.client.get(detail), self.sale.reference)
+        self.assertEqual(self.client.get(detail, dict(mine=1)).status_code, 403)
+        grant.rules = {'core.view_own_commissions': True}
+        grant.save()
+        profile = self.operator.agro_commission_profile
+        profile.active = False
+        profile.save()
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_agro_review_debt_and_return(self):
+        from decimal import Decimal
+        self.commission_terms()
+        self.receive_agro(100)
+        self.client.post(self.partner_url, dict(action='pay', key=uuid4(), reason='Pago', amount=7, sales_company='2'))
+        url = reverse('agro_commission_review')
+        detail = reverse('agro_commission_detail', args=[self.plan.pk])
+        self.assertContains(self.client.get(url, dict(payment='PAID')), self.sale.reference)
+        returned = self.finish_return()
+        page = self.client.get(url, dict(payment='NEGATIVE', order='pending'))
+        self.assertContains(page, self.sale.reference)
+        self.assertEqual(page.context['debt'], -self.client.get(self.partner_url).context['balance'])
+        self.assertEqual(page.context['due'], 0)
+        self.assertEqual([v for _, v in self.client.get(detail).context['terms']], [Decimal('20'), Decimal('30')])
+        self.undo_return(returned)
+        self.assertEqual([v for _, v in self.client.get(detail).context['terms']], [Decimal('20'), Decimal('80')])
+        self.assertNotContains(self.client.get(url, dict(payment='NEGATIVE')), self.sale.reference)
+
+    def test_agro_review_payment_history(self):
+        from apps.commissions.models import AgroPayment, AgroPartner
+        from apps.finance.models import FinancialOperation
+        grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2,
+            rules={'core.view_own_commissions': True})
+        self.commission_sale()
+        self.receive_agro(100)
+        other = AgroPartner.objects.create(name='Outro parceiro')
+        url = reverse('agro_commission_payments')
+        self.client.post(self.partner_url, dict(action='pay', key=uuid4(), reason='Anotação reservada', amount=7,
+                                              sales_company='2'))
+        paid = AgroPayment.objects.get()
+        self.client.post(self.partner_url, dict(action='undo', reverse_id=paid.pk, key=uuid4(), reason='Correção',
+                                              sales_company='2'))
+        self.assertEqual(AgroPayment.objects.count(), 2)
+        page = self.client.get(url, dict(payee=paid.partner_id, start=self.sale.date, end=self.sale.date))
+        self.assertContains(page, 'Anotação reservada')
+        self.assertContains(page, f'{self.partner_url}#pagamento-{paid.pk}')
+        self.assertContains(page, f'Estorno do pagamento #{paid.pk}')
+        self.assertContains(page, 'Pagamento estornado no registro')
+        self.assertNotContains(self.client.get(url, dict(kind='payment')), 'Estorno do pagamento')
+        self.assertNotContains(self.client.get(url, dict(kind='reversal')), 'Anotação reservada')
+        self.assertContains(self.client.get(url, dict(payee=other.pk)), 'Nenhum registro encontrado.')
+        self.assertEqual(self.client.post(url, self.post).status_code, 405)
+        self.assertEqual(self.client.get(url, dict(start='inválido')).status_code, 400)
+        for company in ('group', '1'):
+            self.select(company)
+            self.assertEqual(self.client.get(url).status_code, 403)
+        self.select('2')
+        edit = reverse('agro_commission_edit', args=[paid.partner_id])
+        self.assertRedirects(self.client.post(edit, dict(sales_company=2, user=self.operator.pk,
+            kind='PARTNER_PROFIT', active='on', revision=0, reason='Vínculo')), reverse('agro_commissions'))
+        self.client.force_login(self.operator)
+        self.select('2')
+        page = self.client.get(url, dict(payee=other.pk))
+        self.assertContains(page, f'Estorno do pagamento #{paid.pk}')
+        for hidden in ('Anotação reservada', 'Sem lançamento bancário', self.partner_url, other.name):
+            self.assertNotContains(page, hidden)
+        grant.active = False
+        grant.save()
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(FinancialOperation.objects.count(), 1)
+        self.assertEqual(AgroPayment.objects.count(), 2)

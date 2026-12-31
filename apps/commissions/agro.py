@@ -138,30 +138,40 @@ def release(sale, received, basis, *, terms=None):
     return result
 
 
-def positions(partners, *, details=False):
-    """Read all partners in a bounded number of queries, including future and reversed receipts."""
-    states = {person.pk: dict(person=person, rows=[], released=ZERO, pending=ZERO, paid=ZERO)
-              for person in partners}
-    plans = AgroPlan.objects.filter(rule__partner_id__in=states, sale__company_id=2).select_related(
-        'sale', 'rule__channel').order_by('-sale__date', '-pk')
-    receipts = FinancialOperation.objects.filter(
-        company_id=2, title__company_id=2, title__source='sale', title__sale__agro_plan__rule__partner_id__in=states,
+def realized_receipts():
+    return FinancialOperation.objects.filter(
+        company_id=2, title__company_id=2, title__source='sale', title__sale__company_id=2,
         kind='SETTLEMENT', status='POSTED', reversal__isnull=True, date__lte=timezone.localdate())
+
+
+def plan_rows(plans):
+    """Single projection for the partner ledger, review and detail, including revised terms."""
+    from .agro_contracts import with_conditions
+    plans = plans.filter(sale__company_id=2).select_related(
+        'sale', 'rule__channel', 'rule__partner').order_by('-sale__date', '-pk')
+    receipts = realized_receipts().filter(title__sale_id__in=plans.order_by().values('sale_id'))
     amounts = dict(receipts.values('title__sale_id').annotate(total=Sum('principal')).order_by().values_list(
         'title__sale_id', 'total'))
-    from .agro_contracts import with_conditions
     for plan in with_conditions(plans).iterator(chunk_size=500):
-        state = states[plan.rule.partner_id]
         sale = plan.sale
         principal = amounts.get(sale.pk, ZERO)
         current = sale.commission if sale.status == 'CONFIRMED' else ZERO
         contract = plan.contract
         credit = release(sale, principal, contract.basis, terms=contract.terms)
-        state['released'] += credit
-        state['pending'] += current - credit
+        yield dict(plan=plan, sale=sale, contract=contract, principal=principal, current=current,
+                   delta=current-plan.original, credit=credit, pending=current-credit)
+
+
+def positions(partners, *, details=False):
+    """Read all partners in a bounded number of queries, including future and reversed receipts."""
+    states = {person.pk: dict(person=person, rows=[], released=ZERO, pending=ZERO, paid=ZERO)
+              for person in partners}
+    for row in plan_rows(AgroPlan.objects.filter(rule__partner_id__in=states)):
+        state = states[row['plan'].rule.partner_id]
+        state['released'] += row['credit']
+        state['pending'] += row['pending']
         if details:
-            state['rows'].append(dict(plan=plan, sale=sale, contract=contract, principal=principal, current=current,
-                                      delta=current-plan.original, credit=credit))
+            state['rows'].append(row)
     paid = AgroPayment.objects.filter(partner_id__in=states).values('partner_id').annotate(total=Sum('amount'))
     for row in paid:
         states[row['partner_id']]['paid'] = row['total']

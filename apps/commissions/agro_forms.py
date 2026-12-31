@@ -71,7 +71,8 @@ class LedgerFilter(forms.Form):
         if not self.is_valid():
             return []
         data = self.cleaned_data
-        rows = [row for row in rows if data['q'].casefold() in row['sale'].reference.casefold()
+        rows = [row for row in rows if (data['q'].casefold() in row['sale'].reference.casefold()
+                or data['q'] == str(row['sale'].pk))
                 and (not data['start'] or data['start'] <= row['sale'].date)
                 and (not data['end'] or data['end'] >= row['sale'].date)]
         order = data['order']

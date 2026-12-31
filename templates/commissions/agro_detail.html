@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}Comissão · {{ row.sale.reference }} · MVet Agro{% endblock %}
+{% block content %}
+<header class="page-heading"><div>
+  <p class="eyebrow">MVet Agro · {{ row.plan.rule.partner }}</p><h1>Comissão · {{ row.sale.reference }}</h1>
+  <p>{{ row.sale.date|date:'d/m/Y' }} · {{ row.sale.get_status_display }} · {{ row.state_label }}</p>
+</div><a href="{% url 'agro_commission_review' %}{% querystring %}">Voltar à conferência</a></header>
+<div class="commission-cards">
+  <div class="panel"><small>Original</small><strong>R$ {{ row.plan.original|floatformat:'2g' }}</strong></div>
+  <div class="panel"><small>Atual</small><strong>R$ {{ row.current|floatformat:'2g' }}</strong></div>
+  <div class="panel"><small>Liberada</small><strong>R$ {{ row.credit|floatformat:'2g' }}</strong></div>
+  <div class="panel"><small>A liberar</small><strong>R$ {{ row.pending|floatformat:'2g' }}</strong></div>
+</div>
+<section class="panel">
+  <h2>Condições da comissão</h2>
+  <p>{% include 'commissions/agro_basis.html' %}</p>
+  <p>Recebimento da venda · {{ row.receipt_label }}{% if manager %} · R$ {{ row.principal|floatformat:'2g' }} de principal{% endif %}</p>
+  {% if terms %}<h3>Vencimentos vigentes</h3>
+  <ol>{% for due, amount in terms %}<li>{{ due|date:'d/m/Y' }}{% if manager %} · R$ {{ amount|floatformat:'2g' }}{% endif %}</li>{% endfor %}</ol>
+  {% endif %}
+  <p class="muted">A liberação considera o principal efetivado até hoje, descontados os estornos. O pagamento é registrado por parceiro.</p>
+  <div class="actions">
+    {% if manager %}<a href="{% url 'agro_commission_partner' row.plan.rule.partner_id %}">Ver saldo e pagamentos</a>
+    <a href="{% url 'agro_commission_adjust' row.plan.pk %}">Histórico do plano</a>
+    {% if row.sale.status == 'CONFIRMED' %}<a href="{% url 'agro_commission_schedule' row.plan.pk %}">Reprogramar parcelas</a>{% endif %}
+    {% else %}<a href="{% url 'agro_commission_mine' %}">Minhas comissões e pagamentos</a>{% endif %}
+  </div>
+</section>
+{% if history %}<section class="panel"><h2>Revisões do plano</h2>
+{% for change in history %}<p>{{ change.created_at|date:'d/m/Y H:i' }} · {{ change.get_kind_display }} · Revisão {{ change.revision }}</p>{% endfor %}
+</section>{% endif %}
+{% endblock %}

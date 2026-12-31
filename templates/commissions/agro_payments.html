@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Pagamentos de comissões · MVet Agro{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><p class="eyebrow">MVet Agro</p><h1>Pagamentos de comissões</h1></div>
+  {% if manager %}<a class="button" href="{% url 'agro_commissions' %}">Ver saldos por parceiro</a>
+  {% else %}<a href="{% url 'agro_commission_mine' %}">Minhas comissões</a>{% endif %}
+</header>
+<p>Consulte pagamentos e estornos pela data de registro no livro da Agro. Cada estorno conserva a referência ao pagamento original.</p>
+<form method="get" class="panel form-grid">
+  {% if not manager %}<input type="hidden" name="mine" value="1">{% endif %}
+  {{ form.as_p }}
+  <div class="actions"><button>Filtrar registros</button><a href="{{ request.path }}{% if not manager %}?mine=1{% endif %}">Limpar filtros</a></div>
+</form>
+{% if not form.errors %}
+<div class="table-wrap"><table>
+  <thead><tr><th>Registro</th><th>Data</th><th>Comissionado</th><th>Movimento</th><th>Valor</th>
+    {% if manager %}<th>Origem</th><th>Responsável e motivo</th>{% endif %}</tr></thead>
+  <tbody>{% for item in page %}
+    <tr><td>#{{ item.pk }}</td><td>{{ item.created_at|date:'d/m/Y H:i' }}</td>
+      <td>{% if manager %}<a href="{% url 'agro_commission_partner' item.partner_id %}#pagamento-{{ item.pk }}">{{ item.partner }}</a>
+        {% else %}{{ item.partner }}{% endif %}</td>
+      <td>{% if item.reversal_of_id %}Estorno do pagamento #{{ item.reversal_of_id }}
+        {% elif item.reversal %}Pagamento estornado no registro #{{ item.reversal.pk }}{% else %}Pagamento{% endif %}</td>
+      <td>R$ {{ item.amount|floatformat:'2g' }}</td>
+      {% if manager %}
+        <td>{% if item.title_operation_id %}Baixa ou estorno pelo Financeiro #{{ item.title_operation_id }} · {{ item.title_operation.date|date:'d/m/Y' }}
+          {% elif item.bank_operation %}Movimento financeiro #{{ item.bank_operation.pk }} · {{ item.bank_operation.date|date:'d/m/Y' }}
+          {% else %}Sem lançamento bancário{% endif %}</td>
+        <td>{{ item.actor }} · {{ item.reason }}</td>
+      {% endif %}
+    </tr>
+  {% empty %}<tr><td colspan="{% if manager %}7{% else %}5{% endif %}">Nenhum registro encontrado.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% include 'finance/pagination.html' %}
+{% endif %}
+{% endblock %}
