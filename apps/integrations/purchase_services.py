@@ -556,16 +556,32 @@ def _build_draft(*,actor,invoice,supplier,location,products,discount,freight,oth
     if fiscal_composition != Decimal(invoice.source['total']):
         raise ValidationError(purchases.reconciliation_message(Decimal(invoice.source['total']),fiscal_composition,'Total dos itens com descontos e custos'))
     purchase.source='bling';purchase.external_id=invoice.external_id;purchase.save(update_fields=['source','external_id'])
-    invoice.purchase = purchase; invoice.approved_source = invoice.source; invoice.revision += 1; invoice.save()
+    invoice.purchase = purchase; invoice.approved_source = invoice.source; invoice.revision += 1
+    invoice.save(update_fields=['purchase', 'approved_source', 'revision', 'review_overrides'])
     audit(actor, invoice, 'bling_purchase_draft', after={'purchase': purchase.pk, 'review_method': 'explicit_draft_import','acquisition_kind':acquisition_kind,'items':[{k:str(v) for k,v in i.items()} for i in items]})
     return purchase
 
 
 @transaction.atomic
-def set_rejected(*, actor, invoice_id, revision, rejected):
-    company_id = _require_owner(1, actor)
-    require(actor, 'core.operate_purchases'); domain_lock()
-    invoice = PurchaseInvoiceImport.objects.select_for_update().get(pk=invoice_id,connection__company_id=company_id)
+def set_rejected(*, actor, invoice_id, revision, rejected, company_id=1, reason=''):
+    from .bling import connection_owner
+    from django.core.exceptions import PermissionDenied
+    if connection_owner(actor) != company_id:
+        raise PermissionDenied
+    if company_id == 2:
+        from apps.sales.tax_access import require_agro_configuration
+        require_agro_configuration(actor, 'core.operate_purchases')
+        if not reason.strip() or len(reason) > 500:
+            raise ValidationError('Informe o motivo da decisão.')
+    else:
+        _require_owner(1, actor)
+    require(actor, 'core.operate_purchases')
+    domain_lock()
+    invoice = PurchaseInvoiceImport.objects.select_for_update().select_related('connection__company').filter(
+        pk=invoice_id, connection__company_id=company_id).first()
+    if not invoice or company_id == 2 and (not invoice.connection.company.active or
+                                           invoice.connection.company.cnpj != invoice.connection.issuer):
+        raise PermissionDenied
     if invoice.purchase_id:
         raise ValidationError('Esta nota já gerou uma compra. Use o cancelamento da compra.')
     if invoice.revision != revision:
@@ -575,7 +591,7 @@ def set_rejected(*, actor, invoice_id, revision, rejected):
         invoice.revision += 1
         invoice.save(update_fields=['rejected', 'revision'])
         audit(actor, invoice, 'bling_purchase_reject' if rejected else 'bling_purchase_reopen',
-              after={'rejected': rejected})
+              after={'rejected': rejected, 'company': company_id, 'reason': reason.strip()})
     return invoice
 
 

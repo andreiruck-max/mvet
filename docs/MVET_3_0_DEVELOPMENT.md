@@ -240,3 +240,17 @@ Agro usam company=2 e validação de titular e de permissões no servidor.
 
 Conferir a matriz com o checkout auditado do 2.0 e o parâmetro --check de
 scripts/parity/functional.py. Os resultados de CI ficam no PR #288.
+
+### Etapa 8 — ADR 0193
+
+PR #289. Base de desenvolvimento 129d7ac3. A migration integrations.0020
+preserva o formato da tabela de sugestões na migração histórica e acrescenta
+validação de titular dos canais. A conferência de vendas e compras da Agro
+usa a rota bling_bulk e o detalhe bling_agro_review. O Grupo não executa
+decisões de fila. Manter as credenciais reais fora do ambiente de ensaio.
+
+Executar apps.integrations em PostgreSQL com transportes simulados, incluindo
+AgroReviewTests, AdapterTests, ScheduleTests, BankTests e BulkTests. Exercitar
+BlingBrowser com Chromium. Conferir o inventário de rotas com --check e o
+arquivo parity_evidence.csv. O ensaio de migração histórica e o de CDC do PR
+não autorizam ativação de captura no banco real. A próxima etapa é a DRE.

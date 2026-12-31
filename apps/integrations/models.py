@@ -92,6 +92,7 @@ class ImportRun(models.Model):
 
 
 class ReviewDefaults(models.Model):
+    # Same stable company key as BlingConnection. The historical row stays at 1.
     full_store = models.CharField('Loja externa Full', max_length=40)
     full_channel = models.ForeignKey('sales.SalesChannel', on_delete=models.PROTECT, related_name='+', verbose_name='Canal Full')
     full_location = models.ForeignKey('inventory.StockLocation', on_delete=models.PROTECT, related_name='+', verbose_name='Estoque Full')
@@ -99,7 +100,7 @@ class ReviewDefaults(models.Model):
     default_location = models.ForeignKey('inventory.StockLocation', on_delete=models.PROTECT, related_name='+', verbose_name='Estoque Mercadovet / demais lojas')
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(id=1), name='single_bling_review_defaults')]
+        constraints = [models.CheckConstraint(condition=models.Q(id__in=(1, 2)), name='bling_review_defaults_owner')]
 
 
 class PurchaseInvoiceImport(models.Model):

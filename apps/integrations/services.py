@@ -133,7 +133,7 @@ def map_product(*, actor, invoice_id, revision, code, product, unit=None, compan
     if exact and exact.pk != product.pk:
         raise ValidationError('Código coincide com outro SKU do MVet. Corrija o cadastro antes de vincular.')
     alias, _ = ProductAlias.objects.get_or_create(connection=invoice.connection, code=code, unit='', defaults={'product': product})
-    invoice.revision += 1; invoice.save()
+    invoice.revision += 1; invoice.save(update_fields=['revision'])
     audit(actor, alias, 'bling_map_product', after={'code': code, 'local_unit': product.unit, 'product': product.pk, 'scope': 'external_code', 'connection': invoice.connection_id, 'invoice': invoice.pk})
 
 
@@ -159,7 +159,8 @@ def approve(*, actor, invoice_id, revision, data, extra_costs, reviewed, purpose
     sale.save(update_fields=['source', 'external_id'])
     sale = sales.confirm(actor=actor, sale_id=sale.pk, revision=sale.revision)
     invoice.sale = sale; invoice.approved_source = invoice.source
-    invoice.status = 'IMPORTED'; invoice.revision += 1; invoice.save()
+    invoice.status = 'IMPORTED'; invoice.revision += 1
+    invoice.save(update_fields=['sale', 'approved_source', 'status', 'revision'])
     audit(actor, invoice, 'bling_approve', after={'sale': sale.pk, 'fingerprint': invoice.fingerprint,
         'purpose_missing': not bool(invoice.source.get('purpose')),
         'purpose_reviewed': reviewed, 'review_action': 'confirm_sale'})
@@ -177,16 +178,36 @@ def set_ignored(*, actor, invoice_id, revision, ignored, reason, company_id=1):
         raise ValidationError('Informe motivo e reabra a nota; importadas não podem ser ignoradas/reabertas.')
     old = obj.status
     obj.status = 'IGNORED' if ignored else ('ERROR' if obj.error else 'PENDING')
-    obj.revision += 1; obj.save()
+    obj.revision += 1; obj.save(update_fields=['status', 'revision'])
     audit(actor, obj, 'bling_ignore' if ignored else 'bling_reopen', {'status': old}, {'status': obj.status, 'reason': reason[:500]})
+
+
+def review_routing(invoice):
+    from .models import ReviewDefaults
+    owner = invoice.connection.company_id
+    defaults = ReviewDefaults.objects.select_related(
+        'full_channel', 'full_location', 'default_channel', 'default_location').filter(pk=owner).first()
+    if not defaults:
+        return {}
+    prefix = 'full' if invoice.source.get('store') == defaults.full_store else 'default'
+    channel = getattr(defaults, prefix + '_channel')
+    location = getattr(defaults, prefix + '_location')
+    return {'channel': channel.pk if channel.active and channel.company_id == owner else None,
+            'location': location.pk if location.active else None}
 
 
 @transaction.atomic
 def save_review_defaults(*, actor, data):
     from apps.accounts.access import master
     from .models import ReviewDefaults
-    master(actor); domain_lock()
-    obj = ReviewDefaults.objects.select_for_update().filter(pk=1).first() or ReviewDefaults(pk=1)
+    from .bling import connection_owner
+    master(actor)
+    company_id = connection_owner(actor)
+    if company_id == 2:
+        from apps.sales.tax_access import require_agro_configuration
+        require_agro_configuration(actor, 'core.review_bling')
+    domain_lock()
+    obj = ReviewDefaults.objects.select_for_update().filter(pk=company_id).first() or ReviewDefaults(pk=company_id)
     fields = ['full_store', 'full_channel', 'full_location', 'default_channel', 'default_location']
     before = {f: str(getattr(obj, f + '_id' if f != 'full_store' else f)) for f in fields}
     for name in fields:
@@ -194,7 +215,7 @@ def save_review_defaults(*, actor, data):
         if name != 'full_store':
             value.refresh_from_db()
             if not value.active: raise ValidationError('Canal ou estoque inativo. Reabra a configuração.')
-            if name in ('full_channel', 'default_channel') and value.company_id != 1:
+            if name in ('full_channel', 'default_channel') and value.company_id != company_id:
                 raise ValidationError('Canal de outra empresa. Reabra a configuração.')
         setattr(obj, name, value)
     obj.full_clean(); obj.save()

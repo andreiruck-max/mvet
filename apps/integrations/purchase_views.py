@@ -27,11 +27,12 @@ def queue(request):
     issues = PurchaseImportIssue.objects.filter(connection__company_id=company_id).order_by('-updated_at')
     state=request.GET.get('status','pending')
     page=Paginator(rows,50).get_page(request.GET.get('page'))
+    bulk_context = bulk.context(request.user, 'PURCHASE', rows, page)
     if company_id == 2:
         return render(request, 'integrations/company_queue.html', {
+            **bulk_context, 'runs': ImportRun.objects.filter(connection__company_id=2, kind='PURCHASE')[:10],
             'page': page, 'issues': issues, 'kind': 'compra', 'title': 'Notas de compra', 'query_form': PurchaseQueryForm(),
             'query_url': 'bling_purchase_query', 'queue_url': 'bling_purchase_queue'})
-    bulk_context=bulk.context(request.user,'PURCHASE',rows,page)
     return render(request, 'integrations/purchase_queue.html', dict(page=page, issues=issues, **bulk_context,
         query_form=PurchaseQueryForm(), state=state, runs=ImportRun.objects.filter(connection__company_id=company_id, kind='PURCHASE')[:10], connection=BlingConnection.objects.filter(company_id=company_id).first()))
 

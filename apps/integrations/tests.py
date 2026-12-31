@@ -284,6 +284,27 @@ class AdapterTests(Fixture, TestCase):
             self.assertEqual(remote.call_args.kwargs['token'], 'agro-only')
             bling.read('/nfe')
             self.assertEqual(remote.call_args.kwargs['token'], 'synthetic-access')
+        with self.settings(BLING_AGRO_CLIENT_ID='synthetic-id'), patch.object(bling, 'request_json') as remote:
+            with self.assertRaises(bling.BlingError):
+                bling.read('/nfe', company_id=2)
+            remote.assert_not_called()
+        original = self.connection.tokens
+        BlingConnection.objects.filter(pk=agro.pk).update(expires_at=timezone.now()-timedelta(minutes=1))
+        rotated = dict(tokens, access_token='new-agro', refresh_token='rotated-agro')
+        with patch.object(bling, 'request_json', side_effect=[rotated, {'data': []}]) as remote:
+            bling.read('/nfe', company_id=2)
+            refresh, fetch = remote.call_args_list
+            self.assertEqual(refresh.kwargs, {'company_id': 2, 'form': {
+                'grant_type': 'refresh_token', 'refresh_token': 'refresh-agro'}})
+            self.assertEqual(fetch.kwargs, {'company_id': 2, 'token': 'new-agro'})
+        self.connection.refresh_from_db()
+        self.assertEqual(self.connection.tokens, original)
+        Company.objects.filter(pk=2).update(cnpj='12345678000399')
+        with patch.object(bling, 'request_json') as remote:
+            with self.assertRaises(bling.BlingError):
+                bling.read('/nfe', company_id=2)
+            remote.assert_not_called()
+        Company.objects.filter(pk=2).update(cnpj=agro.issuer)
         self.client.post(reverse('bling_disconnect'), {'bling_company': '2'})
         agro.refresh_from_db()
         self.connection.refresh_from_db()

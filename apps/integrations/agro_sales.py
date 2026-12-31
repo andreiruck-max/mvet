@@ -41,13 +41,24 @@ class PreparationForm(forms.Form):
         self.fields['tax_rule'].queryset = TaxRule.objects.filter(
             company_id=2, active=True, starts_on__lte=day).filter(Q(ends_on=None) | Q(ends_on__gte=day))
         self.saved = invoice.review_overrides.get('agro_sale', {})
-        self.stale = bool(self.saved and self.saved['fingerprint'] != invoice.fingerprint)
+        outdated = self.saved and self.saved['fingerprint'] != invoice.fingerprint
+        self.outdated = bool(outdated)
+        self.stale = bool(outdated or self.saved.get('review_required'))
         self.initial = dict(revision=invoice.revision, tax_rule=suggested_rule(day, company_id=2),
                             discount=Decimal(invoice.source.get('discount', '0')),
-                            shipping_received=Decimal(invoice.source['freight']))
-        if self.saved and not self.stale:
+                            shipping_received=Decimal(invoice.source['freight']),
+                            shipping_paid=Decimal(invoice.source['freight']), fees=Decimal(0), difal=Decimal(0))
+        self.initial.update(services.review_routing(invoice))
+        for key in ('location', 'channel'):
+            if key in invoice.review_overrides:
+                self.initial[key] = invoice.review_overrides[key]
+        if self.saved and not outdated:
             for key, value in self.saved['fields'].items():
                 self.initial[key] = Decimal(value) if value is not None and isinstance(self.fields[key], forms.DecimalField) else value
+
+        # A batch edit supersedes only the selected fields of an existing preparation.
+        if not outdated:
+            self.initial.update(self.saved.get('review_required', {}))
 
     def clean(self):
         from apps.commissions.agro_forms import check_choice
@@ -113,7 +124,7 @@ def prepare(*, actor, invoice_id, data, confirm=False):
         return None
     invoice.review_overrides = {**invoice.review_overrides, 'agro_sale': saved}
     invoice.revision += 1
-    invoice.save()
+    invoice.save(update_fields=['review_overrides', 'revision'])
     audit(actor, invoice, 'bling_prepare_agro_sale', form.saved, saved)
     return None
 
@@ -150,7 +161,7 @@ def _confirm(actor, invoice, sale, products, values):
     invoice.approved_source = source
     invoice.status = 'IMPORTED'
     invoice.revision += 1
-    invoice.save()
+    invoice.save(update_fields=['sale', 'approved_source', 'status', 'revision'])
     audit(actor, invoice, 'bling_approve', after={
         'company_id': 2, 'sale': sale.pk, 'fingerprint': invoice.fingerprint,
         'purpose_missing': not bool(source.get('purpose')), 'purpose_reviewed': True,

@@ -63,7 +63,11 @@ class BulkTests(Fixture,TestCase):
         data=dict(selection=selection,action='ignore',reason='Organizar',preview='1')
         response=self.client.post(url,data);self.assertContains(response,'Aplicar nas 1 notas')
         self.sale.refresh_from_db();self.assertEqual(self.sale.status,'PENDING')
-        data.pop('preview');data['apply']='1';self.assertEqual(self.client.post(url,data).status_code,302)
+        data.pop('preview')
+        data['apply'] = '1'
+        self.assertContains(self.client.post(url, data), 'Prévia inválida')
+        data['confirmation'] = response.context['confirmation']
+        self.assertEqual(self.client.post(url, data).status_code, 302)
         self.sale.refresh_from_db();self.assertEqual(self.sale.status,'IGNORED')
     def test_cannot_inject_arbitrary_review_fields_or_cross_user_token(self):
         with self.assertRaises(ValidationError):bulk.decode(self.operator,'SALE',bulk.token(self.actor,'SALE',[(self.sale.pk,1)]))
