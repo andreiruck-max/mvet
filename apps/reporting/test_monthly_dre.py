@@ -10,9 +10,11 @@ from .tests import ReportingFixture
 class CalendarColumnsTests(SimpleTestCase):
     def test_clips_partial_months_across_year_and_preserves_channel(self):
         data = dict(start=date(2025,12,20), end=date(2026,2,3), channel=object())
-        def report(period):
+        def report(period, *, company_id, docs):
+            self.assertEqual((company_id, docs), (1, {}))
             return {'provisional': False, 'days': (period['end']-period['start']).days+1}
-        def lines(r, d, master):
+        def lines(r, d, master, *, company_id):
+            self.assertEqual(company_id, 1)
             return [{'label':'Total','value':Decimal(r['days']), 'url':None}]
         with patch('apps.reporting.drilldown.selectors.dre', side_effect=report) as query, patch('apps.reporting.drilldown.lines', side_effect=lines):
             total, columns, rows = monthly_lines(data)

@@ -13,6 +13,7 @@ from datetime import date
 from apps.accounts.access import master
 from . import editing, bulk
 from django.shortcuts import get_object_or_404, render, redirect
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST, require_GET
 from .models import Expense, ChartOfAccount, ClassificationRule
 from . import forms, services, selectors
@@ -45,7 +46,7 @@ def form_error(form,exc):
 def expense_list(request):
     check_read(request.user);form=forms.FilterForm(selectors.list_filters(request.GET))
     rows=selectors.ledger(form.cleaned_data) if form.is_valid() else []
-    return render(request,'expenses/list.html',{'today':timezone.localdate(),'can_bulk':all(request.user.has_perm(p) for p in ['core.operate_expenses','core.operate_finance','core.pay_titles']),'form':form,'summary':selectors.ledger_summary(rows) if request.user.has_perm('core.view_expense_reports') else None,'page':Paginator(rows,30).get_page(request.GET.get('page'))})
+    return render(request,'expenses/list.html',{'export_query':selectors.export_query(request.GET, 1),'today':timezone.localdate(),'can_bulk':all(request.user.has_perm(p) for p in ['core.operate_expenses','core.operate_finance','core.pay_titles']),'form':form,'summary':selectors.ledger_summary(rows) if request.user.has_perm('core.view_expense_reports') else None,'page':Paginator(rows,30).get_page(request.GET.get('page'))})
 
 
 @login_required
@@ -136,21 +137,41 @@ def configuration_edit(request,kind,pk=None,company_id=1):
     return render(request,'expenses/form.html',{'agro':company_id == 2,'title':'Categoria do plano de contas' if kind=='category' else 'Regra de classificação','form':form,'button':'Salvar configuração','help':'Códigos: 04, 04.01, 04.01.01. Categorias agrupadoras não recebem lançamentos. Regras seguem prioridade crescente e, em empate, ordem de cadastro; seleção manual prevalece.'})
 
 
+def accrual_projection(request):
+    from apps.reporting.dashboard_scope import dashboard_company
+    owner = dashboard_company(request.user)
+    services.require_owner(request.user, owner, 'core.view_expense_reports')
+    query = request.GET or {'period': 'month', 'status': 'active'}
+    form = (forms.AgroExpenseFilter if owner == 2 else forms.FilterForm)(query)
+    groups, totals = [], {}
+    if form.is_valid():
+        groups, totals = selectors.expense_report(form.cleaned_data, company_id=owner)
+    return owner, form, groups, totals
+
+
 @login_required
-@permission_required('core.view_expense_reports',raise_exception=True)
+@permission_required('core.view_expense_reports', raise_exception=True)
+@require_GET
+@never_cache
 def report(request):
-    form=forms.FilterForm(request.GET or {'period':'month','status':'active'});groups=[];totals={}
-    if form.is_valid():groups,totals=selectors.expense_report(form.cleaned_data)
-    return render(request,'expenses/report.html',{'form':form,'groups':groups,'totals':totals})
+    owner, form, groups, totals = accrual_projection(request)
+    return render(request, 'expenses/report.html', dict(
+        form=form, groups=groups, totals=totals, agro=owner == 2,
+        ledger_url='agro_expenses' if owner == 2 else 'expenses',
+        export_query=selectors.export_query(request.GET, owner, accrual=True)),
+        status=400 if form.errors else 200)
 
 
 @login_required
-@permission_required('core.view_expense_reports',raise_exception=True)
+@permission_required('core.view_expense_reports', raise_exception=True)
+@require_GET
+@never_cache
 def report_api(request):
-    form=forms.FilterForm(request.GET)
-    if not form.is_valid():return JsonResponse({'errors':form.errors.get_json_data()},status=400)
-    groups,totals=selectors.expense_report(form.cleaned_data)
-    return JsonResponse({'categories':[{**r,'amount':str(r['amount'])} for r in groups],'totals':{k:str(v) for k,v in totals.items()}})
+    _, form, groups, totals = accrual_projection(request)
+    if form.errors:
+        return JsonResponse({'errors':form.errors.get_json_data()}, status=400)
+    return JsonResponse({'categories':[{**r,'amount':str(r['amount'])} for r in groups],
+                         'totals':{k:str(v) for k,v in totals.items()}})
 
 
 @login_required
@@ -343,5 +364,6 @@ def agro_expenses(request):
         'form': form, 'page': Paginator(rows, 40).get_page(request.GET.get('page')),
         'can_bulk': request.user.has_perms(['core.operate_expenses', 'core.view_finance',
                                             'core.operate_finance', 'core.pay_titles']),
+        'export_query': selectors.export_query(request.GET, 2),
         'amount': summary['total'], 'paid': summary['settled'], 'pending': summary['pending'],
         'summary': summary})

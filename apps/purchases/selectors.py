@@ -15,10 +15,14 @@ def purchases(data, *, company_id=1):
     return filter_purchases(data, owned_purchases(company_id=company_id), current_installments(company_id=company_id))
 
 
-def agro_purchases(data):
-    terms = PurchaseInstallment.objects.filter(company_id=2, purchase__company_id=2).filter(
+def agro_installments():
+    return PurchaseInstallment.objects.filter(company_id=2, purchase__company_id=2).filter(
         Q(financial_title__isnull=True) | Q(financial_title__company_id=2)
     ).annotate(current_due_date=Coalesce('financial_title__due_date', 'due_date'))
+
+
+def agro_purchases(data):
+    terms = agro_installments()
     return filter_purchases(data, Purchase.objects.filter(company_id=2), terms), terms
 
 

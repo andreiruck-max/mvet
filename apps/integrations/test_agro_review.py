@@ -2012,3 +2012,18 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertContains(self.client.post(url, dict(edit, preview='1')), 'outra compradora')
         self.buy.refresh_from_db()
         self.assertFalse(self.buy.review_overrides or Purchase.objects.exists())
+
+    def test_agro_dre_mixed_purchase_only_consumption_in_sources(self):
+        url, data = self.consumption()
+        self.client.post(url, data)
+        order = Purchase.objects.get()
+        self.buy.refresh_from_db()
+        self.client.post(url, dict(data, action='confirm', revision=self.buy.revision, purchase_revision=order.revision))
+        page = self.client.get(reverse('agro_dre'), dict(start=self.buy.issued_on, end=self.buy.issued_on))
+        group, = page.context['report']['groups']
+        detail = self.client.get(group['url'])
+        row, = detail.context['page']
+        self.assertEqual((row['amount'], detail.context['total']), (50, 50))
+        self.assertEqual(row['url'], reverse('agro_purchase_detail', args=[order.pk]))
+        self.assertEqual(self.client.get(row['url']).status_code, 200)
+        self.assertEqual(self.client.get(page.context['lines'][-1]['url']).context['total'], -50)

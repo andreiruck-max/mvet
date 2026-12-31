@@ -5,10 +5,13 @@ OPTIONAL=[('discount','Desconto'),('shipping_received','Frete recebido'),('reven
           ('shipping_paid','Frete pago'),('fees','Taxas'),('extra_costs_total','Extras / MDR'),
           ('difal','DIFAL'),('commission','Comissão'),('other_costs','Outros custos')]
 
-def columns(user,rows):
+def columns(user,rows,*,company_id=1):
     present=rows.aggregate(**{key:Count('pk',filter=~Q(**{key:0})) for key,_ in OPTIONAL})
     result=[('revenue','Receita')]
-    if user.has_perm('core.view_costs'):result.append(('cmv','CMV histórico'))
+    if user.has_perm('core.view_costs'):
+        result.append(('cmv','CMV histórico'))
+    elif company_id == 2:
+        present['commission'] = 0
     result += [(key,label) for key,label in OPTIONAL if present[key]]
     result.append(('tax_amount','Imposto'))
     if user.has_perm('core.view_margins'):result += [('contribution','Contribuição'),('margin','Margem')]

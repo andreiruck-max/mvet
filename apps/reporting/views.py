@@ -67,18 +67,28 @@ def dashboard(request):
 @login_required
 @permission_required('core.view_sales_report',raise_exception=True)
 @require_GET
+@never_cache
 @transaction.atomic
 def sales_sheet(request):
-    domain_lock();form,d=bind(request,forms.SalesForm);ctx={'form':form}
+    domain_lock()
+    owner = dashboard_company(request.user)
+    form, d = bind(request, forms.SalesForm, company_id=owner)
+    ctx = {'form': form, 'agro': owner == 2}
     if d:
+        params = form.data.copy()
+        params.pop('page', None)
+        params.pop('scope', None)
+        params['period'] = ''
+        params['report_owner'] = str(owner)
+        ctx['export_query'] = params.urlencode() if hasattr(params, 'urlencode') else urlencode(params)
         # Company cards describe the period, independently of the selected channel/NF.
         company_data = {**d, 'channel': None, 'q': '', 'status': 'CONFIRMED'}
-        ctx['company_totals'] = metrics_for(request.user, selectors.sales_summary(selectors.sale_rows(company_data)))
+        ctx['company_totals'] = metrics_for(request.user, selectors.sales_summary(selectors.sale_rows(company_data, company_id=owner)))
         from apps.sales.models import SalesChannel
-        channel_values = {row['id']:row for row in selectors.channel_summary(company_data)}
-        ctx['channels'] = [metrics_for(request.user, channel_values.get(channel.pk, dict(id=channel.pk,name=channel.name,**selectors.metrics({})))) for channel in SalesChannel.objects.filter(company_id=1,active=True)]
+        channel_values = {row['id']:row for row in selectors.channel_summary(company_data, company_id=owner)}
+        ctx['channels'] = [metrics_for(request.user, channel_values.get(channel.pk, dict(id=channel.pk,name=channel.name,**selectors.metrics({})))) for channel in SalesChannel.objects.filter(company_id=owner,active=True)]
         ctx['channels'].sort(key=lambda row: (-row['revenue'], row['name'].casefold()))
-        rows = selectors.sale_rows(d).order_by(
+        rows = selectors.sale_rows(d, company_id=owner).order_by(
             'channel__name', 'channel_id', d.get('sort') or 'date',
             'invoice_length', 'invoice_number', 'invoice_series', 'pk').prefetch_related('items__product')
         page = Paginator(rows, 50).get_page(request.GET.get('page'))
@@ -90,46 +100,73 @@ def sales_sheet(request):
                                'totals': metrics_for(request.user, selectors.sales_summary(channel_rows))})
             groups[-1]['rows'].append(sale)
         from .sales_sheet import columns, decorate
-        cols=columns(request.user,rows);decorate(groups,cols,rows)
+        cols=columns(request.user,rows,company_id=owner);decorate(groups,cols,rows)
         ctx.update(page=page, groups=groups, columns=cols, totals=metrics_for(request.user, selectors.sales_summary(rows)))
     return render(request,'reporting/sales.html',ctx,status=200 if d else 400)
 
 @login_required
 @permission_required('core.view_dre',raise_exception=True)
 @require_GET
+@never_cache
 @transaction.atomic
 def dre(request):
-    domain_lock();form,d=bind(request,forms.PeriodForm)
     from .drilldown import monthly_lines
-    report, months, rows = monthly_lines(d, request.user.is_superuser) if d else (None, [], [])
-    return render(request,'reporting/dre.html',{'form':form,'report':report,'range':d,'lines':rows,'months':months},status=200 if d else 400)
+    owner = dashboard_company(request.user)
+    domain_lock()
+    form, d = bind(request, forms.DashboardPeriodForm, company_id=owner)
+    report, months, rows = monthly_lines(d, request.user.is_superuser, company_id=owner) if d else (None, [], [])
+    ctx = dict(form=form, report=report, range=d, lines=rows, months=months, agro=owner == 2,
+               columns=[('MVet Agro', report)] if owner == 2 and report else [])
+    if d:
+        ctx['export_query'] = links(d) + '&report_owner=' + str(owner)
+        if d.get('channel'):
+            ctx['export_query'] += '&channel=' + str(d['channel'].pk)
+    return render(request, 'reporting/dre.html', ctx, status=200 if d else 400)
 
 @login_required
 @require_GET
+@never_cache
 @transaction.atomic
 def dre_sources(request):
     from apps.accounts.access import master
     from .drilldown import sources
-    master(request.user);domain_lock()
-    form,d=bind(request,forms.PeriodForm)
-    ctx={'form':form}
+    master(request.user)
+    owner = dashboard_company(request.user)
+    agro = owner == 2
+    domain_lock()
+    form, d = bind(request, forms.DashboardPeriodForm, company_id=owner)
+    ctx = dict(form=form, agro=agro)
     if d:
-        spec,rows,total=sources(request.GET.get('source',''),d)
-        back_params={'start':d['start'].isoformat(),'end':d['end'].isoformat()}
-        if d.get('channel'):back_params['channel']=d['channel'].pk
-        path=(spec.get('snapshot') or {}).get('path',[])
-        new_expense=reverse('expense_new')+('?' + urlencode({'category':path[-1]['id']}) if path else '')
-        ctx.update(label=spec['label'],page=Paginator(rows,50).get_page(request.GET.get('page')),total=total,range=d,back=reverse('dre')+'?'+urlencode(back_params),new_expense=new_expense)
+        spec, rows, total = sources(request.GET.get('source', ''), d, company_id=owner)
+        back_params = {'start': d['start'].isoformat(), 'end': d['end'].isoformat()}
+        if d.get('channel'):
+            back_params['channel'] = d['channel'].pk
+        path = (spec.get('snapshot') or {}).get('path', [])
+        new_expense = reverse('agro_expense_new' if agro else 'expense_new')
+        if path:
+            new_expense += '?' + urlencode({'category': path[-1]['id']})
+        ctx.update(label=spec['label'], page=Paginator(rows, 50).get_page(request.GET.get('page')),
+                   total=total, range=d, new_expense=new_expense,
+                   back=reverse('agro_dre' if agro else 'dre')+'?'+urlencode(back_params))
     return render(request,'reporting/dre_sources.html',ctx,status=200 if d else 400)
 
 @login_required
 @permission_required('core.view_finance',raise_exception=True)
 @require_GET
+@never_cache
 @transaction.atomic
 def purchase_payables(request):
-    domain_lock();form=forms.PayablesForm(request.GET or {'period':'future','status':'all'});d=form.cleaned_data if form.is_valid() else None;ctx={'form':form}
+    domain_lock()
+    owner = dashboard_company(request.user)
+    params = request.GET.copy()
+    params.pop('page', None)
+    form = forms.PayablesForm(params or {'period':'future', 'status':'all'})
+    d = form.cleaned_data if form.is_valid() else None
+    ctx = {'form': form, 'agro': owner == 2}
     if d:
-        rows=selectors.payables(d)
+        params['report_owner'] = str(owner)
+        ctx['export_query'] = params.urlencode()
+        rows=selectors.payables(d, company_id=owner)
         months,suppliers=selectors.payable_groups(rows)
         rows=rows.prefetch_related('purchase_installment__purchase__items','purchase_installment__purchase__installments')
         ctx.update(page=Paginator(rows,50).get_page(request.GET.get('page')),totals=selectors.payable_totals(rows),months=months,suppliers=suppliers)
@@ -150,11 +187,15 @@ def dashboard_api(request):
 @login_required
 @permission_required('core.view_dre',raise_exception=True)
 @require_GET
+@never_cache
 @transaction.atomic
 def dre_api(request):
-    domain_lock();form,d=bind(request,forms.PeriodForm)
-    if not d:return JsonResponse({'errors':form.errors.get_json_data()},status=400)
-    return JsonResponse(selectors.dre(d))
+    owner = dashboard_company(request.user)
+    domain_lock()
+    form, data = bind(request, forms.DashboardPeriodForm, company_id=owner)
+    if not data:
+        return JsonResponse({'errors': form.errors.get_json_data()}, status=400)
+    return JsonResponse(selectors.dre(data, company_id=owner))
 
 
 @login_required

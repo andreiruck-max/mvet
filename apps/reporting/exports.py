@@ -17,19 +17,22 @@ def export(request, kind, format):
     category={'cash':'finance','titles':'finance','payables':'purchases'}.get(kind,kind)
     if category not in ['sales','stock','purchases','finance','expenses','dre','dashboard'] or format not in ['xlsx','pdf']:raise Http404
     require(request.user,'core.export_'+category)
+    from .dashboard_scope import dashboard_company
+    owner = dashboard_company(request.user) if kind in ('dashboard', 'purchases', 'stock', 'dre', 'expenses', 'payables', 'sales') else 1
+    if kind in ('dre', 'expenses', 'payables', 'sales') and 'report_owner' in request.GET and request.GET.getlist('report_owner') != [str(owner)]:
+        return HttpResponse('A empresa mudou. Reabra o relatório antes de exportar.', status=409)
     try:
         # Materialize a consistent projection, then release the write mutex.
         # Rendering large files must not block sales and payments.
         with transaction.atomic():
             domain_lock()
             dataset=build(kind,request.user,request.GET)
-            from .dashboard_scope import dashboard_company
-            company=Company.objects.get(pk=dashboard_company(request.user) if kind in ('dashboard', 'purchases', 'stock') else 1)
+            company=Company.objects.get(pk=owner)
         if format=='pdf' and len(dataset.rows)>2000:
             raise ValidationError('PDF limitado a 2.000 registros. Reduza os filtros ou exporte Excel; nenhum registro foi omitido.')
     except ValidationError as error:return HttpResponseBadRequest('; '.join(error.messages))
     label, brand = company.name, None
-    if kind == 'dashboard' or (kind in ('purchases', 'stock') and company.pk == 2):
+    if kind in ('dashboard', 'dre', 'expenses', 'payables', 'sales') or (kind in ('purchases', 'stock') and company.pk == 2):
         label = ' · '.join(filter(None, [company.name, company.cnpj]))
         brand = '#14532D' if company.pk == 2 else '#1B1C4A'
     content=(xlsx if format=='xlsx' else pdf)(dataset,label,brand=brand)

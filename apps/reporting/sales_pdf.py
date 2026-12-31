@@ -3,8 +3,8 @@ from reportlab.platypus import Spacer
 from .pdf_layout import Report, p, fmt, table, BODY, NUMBER, SMALL, HEADER, HEADER_NUMBER, HEADING, SECTION
 
 
-def render(dataset, company):
-    report = Report('Relatório de vendas', company)
+def render(dataset, company, *, brand=None):
+    report = Report('Relatório de vendas', company, brand=brand)
     width = report.width
     margins = 'contribution' in dataset.totals
     costs = 'cmv' in dataset.totals
@@ -14,7 +14,7 @@ def render(dataset, company):
     summary = [[p('Canal', HEADER)] + [p(labels[key], HEADER_NUMBER) for key in keys]]
     for name, totals in [('Total da empresa', dataset.totals)] + [(g.notes, g.totals) for g in dataset.groups]:
         summary.append([p(name)] + [p(totals.get(key), NUMBER) for key in keys])
-    story += [table(summary, [width*.32] + [width*.68/len(keys)]*len(keys), repeat=2), Spacer(1, 8),
+    story += [table(summary, [width*.32] + [width*.68/len(keys)]*len(keys), repeat=2, brand=brand), Spacer(1, 8),
               p('Totais somente de vendas confirmadas. Rascunhos e cancelamentos ficam identificados e não compõem os totais.', SMALL)]
     for group in dataset.groups:
         intro_start = len(story)
@@ -55,5 +55,5 @@ def render(dataset, company):
         for item in story[intro_start:]:
             item.keepWithNext = True
         number_widths = [82 if key == 'Margem de contribuição' else 65 for key in financial]
-        story.append(table(data, [90, width-90-sum(number_widths)] + number_widths, repeat=2))
+        story.append(table(data, [90, width-90-sum(number_widths)] + number_widths, repeat=2, brand=brand))
     return report.build(story)

@@ -467,3 +467,41 @@ class ManualPurchaseTests(Fixture, TestCase):
         primary = self.client.get(reverse('supplier_detail',args=[self.supplier.pk]))
         self.assertContains(primary,self.supplier.notes)
         self.assertNotContains(primary,data['text'])
+
+    def test_agro_payables_filters_current_schedule_and_files(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        self.create()
+        self.assertRedirects(self.post('direct'), self.detail)
+        first, second = FinancialTitle.objects.filter(company_id=2).order_by('pk')
+        detail = reverse('agro_payment', args=[first.pk])
+        day = self.date + timedelta(days=32)
+        self.assertRedirects(self.client.post(reverse('agro_schedule', args=[first.pk]),
+            dict(company='2', revision=first.revision, due_date=day)), detail)
+        url = reverse('purchase_payables')
+        period = dict(start=day, end=day, supplier=self.supplier.pk)
+        response = self.client.get(url, period)
+        self.assertContains(response, detail)
+        self.assertContains(response, self.detail)
+        self.assertNotContains(response, reverse('agro_payment', args=[second.pk]))
+        self.assertEqual(response.context['totals']['commitment'], 30)
+        self.assertEqual(response.context['months'][0]['pending'], 30)
+        self.assertEqual(response.context['suppliers'][0]['pending'], 30)
+        self.assertEqual(self.client.get(url, {'period':'all'}).context['totals']['pending'], 50)
+        query = response.context['export_query']
+        file = reverse('report_export', args=['payables', 'xlsx']) + '?' + query
+        with ZipFile(BytesIO(self.client.get(file).content)) as book:
+            sheet = book.read('xl/worksheets/sheet1.xml')
+            self.assertIn(b'NF-AGRO', sheet)
+            self.assertIn(b'12345678000299', sheet)
+            self.assertIn(b'1/2', sheet)
+            self.assertNotIn(b'2/2', sheet)
+            self.assertIn(b'Compromissos', book.read('xl/worksheets/sheet2.xml'))
+        pdf = reverse('report_export', args=['payables', 'pdf'])
+        self.assertTrue(self.client.get(pdf, period).content.startswith(b'%PDF'))
+        self.select('1')
+        self.assertNotContains(self.client.get(url, period), 'NF-AGRO')
+        self.assertEqual(self.client.get(file).status_code, 409)
+        self.select('group')
+        self.assertEqual(self.client.get(url, period).status_code, 403)
+        self.assertEqual(self.client.get(file).status_code, 403)

@@ -3,6 +3,7 @@
 {% block content %}
 <div class="page-heading"><h1>Compras da Agro</h1>
 {% if perms.core.operate_purchases %}<a class="button primary" href="{% url 'agro_purchase_new' %}">Nova compra manual</a>{% endif %}</div>
+{% if perms.core.view_finance %}<a href="{% url 'purchase_payables' %}">Compras a pagar</a>{% endif %}
 {% if perms.core.view_purchase_reports %}{% include 'reporting/export_buttons.html' with kind='purchases' allowed=perms.core.export_purchases %}{% endif %}
 <form method="get" class="panel filters">{{ form.as_div }}<button>Filtrar</button>
 <a href="{% url 'agro_purchases' %}">Limpar</a></form>

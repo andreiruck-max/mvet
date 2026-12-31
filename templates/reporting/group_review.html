@@ -5,7 +5,7 @@
 <p>Registre o tributo próprio da fornecedora conforme a apuração da nota, inclusive quando for zero. Não repita valores já lançados como despesa. A conferência não emite nota, movimenta estoque ou gera títulos.</p>
 {% if docs != None %}
 <section class="panel"><h2>Fornecimentos ativos · todas as datas</h2>
-{% for doc in docs %}<details><summary>{{ doc.day|date:"d/m/Y" }} · NF {{ doc.number }}/{{ doc.series }} · R$ {{ doc.amount|floatformat:2 }} · {% if doc.tax == None %}Imposto pendente{% else %}Imposto R$ {{ doc.tax|floatformat:2 }}{% endif %}</summary>
+{% for doc in docs %}<details id="nf-{{ doc.key }}"><summary>{{ doc.day|date:"d/m/Y" }} · NF {{ doc.number }}/{{ doc.series }} · R$ {{ doc.amount|floatformat:2 }} · {% if doc.tax == None %}Imposto pendente{% else %}Imposto R$ {{ doc.tax|floatformat:2 }}{% endif %}</summary>
 <p>Chave {{ doc.key }} · Custo de saída R$ {{ doc.cost|floatformat:6 }}</p>
 {% if doc.complete %}
 <form method="post">{% csrf_token %}

@@ -4,6 +4,7 @@
 <a href="{% url 'company_context' %}">Voltar às empresas</a>
 <h1>Despesas · MVet Agro</h1>
 <nav>
+{% if perms.core.view_expense_reports %}<a href="{% url 'expense_report' %}">Relatório por competência</a>{% endif %}
 {% if perms.core.operate_expenses %}<a class="button primary" href="{% url 'agro_expense_new' %}">Nova despesa</a>{% endif %}
 {% if perms.core.manage_expense_rules %}<a href="{% url 'agro_chart' %}">Plano de contas e regras</a>{% endif %}
 {% if perms.core.view_finance %}<a href="{% url 'company_payables' %}">Contas a pagar</a>{% endif %}
@@ -14,6 +15,7 @@
 <button>Filtrar despesas</button> <a href="{% url 'agro_expenses' %}">Limpar</a>
 </form>
 {% if not form.errors %}
+{% if perms.core.view_expense_reports %}{% include 'reporting/export_buttons.html' with kind='expenses' allowed=perms.core.export_expenses %}{% endif %}
 <section class="panel">
 <p>Despesas <strong>R$ {{ amount|floatformat:2 }}</strong> · Principal baixado <strong>R$ {{ paid|floatformat:2 }}</strong> · Pendente <strong>R$ {{ pending|floatformat:2 }}</strong></p>
 {% if summary.overdue %}<p>Do saldo pendente, R$ {{ summary.overdue|floatformat:2 }} estão vencidos.</p>{% endif %}

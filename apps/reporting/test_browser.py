@@ -271,3 +271,29 @@ class ReportingBrowser(ReportingFixture,StaticLiveServerTestCase):
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),390)
             page.screenshot(path='artifacts/evolution-mobile.png',full_page=True)
             browser.close()
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_agro_dre_navigation_and_back(self):
+        from apps.core.models import Company
+        from apps.sales.models import SalesChannel
+        from playwright.sync_api import sync_playwright
+        Company.objects.update_or_create(pk=2, defaults={'cnpj':'12345678000299', 'active':True})
+        channel = SalesChannel.objects.create(name='Loja Agro', company_id=2)
+        client = Client()
+        client.force_login(self.actor)
+        session = client.session
+        session['company_selection'] = '2'
+        session.save()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context(viewport={'width':1280,'height':900}, locale='pt-BR')
+            context.add_cookies([{'name':'sessionid','value':client.cookies['sessionid'].value,'url':self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('agro_dre') + '?period=month&channel=' + str(channel.pk))
+            page.locator('.dre-table').first.get_by_role('link', name='Receita operacional', exact=True).click()
+            page.get_by_role('heading', name='Lançamentos da DRE · Receita operacional · MVet Agro').wait_for()
+            page.get_by_role('link', name='Voltar à DRE', exact=True).click()
+            self.assertEqual(page.locator('#id_channel').input_value(), str(channel.pk))
+            self.assertEqual(page.locator('#id_channel option[value="'+str(self.channel.pk)+'"]').count(), 0)
+            self.assertIn('report_owner=2', page.get_by_role('link', name='Exportar Excel', exact=True).get_attribute('href'))
+            browser.close()

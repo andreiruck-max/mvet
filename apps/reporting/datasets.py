@@ -34,6 +34,9 @@ def metrics_for(user, metrics):
     keys = ['name', 'id', 'count', 'products_amount', 'discount', 'shipping_received', 'revenue_adjustment', 'revenue', 'ticket']
     if user.has_perm('core.view_costs'): keys += ['cmv']
     if user.has_perm('core.view_margins'): keys += ['before_tax', 'contribution', 'margin', 'shipping_paid', 'fees', 'extra_costs_total', 'tax_amount', 'difal', 'commission', 'other_costs']
+    scope = getattr(user, '_mvet_company_scope', None)
+    if scope and scope.company_ids == (2,) and 'commission' in keys and 'cmv' not in keys:
+        keys.remove('commission')
     return {key: metrics[key] for key in keys if key in metrics}
 
 
@@ -45,8 +48,10 @@ def bound(rows):
 
 def sales_dataset(user, d, *, page_rows=None):
     require(user, 'core.view_sales_report')
-    all_rows=selectors.sale_rows(d)
-    rows = (bound(all_rows) if page_rows is None else page_rows).prefetch_related('items__product')
+    from .dashboard_scope import dashboard_company
+    owner = dashboard_company(user)
+    all_rows = selectors.sale_rows(d, company_id=owner)
+    rows = (bound(all_rows) if page_rows is None else page_rows.filter(company_id=owner)).prefetch_related('items__product')
     costs, margins = user.has_perm('core.view_costs'), user.has_perm('core.view_margins')
     headers = ['DATA','NF','VALOR','DESCONTO','FRETE RECEBIDO','TOTAL','FRETE PAGO','DIF FRETE']
     if costs: headers += ['CMV histórico']
@@ -66,10 +71,18 @@ def sales_dataset(user, d, *, page_rows=None):
         row += ['\n'.join(f'{i.quantity:,.4f}'.replace(',', 'X').replace('.', ',').replace('X', '.') + f' × {i.name_snapshot or i.product.name}' for i in sale.items.all()),sale.invoice_series,str(sale.channel),str(sale.location),sale.get_status_display(),sale.extra_costs_total,sale.difal,sale.commission,sale.other_costs,sale.revenue_adjustment]
         if margins: row += [sale.margin_percent/100 if confirmed and sale.margin_percent is not None else None,sale.margin_label if confirmed else 'Fora do resultado']
         values.append(row)
+    if owner == 2 and not costs:
+        position = headers.index('COMISSÃO')
+        headers.pop(position)
+        for row in values:
+            row.pop(position)
     # Complete rows in each channel; pagination and collapsed HTML sections never apply.
     channel_index=headers.index('CANAL')
     values.sort(key=lambda row: (row[channel_index], row[0], len(str(row[1])), str(row[1])))
-    result=Dataset('Vendas', headers, values, 'Totais incluem somente confirmadas. Valores em R$. CMV inclui correções auditadas; custo original preservado no histórico da venda.', metrics_for(user, selectors.sales_summary(all_rows)))
+    note = 'Totais incluem somente confirmadas. Valores em R$.'
+    if costs:
+        note += ' CMV inclui correções auditadas. Custo original preservado no histórico da venda.'
+    result=Dataset('Vendas', headers, values, note, metrics_for(user, selectors.sales_summary(all_rows)))
     result.groups=[]
     for channel_id, name in all_rows.order_by('channel__name').values_list('channel_id','channel__name').distinct():
         name=name or 'None'
@@ -96,13 +109,23 @@ def build(kind, user, query):
         from .dashboard_scope import dashboard_company
         agro_orders = dashboard_company(user) == 2
     if kind == 'expenses':
+        from .dashboard_scope import dashboard_company
+        from apps.expenses.forms import AgroExpenseFilter
         from apps.expenses.selectors import list_filters
-        query = list_filters(query)
+        company_id = dashboard_company(user)
+        accrual = query.get('accrual') == '1'
+        if company_id == 2:
+            form_class = AgroExpenseFilter
+        if not accrual:
+            query = list_filters(query)
     if form_class:
-        if kind == 'dashboard':
+        if kind in ('dashboard', 'dre'):
             from .dashboard_scope import dashboard_company
             company_id = dashboard_company(user)
             form = forms.DashboardPeriodForm(query or {'period':'month'}, company_id=company_id)
+        elif kind == 'sales':
+            from .dashboard_scope import dashboard_company
+            form = form_class(query or {'period':'month'}, company_id=dashboard_company(user))
         elif agro_orders:
             form = form_class(query)
         else:
@@ -110,7 +133,8 @@ def build(kind, user, query):
         if not form.is_valid(): raise ValidationError('; '.join(f'{key}: {", ".join(errors)}' for key,errors in form.errors.items()))
         d = form.cleaned_data
     if kind == 'sales':
-        if query.get('scope') != 'channel': d['channel'] = None
+        if query.get('scope') != 'channel':
+            d['channel'] = None
         result = sales_dataset(user,d)
     elif kind == 'dashboard':
         rows = [metrics_for(user,x) for x in selectors.channel_summary(d, company_id=company_id)]
@@ -175,12 +199,21 @@ def build(kind, user, query):
     elif kind == 'titles':
         from apps.finance.selectors import titles
         result = Dataset('Contas a pagar e receber',['Tipo','Descrição','Favorecido','Vencimento','Valor','Baixado','Pendente','Situação','Conta prevista','Classificação'],[[t.get_direction_display(),t.description,t.counterparty,t.due_date,t.amount,t.settled,t.remaining,t.display_status,str(t.account or ''),t.get_category_display()] for t in bound(titles(d))])
+    elif kind == 'expenses' and accrual:
+        from apps.expenses.selectors import expense_report
+        groups, totals = expense_report(d, company_id=company_id)
+        labels = {'OPERATING':'Operacional', 'FINANCIAL':'Financeira',
+                  'DEPRECIATION':'Depreciação e amortização', 'NONE':'A classificar'}
+        result = Dataset('Despesas por competência', ['Categoria histórica', 'Natureza', 'Quantidade', 'Valor'],
+            [[g['label'], labels[g['nature']], g['count'], g['amount']] for g in groups],
+            'Despesas registradas por competência, sem cancelamentos.',
+            totals={label: totals[key] for key, label in labels.items()})
     elif kind == 'expenses':
         from apps.expenses.selectors import ledger
         def historical_category(e):
             path=e.category_snapshot.get('path',[])
             return f"{path[-1]['code']} · {path[-1]['name']}" if path else 'A classificar'
-        records = ledger(d)
+        records = ledger(d, company_id=company_id)
         if len(records) > 10000:
             raise ValidationError('O relatório ultrapassa 10.000 registros. Reduza o período ou os filtros.')
         result = Dataset('Despesas',['Competência','Descrição','Favorecido','Categoria','Valor','Vencimento','Situação','Origem','NF / série','Pago','Pendente','Parcelas (rateio da compra)'],
@@ -199,20 +232,31 @@ def build(kind, user, query):
             ids = bound(orders).values('pk')
             rows = terms.filter(purchase_id__in=ids).select_related('purchase__supplier','financial_title').prefetch_related('purchase__items__product','purchase__installments')
         else:
-            rows = current_installments().filter(pk__in=bound(selectors.payables(d)).values('purchase_installment_id')).select_related('purchase__supplier','financial_title').prefetch_related('purchase__items__product','purchase__installments')
+            from .dashboard_scope import dashboard_company
+            from apps.purchases.selectors import agro_installments
+            owner = dashboard_company(user)
+            payable_rows = bound(selectors.payables(d, company_id=owner))
+            commitments = dict(payable_rows.values_list('purchase_installment_id', 'commitment'))
+            terms = agro_installments() if owner == 2 else current_installments()
+            rows = terms.filter(pk__in=commitments).select_related(
+                'purchase__supplier', 'financial_title').prefetch_related('purchase__items__product','purchase__installments')
         result = Dataset('Compras',['DATA COMPRA','NF','FORNECEDOR','PARCELA','VCTO','VALOR','PRODUTOS','SITUAÇÃO','PENDENTE'],[],'Uma linha por parcela; não somar o valor total da compra repetidamente.')
-        commitments=dict(bound(selectors.payables(d)).values_list('purchase_installment_id','commitment')) if kind=='payables' else {}
+        if kind == 'purchases':
+            commitments = {}
         for i in bound(rows).order_by('current_due_date','pk'):
             p=i.purchase; result.rows.append([p.date,p.document,str(p.supplier),f'{i.number}/{len(p.installments.all())}',i.effective_due_date,i.effective_amount,' + '.join(f'{j.quantity} × {j.name_snapshot or j.product.name}' for j in p.items.all()),i.display_status,0 if agro_orders and i.status=='CANCELLED' else commitments.get(i.pk,i.remaining)])
         if kind=='payables':
             result.headers[-1]='COMPROMISSO'
+            totals = selectors.payable_totals(payable_rows)
+            result.totals = {'Compromissos': totals['commitment'], 'Principal': totals['amount'],
+                             'Baixado': totals['paid'], 'Pendente': totals['pending']}
             result.notes+=' Inclui baixas de hoje e futuras; pagamentos anteriores a hoje são retirados dos compromissos.'
         if kind=='purchases':
             for p in orders.filter(installments__isnull=True).prefetch_related('items__product'):
                 result.rows.append([p.date,p.document,str(p.supplier),'Sem parcelas',None,p.total,' + '.join(f'{j.quantity} × {j.name_snapshot or j.product.name}' for j in p.items.all()),p.get_status_display(),None])
             if len(result.rows)>10000: raise ValidationError('Reduza os filtros (máximo 10.000 linhas).')
     else:
-        r=selectors.dre(d);s=r['sales']
+        r=selectors.dre(d, company_id=company_id);s=r['sales']
         data=[('Receita bruta',s['products_amount']),('Descontos',-s['discount']),('Frete recebido',s['shipping_received']),('Ajuste gerencial da receita',s['revenue_adjustment']),('Receita operacional',s['revenue']),('CMV',-s['cmv'])]
         for k,label in [('shipping_paid','Frete pago'),('fees','Taxas'),('extra_costs_total','Extras / MDR'),('tax_amount','Imposto'),('difal','DIFAL'),('commission','Comissão'),('other_costs','Outros custos')]:data.append((label,-s[k]))
         data += [('Margem de contribuição',s['contribution'])]

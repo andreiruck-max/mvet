@@ -38,7 +38,7 @@ def channel_summary(d, *, company_id=1):
     return [{'name':r['channel__name'],'id':r['channel_id'],**metrics(r)} for r in rows.order_by('channel__name')]
 
 def payables(d, *, company_id=1):
-    rows=Title.objects.filter(company_id=company_id,purchase_installment__company_id=company_id,purchase_installment__isnull=False,status='OPEN').select_related('account','purchase_installment__purchase__supplier')
+    rows=Title.objects.filter(company_id=company_id,purchase_installment__company_id=company_id,purchase_installment__purchase__company_id=company_id,status='OPEN').select_related('account','purchase_installment__purchase__supplier')
     if d.get('start'):rows=rows.filter(due_date__gte=d['start'])
     if d.get('end'):rows=rows.filter(due_date__lte=d['end'])
     if d.get('supplier'):rows=rows.filter(purchase_installment__purchase__supplier=d['supplier'])
@@ -52,7 +52,7 @@ def payables(d, *, company_id=1):
     from django.db.models import OuterRef, Subquery, DecimalField, Value, ExpressionWrapper
     from django.db.models.functions import Coalesce
     money=DecimalField(max_digits=18,decimal_places=2)
-    paid_before=Operation.objects.filter(title_id=OuterRef('pk'),kind='SETTLEMENT',status='POSTED',date__lt=timezone.localdate(),reversal__isnull=True).order_by().values('title_id').annotate(v=Sum('principal')).values('v')
+    paid_before=Operation.objects.filter(company_id=company_id,title_id=OuterRef('pk'),kind='SETTLEMENT',status='POSTED',date__lt=timezone.localdate(),reversal__isnull=True).order_by().values('title_id').annotate(v=Sum('principal')).values('v')
     rows=rows.annotate(commitment=ExpressionWrapper(F('amount')-Coalesce(Subquery(paid_before),Value(ZERO),output_field=money),output_field=money))
     return rows.order_by('due_date','pk')
 
@@ -60,16 +60,22 @@ def payable_totals(rows):
     result=rows.aggregate(total_amount=Sum('amount'),paid=Sum('settled'),pending=Sum(F('amount')-F('settled')),commitment_total=Sum('commitment'))
     return dict(commitment=result['commitment_total'] or ZERO,amount=result['total_amount'] or ZERO,paid=result['paid'] or ZERO,pending=result['pending'] or ZERO)
 
+def financial_sources(d, *, company_id):
+    dates = d['start'], d['end']
+    titles = Title.objects.filter(company_id=company_id, status='OPEN', opening=False, source='manual',
+        sale__isnull=True, purchase_installment__isnull=True, expense__isnull=True, date__range=dates)
+    return titles, Operation.objects.filter(company_id=company_id, status='POSTED', date__range=dates)
+
+
 def financial_result(d, *, company_id=1):
     """Manual financial titles accrue on origin date, additional interest when assessed.
     Reversals negate additional interest on their own effective date. Principal
     linked to an expense/sale/purchase is never recognized a second time.
     Abatements are unresolved (may already be marketplace costs), not guessed.
     """
-    titles=Title.objects.filter(company_id=company_id,status='OPEN',opening=False,source='manual',sale__isnull=True,purchase_installment__isnull=True,expense__isnull=True,date__range=(d['start'],d['end']))
+    titles, ops = financial_sources(d, company_id=company_id)
     financial=titles.filter(category='FINANCIAL').aggregate(income=Sum('amount',filter=Q(direction='RECEIVE')),expense=Sum('amount',filter=Q(direction='PAY')))
     income=financial['income'] or ZERO;expense=financial['expense'] or ZERO
-    ops=Operation.objects.filter(company_id=company_id,status='POSTED',date__range=(d['start'],d['end']))
     direct=ops.filter(kind='SETTLEMENT').aggregate(income=Sum('interest',filter=Q(title__direction='RECEIVE')),expense=Sum('interest',filter=Q(title__direction='PAY')),discount=Sum('discount'))
     reversals=ops.filter(kind='REVERSAL',reversal_of__kind='SETTLEMENT').aggregate(income=Sum('reversal_of__interest',filter=Q(reversal_of__title__direction='RECEIVE')),expense=Sum('reversal_of__interest',filter=Q(reversal_of__title__direction='PAY')),discount=Sum('reversal_of__discount'))
     income+=(direct['income'] or ZERO)-(reversals['income'] or ZERO)
@@ -78,6 +84,19 @@ def financial_result(d, *, company_id=1):
     # Gross volume highlights corrections even if different abatements net to zero.
     discounts=(direct['discount'] or ZERO)+(reversals['discount'] or ZERO)
     return dict(income=income,expense=expense,unresolved=unresolved,discounts=discounts)
+
+def dre_variances(d, *, company_id):
+    from apps.inventory.models import StockMovement
+    movements = StockMovement.objects.filter(
+        company_id=company_id, operation__date__range=(d['start'], d['end']),
+        supply_receipt__isnull=True,
+    ).exclude(cost_variance=0)
+    if company_id == 2:
+        # ADR 0122. The sale revision already recognizes this variance (and its reversal).
+        movements = movements.filter(operation__agro_receipt__isnull=True,
+                                     operation__reversal_of__agro_receipt__isnull=True)
+    return movements
+
 
 def dre(d, *, company_id=1, docs=None):
     sales=sales_summary(sale_rows({**d,'status':'CONFIRMED'}, company_id=company_id))
@@ -91,15 +110,7 @@ def dre(d, *, company_id=1, docs=None):
     if internal:
         sales = metrics(sales)
     groups,expenses=expense_report({'start':d['start'],'end':d['end']}, company_id=company_id)
-    from apps.inventory.models import StockMovement
-    movements = StockMovement.objects.filter(
-        company_id=company_id, operation__date__range=(d['start'], d['end']),
-        supply_receipt__isnull=True,
-    ).exclude(cost_variance=0)
-    if company_id == 2:
-        # ADR 0122. The sale revision already recognizes this variance (and its reversal).
-        movements = movements.filter(operation__agro_receipt__isnull=True,
-                                     operation__reversal_of__agro_receipt__isnull=True)
+    movements = dre_variances(d, company_id=company_id)
     variances = movements.aggregate(amount=Sum('cost_variance'), count=Count('pk'))
     if variances['count']:
         groups.append(dict(label='Diferença de custo · estoque negativo',nature='OPERATING',amount=variances['amount'],count=variances['count'],source_kind='inventory'))

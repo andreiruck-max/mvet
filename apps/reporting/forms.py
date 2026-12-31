@@ -25,6 +25,11 @@ class PeriodForm(forms.Form):
         d.update(start=a,end=b);return d
 
 class SalesForm(PeriodForm):
+    def __init__(self, *args, company_id=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if company_id is not None:
+            self.fields['channel'].queryset = SalesChannel.objects.filter(company_id=company_id)
+
     q=forms.CharField(label='NF',required=False)
     status=forms.ChoiceField(label='Situação',required=False,choices=[('CONFIRMED','Confirmadas'),('DRAFT','Rascunhos'),('CANCELLED','Canceladas'),('all','Todas')])
     sort=forms.ChoiceField(label='Ordenar',required=False,choices=[('date','Data e NF crescentes'),('-date','Mais recentes'),('-products_amount','Maior valor')],initial='date')

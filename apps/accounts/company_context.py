@@ -58,8 +58,8 @@ class CompanyContextMiddleware:
             return None
         scope = resolve_scope(request.user, request.session.get('company_selection', '1'))
         # Legacy routes cannot serve secondary/group data before tenant migration.
-        if (name in {'cash_api', 'sales', 'sale_detail', 'sale_result', 'sale_recover', 'sale_correct', 'sale_correct_cost', 'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
-                or (name == 'report_export' and view_kwargs.get('kind') in ('dashboard', 'purchases', 'stock'))):
+        if (name in {'cash_api', 'dre_sources', 'dre_api', 'purchase_payables', 'expense_report', 'expense_report_api', 'sales_sheet', 'sales', 'sale_detail', 'sale_result', 'sale_recover', 'sale_correct', 'sale_correct_cost', 'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
+                or (name == 'report_export' and view_kwargs.get('kind') in ('dashboard', 'purchases', 'stock', 'dre', 'expenses', 'payables', 'sales'))):
             if scope.group or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied
         elif name in {'bling_bank_overview', 'bling_bank_statement', 'bling_bank_settings', 'bling_bank_status', 'bling_bank_refresh',

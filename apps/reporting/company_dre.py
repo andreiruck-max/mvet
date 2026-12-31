@@ -118,6 +118,9 @@ def statement(request, *, group=False):
     scope = getattr(request, 'company_scope', None)
     if not scope or scope.group != group or not allowed(request.user, scope):
         raise PermissionDenied
+    if not group:
+        from .views import dre as individual
+        return individual(request)
     form = StatementForm(request.GET or {'period': 'month'})
     context = dict(form=form, group=group)
     if form.is_valid():
