@@ -1,7 +1,10 @@
 {% extends 'base.html' %}{% block content %}
 <h1>Vínculo de {{ target.username }} · {{ company.trade_name|default:company.name }}</h1>
-<p class="notice">Preparação do MVet 3.0. Estes vínculos serão aplicados ao contexto empresarial na próxima etapa. As telas atuais ainda usam as permissões legadas. Empresas inativas não recebem operações; a visão Grupo ainda não está disponível.</p>
+{% if company_context_enabled %}
+<p class="notice">Este vínculo vale apenas para a empresa indicada. Um vínculo inativo bloqueia o acesso mesmo que o funcionário tenha permissões em outra empresa. O Grupo permite apenas consultas autorizadas.</p>
+{% if company.pk == 1 %}<p>Ao preservar as permissões da Mercadovet, o sistema usa o perfil geral do funcionário e ignora a seleção de permissões abaixo.</p>{% endif %}
+{% else %}<p class="notice">O modo multiempresa está desativado. O perfil geral continua em uso.</p>{% endif %}
 <nav>{% for row in companies %}<a class="button" href="{% url 'company_user_access' target.pk row.pk %}">{{ row.trade_name|default:row.name }}</a>{% endfor %}</nav>
-<form method="post" class="panel">{% csrf_token %}{{ form.as_p }}<button class="primary">Salvar vínculo empresarial</button></form>
+<form method="post" class="panel">{% csrf_token %}<input type="hidden" name="access_target" value="{{ access_target }}">{{ form.as_p }}<button class="primary">Salvar vínculo empresarial</button></form>
 <a href="{% url 'user_access' target.pk %}">Permissões atuais do funcionário</a>
 {% endblock %}

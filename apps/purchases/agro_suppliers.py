@@ -1,6 +1,7 @@
 """Shared supplier directory with Agro-only commercial information."""
 from django import forms
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -12,6 +13,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from apps.accounts.company_access import has_company_permission
+from apps.accounts.models import UserCompanyAccess
 from .forms import SupplierForm
 from .models import Purchase, Supplier, SupplierNote
 from .selectors import _supplier_report
@@ -54,9 +56,13 @@ def access(request):
     if not (operate or reports):
         raise PermissionDenied
     create = operate and has_company_permission(user, 2, 'core.manage_suppliers')
-    # Changing an existing identity (including inactivation) affects both companies.
-    edit_shared = create and all(has_company_permission(user, 1, code)
-                                 for code in ('core.operate_purchases', 'core.manage_suppliers'))
+    # As for shared products, read the other grant on a fresh principal only.
+    # Keep the caller scoped to Agro for every query and write on this request.
+    edit_shared = False
+    if create:
+        identity = get_user_model().objects.filter(pk=user.pk, is_active=True).first()
+        edit_shared = all(has_company_permission(identity, 1, code)
+                          for code in ('core.operate_purchases', 'core.manage_suppliers'))
     return dict(reports=reports, can_create=create, can_edit=edit_shared)
 
 
@@ -139,11 +145,15 @@ def edit(request, pk=None):
     # Free-text legacy notes can contain private commercial terms.
     del form.fields['notes']
     if request.method == 'POST':
-        if request.POST.get('supplier_company') != '2':
+        if request.POST.getlist('supplier_company') != ['2']:
             raise PermissionDenied
         if form.is_valid():
             try:
                 with transaction.atomic():
+                    list(UserCompanyAccess.objects.select_for_update().filter(
+                        user=request.user, company_id__in=(1, 2)).order_by('company_id'))
+                    if not access(request)['can_edit' if pk else 'can_create']:
+                        raise PermissionDenied
                     saved = _save_directory_entry(request.user, form.cleaned_data, pk, shared=True)
                 return redirect('agro_supplier_detail', pk=saved.pk)
             except ValidationError as exc:

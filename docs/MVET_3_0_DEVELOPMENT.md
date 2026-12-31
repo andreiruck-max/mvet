@@ -281,3 +281,13 @@ Rodar também FoundationTests para a instalação vazia. No Chromium, conferir
 a configuração, a atualização manual e o atalho de produto em tela móvel.
 Manter bloqueadas chamadas externas, importações reais e agendas do laboratório.
 Revisar a matriz por empresa e executar os quatro checks antes da integração.
+
+## Etapa 11 — primeira entrega
+
+PR #292 sobre a revisão 1e9763f9 do #291. Ver ADR 0196. Sem migration.
+Conferir apps.accounts, apps.core.tests, apps.core.test_functional_inventory,
+apps.crm.test_wallet_access, apps.sales.test_agro_configuration e os cenários
+de acesso por empresa. ConcurrentSettings requer PostgreSQL. No Chromium,
+entrar como funcionário exclusivo da Agro, editar a margem e abrir a troca
+de senha. Revalidar matriz, laboratório, histórico e CDC. Não utilizar
+credenciais nem agendamentos operacionais.

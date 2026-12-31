@@ -1772,11 +1772,20 @@ class AgroReviewTests(Fixture, TestCase):
         self.assertNotContains(self.client.get(detail), 'Ticket médio')
         self.assertEqual(self.client.get(api).status_code, 403)
         self.assertEqual(self.client.post(edit, data).status_code, 403)
-        UserCompanyAccess.objects.create(user=user, company_id=1, rules=grant.rules)
+        primary = UserCompanyAccess.objects.create(user=user, company_id=1, rules={'core.manage_suppliers': True})
+        self.assertEqual(self.client.get(edit).status_code, 403)
+        primary.rules = grant.rules
+        primary.save()
+        self.assertEqual(self.client.post(edit, dict(data, supplier_company=['1', '2'])).status_code, 403)
         supplier.notes = 'Termos privados'
         supplier.save()
         self.assertNotContains(self.client.get(edit), 'Termos privados')
         self.assertRedirects(self.client.post(edit, dict(data, legal_name='Novo nome')), detail)
+        supplier.refresh_from_db()
+        self.assertEqual((supplier.legal_name, supplier.notes), ('Novo nome','Termos privados'))
+        primary.active = False
+        primary.save()
+        self.assertEqual(self.client.post(edit, data).status_code, 403)
         supplier.refresh_from_db()
         self.assertEqual((supplier.legal_name, supplier.notes), ('Novo nome','Termos privados'))
         grant.rules = {'core.view_purchase_reports': True}
