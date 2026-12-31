@@ -116,10 +116,15 @@ class IntercompanyTests(Fixture, TestCase):
         self.assertEqual(page.context['display'][-1][1], [D('12.5'), 0, D('12.5'), -15, D('-2.5')])
         row = self.client.get(reverse('group_stock'), {'location':self.location.pk}).context['page'][0]
         self.assertEqual((row['spread'], row['net'], row['total']), (15, 50, 10))
+        historical = self.client.get(reverse('inventory_report')).context['r']
+        self.assertEqual((historical['gross'],historical['elimination'],historical['net'],historical['quantity']),
+                         (65,-15,50,10))
         transfer(self.actor, self.doc.pk, reverse=True, reason='Estorno integral')
         self.assertEqual(self.group().context['display'][-1][1][-1], 0)
         self.assertEqual(GroupReview.objects.count(), 1)
         self.assertFalse(invoices())
+        restored = self.client.get(reverse('inventory_report')).context['r']
+        self.assertEqual((restored['net'],restored['elimination']), (50,0))
         self.select('1')
         self.assertEqual(self.client.post(self.url, self.tax_data).status_code, 400)
 

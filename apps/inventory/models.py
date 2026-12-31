@@ -90,3 +90,24 @@ class InventoryReconciliation(Immutable):
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(company_id__in=(1,2)), name="reconciliation_owner"),
                        models.UniqueConstraint(fields=['company','digest'], name='reconciliation_owner_digest')]
+
+class InventorySnapshot(Immutable):
+    company = models.ForeignKey('core.Company', null=True, on_delete=models.PROTECT, default=1)
+    legacy = models.BooleanField(default=True, db_default=True)
+    source_id = models.BigIntegerField(null=True, unique=True)
+    day = models.DateField()
+    version = models.PositiveIntegerField()
+    generated = models.DateTimeField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    payload = models.JSONField()
+    digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['company','day','legacy','version'], nulls_distinct=False,
+                                    name='inventory_snapshot_scope_version'),
+            models.CheckConstraint(condition=(Q(company_id=1) | Q(legacy=False, source_id=None)
+                                    & (Q(company_id=2) | Q(company__isnull=True)))
+                                    & (Q(legacy=False) | Q(company__isnull=False)), name='inventory_snapshot_scope'),
+        ]
+        ordering = ['-day', '-version']

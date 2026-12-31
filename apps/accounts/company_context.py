@@ -124,6 +124,9 @@ class CompanyContextMiddleware:
         elif name == 'group_review':
             if scope.group or not request.user.is_superuser or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied
+        elif name in {'inventory_report', 'inventory_saved'}:
+            if scope.group and scope.company_ids != (1, 2):
+                raise PermissionDenied
         elif name in {'group_dashboard', 'group_dashboard_api', 'group_stock', 'group_dre', 'group_commissions', 'group_bank_status', 'group_cash'}:
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')

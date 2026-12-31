@@ -37,7 +37,7 @@ class ContextMatrixTests(SimpleTestCase):
                 self.assertIn(name, target)
                 self.assertTrue(self.allowed(name,primary))
                 self.assertEqual(self.allowed(name,agro),name in BOTH)
-                self.assertEqual(self.allowed(name,group),name in GLOBAL)
+                self.assertEqual(self.allowed(name,group),name in GLOBAL or name in {'inventory_report','inventory_saved'})
         for mapping, scope in ((AGRO,agro),(GROUP,group)):
             for name in sorted(set(mapping.values())):
                 self.assertIn(name,target)

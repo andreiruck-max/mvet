@@ -812,3 +812,5 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [ ] Revisar criação posterior do plano em venda já confirmada, inclusive cortes históricos.
 - [ ] Revisar as seis rotas parciais de comissões identificadas pela matriz com evidências.
 - [ ] Revalidar perfis e serviços antes de concluir a etapa de acessos.
+
+- Inventário histórico (#295, ADR 0198). Pendente homologação contábil em cópia autorizada, no mesmo checkpoint, incluindo contagens físicas independentes.

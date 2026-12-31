@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 
 from apps.inventory.models import StockMovement
 from apps.inventory.services import _fingerprint, quant
@@ -43,11 +43,14 @@ class Invoice:
         return None
 
 
-def invoices(seller=None):
+def invoices(seller=None, *, cutoff=None):
     docs = {}
     if seller != 2:
         links = AgroCoverage.objects.select_related('consumption__item__sale', 'consumption__movement')
-        transfers = GroupInvoiceTransfer.objects.filter(incoming__reversal__isnull=True).select_related(
+        active = Q(incoming__reversal__isnull=True)
+        if cutoff:
+            active = (active | Q(incoming__reversal__date__gt=cutoff)) & Q(incoming__date__lte=cutoff)
+        transfers = GroupInvoiceTransfer.objects.filter(active).select_related(
             'document').prefetch_related('outgoing__movements', 'incoming__movements',
                                          Prefetch('coverages', queryset=links))
         for transfer in transfers:
@@ -63,7 +66,10 @@ def invoices(seller=None):
                 doc.legs.append((out, receipts[out.product_id], covered[out.product_id]))
             docs[doc.key] = doc
     if seller != 1:
-        postings = SupplyPosting.objects.filter(reversal_of=None, reversal=None).select_related(
+        active = Q(reversal=None)
+        if cutoff:
+            active = (active | Q(reversal__incoming__operation__date__gt=cutoff)) & Q(incoming__operation__date__lte=cutoff)
+        postings = SupplyPosting.objects.filter(active, reversal_of=None).select_related(
             'outgoing', 'incoming', 'match__purchase__bling_import', 'match__origin__consumption__item__sale')
         per_line = defaultdict(Decimal)
         for post in postings:
@@ -81,7 +87,12 @@ def invoices(seller=None):
             if doc.seller == 2:
                 doc.complete &= all(per_line[doc.key, i] == Decimal(item['quantity'])
                                     for i, item in enumerate(doc.source, 1))
-    for review in GroupReview.objects.filter(sale=None, successor=None, access_key__in=docs):
+    reviews = GroupReview.objects.filter(sale=None, access_key__in=docs)
+    active_review = Q(successor=None)
+    if cutoff:
+        reviews = reviews.filter(created_at__date__lte=cutoff)
+        active_review |= Q(successor__created_at__date__gt=cutoff)
+    for review in reviews.filter(active_review):
         if docs[review.access_key].seller == review.company_id:
             docs[review.access_key].review = review
     return docs
@@ -115,7 +126,7 @@ class Trace:
     warnings: set = field(default_factory=set)
 
 
-def trace(docs):
+def trace(docs, *, cutoff=None):
     """Only the internal difference travels with units. Original ledgers are untouched."""
     result = Trace()
     if not docs:
@@ -134,7 +145,9 @@ def trace(docs):
     movements = StockMovement.objects.filter(pk__gte=first).order_by('pk').values_list(
         'pk', 'operation_id', 'operation__kind', 'operation__date', 'operation__reversal_of_id',
         'operation__reversal__id', 'company_id', 'product_id', 'location_id', 'local_before_quantity',
-        'quantity', 'operation__sale_confirmation__date', 'operation__reversal_of__kind')
+        'quantity', 'operation__sale_confirmation__date', 'operation__reversal_of__kind', 'operation__reversal__date')
+    if cutoff:
+        movements = movements.filter(operation__date__lte=cutoff)
     released = defaultdict(Decimal)
     carried = defaultdict(Decimal)
     partial = {leg['receipt']: (leg['issue'], Decimal(leg['quantity']))
@@ -142,7 +155,9 @@ def trace(docs):
     issued = {}
     returned = defaultdict(Decimal)
     active_issues = {out.pk for out, _, _ in receipts.values()}
-    for pk, op, kind, day, prior, undone, owner, product, location, before, qty, sold, prior_kind in movements.iterator():
+    for pk, op, kind, day, prior, undone, owner, product, location, before, qty, sold, prior_kind, reversed_on in movements.iterator():
+        if cutoff and reversed_on and reversed_on > cutoff:
+            undone = None
         cell = owner, product, location
         if prior_kind in ('SUPPLY_ISSUE', 'SUPPLY_RECEIPT', 'TRANSFER', 'SPLIT', 'REVALUE'):
             continue

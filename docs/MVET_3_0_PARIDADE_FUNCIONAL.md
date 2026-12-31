@@ -1,6 +1,6 @@
 # Paridade funcional do MVet 3.0
 
-Main auditada em 31/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
+Main auditada em 31/12/2026 — `fa805778e30b352166cd33e92fe073a2738119fb`
 
 O ensaio da ADR 0138 verifica o transporte com tabelas sintéticas. Não certifica a migração do ERP.
 
@@ -815,3 +815,7 @@ homologação pendente, seis parciais, uma ausente e uma de administração
 global. A rota ausente é commission_new. O lançamento na confirmação
 da venda não comprova a inclusão posterior de um plano em venda já
 confirmada. A revisão de equivalência funcional continua aberta.
+
+## Inventário histórico — 31/12/2026
+
+Origem #294 (6ed6d991fef31309765b47913614cc046b8e6dd0), integrada em fa805778e30b352166cd33e92fe073a2738119fb. Adaptação #295 sobre 14391a79bd61c58940c845b20ac8a3f77956b35a. ADR 0198. Livro por CNPJ e depósito, Grupo com a margem da DRE, documentos imutáveis, PDF, Excel e captura incremental de versões. Ensaio sintético de 86 modelos sem diferenças e 25 testes focados aprovados. A validação com dados operacionais continua bloqueada.

@@ -10,7 +10,7 @@ from .crm_feed import BATCH, owner_column
 from .audit_feed import AUDIT, verify_audit, reserve_ids
 from .commission_feed import LINK
 from .purchase_feed import SUPPLIER
-from .sales_feed import SALES, destination, apply_event, mapped, verify_sales
+from .sales_feed import SALES, SNAPSHOT, destination, apply_event, mapped, verify_sales
 from .ledger_feed import LEDGER, OP, append, translated, verify_ledger, verify_sale_costs, verify_item_costs
 from .catalog_feed import CATALOG, POLICY, PRODUCT, BALANCE, apply_catalog, reconcile_balances
 from .channel_feed import TABLES, apply_channel, translate
@@ -113,7 +113,9 @@ def consume(source, slot, checkpoint, *, observed=None, channels=False, catalog=
                                           if table == AUDIT and new), default=None))
                 for table, old, new in events:
                     if table in SALES:
-                        counts[apply_event(cur, table, old, new, source.info.dbname, position, pending_revisions)] += 1
+                        action = apply_event(cur, table, old, new, source.info.dbname, position, pending_revisions)
+                        if action != 'unchanged':
+                            counts[action] += 1
                         continue
                     if table in LEDGER:
                         counts[append(table, old, new, source.info.dbname, position)] += 1
@@ -230,7 +232,7 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
     expected = source.execute(f'SELECT {fields} FROM sales_taxrule ORDER BY id').fetchall()
     linked = {}
     def comparison_columns(columns):
-        return ','.join(f'"{c}"::text' if c in ('rules','card_order','cursor','source','approved_source','review_overrides','error_ids','cancellation_snapshot','rows','report','terms','rule_snapshot','snapshot','category_snapshot','fiscal_components','tax_snapshot','commission_installments','before','after','before_snapshot','after_snapshot') else connection.ops.quote_name(c) for c in columns)
+        return ','.join(f'"{c}"::text' if c in ('payload','rules','card_order','cursor','source','approved_source','review_overrides','error_ids','cancellation_snapshot','rows','report','terms','rule_snapshot','snapshot','category_snapshot','fiscal_components','tax_snapshot','commission_installments','before','after','before_snapshot','after_snapshot') else connection.ops.quote_name(c) for c in columns)
 
     if extra:
         for table, columns in extra.items():
@@ -263,6 +265,13 @@ def verify_tax_rules(source, slot, checkpoint, *, channels=False, catalog=False,
             names = comparison_columns(extra[table])
             scope = '' if table in (SUPPLIER, LINK) or (table in CATALOG and table != BALANCE) else f'{owner_column(table)}=1 AND'
             target = destination(table)
+            if table == SNAPSHOT:
+                names = comparison_columns(extra[table][1:])
+                cur.execute(f'''SELECT coalesce(source_id,id),{names} FROM {target}
+                                WHERE company_id=1 AND legacy ORDER BY coalesce(source_id,id)''')
+                if cur.fetchall() != rows:
+                    raise TransitionFailure('integrity',checkpoint)
+                continue
             if table == BATCH:
                 cur.execute(f"SELECT {names} FROM {target} WHERE owning_company_id=1 ORDER BY id")
                 if cur.fetchall() != rows:
