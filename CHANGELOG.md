@@ -846,3 +846,7 @@ vencimento por empresa. Renovar os links antigos pela própria DRE. ADR 0194.
 e atualização de alertas independentes por empresa. Abertura das origens
 na central e do SKU no planejamento da Agro. Regressão de CRM e despesas.
 Requer notifications.0004_agro_operational_alerts. ADR 0195.
+
+31/12/2026 — MVet 3.0 (#292). Entrada de funcionários exclusivos da Agro,
+senha pessoal e central de configurações por titular. Verificação de vínculos
+e revisão concorrente dos parâmetros. ADR 0196.

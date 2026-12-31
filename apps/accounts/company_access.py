@@ -3,6 +3,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth import get_user_model
+from django.core import signing
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
@@ -15,6 +16,9 @@ from .models import UserCompanyAccess
 
 def has_company_permission(user, company_id, permission):
     if not user or not user.is_authenticated or not user.is_active:
+        return False
+    scope = getattr(user, '_mvet_company_scope', None)
+    if scope is not None and company_id not in scope.company_ids:
         return False
     if not Company.objects.filter(pk=company_id, active=True).exists():
         return False
@@ -31,7 +35,7 @@ def has_company_permission(user, company_id, permission):
 class CompanyAccessForm(forms.Form):
     active = forms.BooleanField(label='Vínculo ativo', required=False)
     inherit_legacy = forms.BooleanField(label='Preservar permissões atuais da Mercadovet', required=False)
-    can_view_group = forms.BooleanField(label='Autorizar esta empresa na futura visão Grupo', required=False)
+    can_view_group = forms.BooleanField(label='Autorizar a consulta desta empresa na visão Grupo', required=False)
     permissions = forms.MultipleChoiceField(label='Permissões explícitas nesta empresa',
         required=False, widget=forms.CheckboxSelectMultiple)
     revision = forms.IntegerField(widget=forms.HiddenInput, initial=0)
@@ -77,6 +81,17 @@ def access(request, user_id, company_id):
     master(request.user)
     user = get_object_or_404(get_user_model(), pk=user_id, is_superuser=False)
     company = get_object_or_404(Company, pk=company_id)
+    from django.conf import settings
+    target = [request.user.pk, user.pk, company.pk]
+    salt = 'accounts.company-access'
+    if request.method == 'POST' and getattr(settings, 'COMPANY_CONTEXT_ENABLED', False):
+        from django.http import HttpResponse
+        markers = request.POST.getlist('access_target')
+        try:
+            if len(markers) != 1 or signing.loads(markers[0], salt=salt) != target:
+                raise signing.BadSignature
+        except signing.BadSignature:
+            return HttpResponse('Funcionário ou empresa alterados. Reabra o vínculo.', status=409)
     grant = UserCompanyAccess.objects.filter(user=user, company=company).first()
     initial = {key: getattr(grant, key) for key in ('active', 'inherit_legacy', 'can_view_group', 'revision')} if grant else {}
     initial['permissions'] = [key for key, value in grant.rules.items() if value is True] if grant else []
@@ -87,7 +102,8 @@ def access(request, user_id, company_id):
         except ValidationError as exc:
             form.add_error(None, exc)
         else:
-            messages.success(request, 'Vínculo empresarial salvo para a próxima etapa de escopo.')
+            messages.success(request, 'Vínculo empresarial salvo.')
             return redirect('company_user_access', user_id=user.pk, company_id=company.pk)
     return render(request, 'accounts/company_access.html', {'form': form, 'target': user,
-        'company': company, 'companies': Company.objects.order_by('pk')})
+        'company': company, 'companies': Company.objects.order_by('pk'),
+        'access_target': signing.dumps(target, salt=salt)})

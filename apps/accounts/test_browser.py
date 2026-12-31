@@ -90,3 +90,35 @@ class EmployeeAccessBrowser(StaticLiveServerTestCase):
             Path('artifacts').mkdir(exist_ok=True)
             page.screenshot(path='artifacts/navigation-mobile-order.png',full_page=True)
             self.assertEqual(errors,[]);browser.close()
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_agro_only_settings_navigation(self):
+        from playwright.sync_api import sync_playwright
+        from apps.accounts.models import UserCompanyAccess
+        Company.objects.update_or_create(pk=2, defaults={'cnpj':'12345678000299',
+            'active':True, 'name':'Empresa Agro sintética'})
+        employee = User.objects.create_user('operador-agro-navegador')
+        UserCompanyAccess.objects.create(user=employee, company_id=2,
+            rules={'core.manage_configuration':True})
+        client = Client()
+        client.force_login(employee)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            context = browser.new_context(viewport={'width':1366, 'height':900}, locale='pt-BR')
+            context.add_cookies([{'name':'sessionid', 'value':client.cookies['sessionid'].value,
+                                  'url':self.live_server_url}])
+            page = context.new_page()
+            page.goto(self.live_server_url + reverse('home'))
+            self.assertEqual(page.locator('#company-scope option').count(), 1)
+            page.locator('#company-scope').select_option('2')
+            page.get_by_role('button', name='Selecionar contexto', exact=True).click()
+            page.get_by_role('link', name='Configurações da Agro', exact=True).click()
+            self.assertEqual(page.locator('#id_name').input_value(), 'Empresa Agro sintética')
+            self.assertEqual(page.locator('input[name=settings_company]').input_value(), '2')
+            page.locator('#id_minimum_margin').fill('7,50')
+            page.get_by_role('button', name='Salvar configurações', exact=True).click()
+            page.get_by_text('Configurações salvas.', exact=True).wait_for()
+            page.get_by_role('link', name='Senha', exact=True).click()
+            page.get_by_role('heading', name='Alterar senha', exact=True).wait_for()
+            browser.close()
+        self.assertEqual(Company.objects.get(pk=2).minimum_margin, 7.5)

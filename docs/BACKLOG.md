@@ -794,3 +794,12 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [ ] Homologar a cópia histórica após autorização e confirmar os parâmetros por empresa.
 - [ ] Configurar a infraestrutura de captura e iniciar sincronização real somente com autorização.
 - [ ] Etapa 11 — gestão de acessos, segurança empresarial e configurações.
+
+### Etapa 11 — acessos e parâmetros (#292, ADR 0196)
+
+- [x] Revisar catálogo do 2.0, vínculos, entrada exclusiva da Agro, troca de senha e administração.
+- [x] Segregar a central de configurações, proteger vínculos contra troca de URL e validar concorrência.
+- [x] Conferir canais e regras tributárias em suas rotas próprias da Agro.
+- [ ] Concluir a revisão dos serviços e das rotas de comissões, inclusive as consultas do próprio parceiro.
+- [ ] Revalidar a matriz depois das entregas restantes e seguir para navegação e identidade visual.
+- [ ] Homologação real, infraestrutura de origem e ativação de captura permanecem condicionadas a autorização.

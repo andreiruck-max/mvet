@@ -761,3 +761,31 @@ Passaram 26 testes específicos. O ensaio local em PostgreSQL atualizou uma
 base sintética do #290 e reaplicou as migrations sem divergência nos 112
 modelos originais. Confirmados o prazo da Agro, a separação do backup e a
 ausência de permissões novas. A conferência histórica real continua pendente.
+
+## Etapa 11 — entrada e configurações em 31/12/2026
+
+O PR #292 depende do #291, revisão 1e9763f9134ba9c0f5a11724eeb9c6cb4835c2ba.
+A referência da main continua 1f5bdaacc3941f3f66323458bb2a3999cedca4dd.
+O catálogo CAPABILITIES conserva as 48 entradas originais e suas dependências,
+mais a autorização de origem interempresas. A revisão das permissões
+explícitas usa todo o catálogo de escolhas, com um mesmo funcionário em
+dois CNPJs. Ver ADR 0196.
+
+CompanySettingsTests verifica a entrada pela Agro, senha pessoal,
+revogação de vínculos, restrições de menu, identificadores e revisão.
+ConcurrentSettings verifica a disputa pela mesma revisão. As rotas
+específicas de canais e tributação foram revistas com AgroConfigurationTests.
+A configuração geral não substitui a autorização de recálculo fiscal.
+
+Em PostgreSQL sintético a primeira bateria ampliada teve 173 aprovações em
+175 testes, com dois reservados ao navegador. Rodar a regressão da revisão
+final e os checks de navegador, histórico, laboratório e CDC antes de integrar.
+Nenhuma migration nesta etapa.
+
+A matriz revisada tem 165 rotas de origem, 272 no destino e 4.015 itens
+técnicos. Para a Agro, 14 rotas implementadas, 140 implementadas com
+homologação pendente, 8 parciais, 2 ausentes e uma de administração global.
+As dez rotas ainda indicadas como parciais ou ausentes são de comissões.
+As alternativas da Agro precisam de conferência por operação. As contagens
+não demonstram homologação real, aprovação de todos os serviços ou
+autorização para sincronização de produção.

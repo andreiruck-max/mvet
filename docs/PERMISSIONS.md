@@ -90,3 +90,16 @@ A edição reúne identificação, situação, permissões agrupadas por módulo
 Políticas salvas pela tela 2.0 recebem `__complete__: true`: toda permissão core não listada fica negada, mesmo se um grupo ou uma herança conceder uma capacidade nova no futuro. Políticas antigas parciais e grupos legados preservam comportamento até revisão explícita. A instalação não muda permissões já concedidas. Perfil comercial não concede custo, margem, bancos, cancelamentos ou exportações. Quem precisa somente consultar preços/quantidades deve usar Consulta de estoque.
 
 Central de configurações reúne atalhos autorizados. Quem gerencia apenas plano de contas, canais ou outro domínio pode abrir a central, mas não recebe a edição dos parâmetros da empresa nem gestão de usuários. GET/POST e serviços mantêm autorização própria. CRM continua por carteira; outras restrições são por função, não por banco/canal/depósito.
+
+## MVet 3.0 — perfil e vínculos
+
+O administrador escolhe **Vínculos por empresa** no cadastro do funcionário.
+A situação da conta e a senha são gerais. O vínculo ativo e as permissões
+valem para a empresa indicada. Apenas a Mercadovet pode herdar o perfil
+geral. Quem trabalha exclusivamente na Agro escolhe a Agro na entrada,
+sem precisar de vínculo com a Mercadovet.
+
+Na central, as regras, o percentual de alerta de margem e o depósito
+padrão pertencem à empresa ativa. Após trocar de empresa ou se outra
+sessão salvar o formulário primeiro, abra novamente a central. O Grupo é
+restrito a consultas. Para alterar parâmetros, escolha uma empresa. ADR 0196.

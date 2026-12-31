@@ -55,14 +55,22 @@ class CompanyContextMiddleware:
         if name in {'login', 'logout', 'company_context'}:
             return None
         if request.user.is_superuser and name in {'company_registry','company_registry_edit','company_user_access','user_access','user_access_list','employee_new','employee_password'}:
+            if request.method not in ('GET', 'HEAD', 'OPTIONS') and request.session.get('company_selection') == 'group':
+                raise PermissionDenied('Selecione uma empresa para administrar cadastros e acessos.')
             return None
-        scope = resolve_scope(request.user, request.session.get('company_selection', '1'))
+        try:
+            scope = resolve_scope(request.user, request.session.get('company_selection', '1'))
+        except PermissionDenied:
+            if name == 'home' and request.method == 'GET':
+                from django.shortcuts import redirect
+                return redirect('company_context')
+            raise
         if name in {'product_detail', 'sale_detail'} and 'origin_company' in request.GET:
             if scope.group or request.GET.getlist('origin_company') != [str(scope.company_ids[0])]:
                 from django.http import HttpResponse
                 return HttpResponse('Empresa alterada. Reabra a consulta de origem.', status=409)
         # Legacy routes cannot serve secondary/group data before tenant migration.
-        if (name in {'cash_api', 'dre_sources', 'dre_api', 'purchase_payables', 'expense_report', 'expense_report_api', 'sales_sheet', 'sales', 'sale_detail', 'sale_result', 'sale_recover', 'sale_correct', 'sale_correct_cost', 'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
+        if (name in {'home', 'password_change', 'configuration', 'cash_api', 'dre_sources', 'dre_api', 'purchase_payables', 'expense_report', 'expense_report_api', 'sales_sheet', 'sales', 'sale_detail', 'sale_result', 'sale_recover', 'sale_correct', 'sale_correct_cost', 'dashboard', 'dashboard_api', 'dashboard_order', 'report_evolution'}
                 or (name == 'report_export' and view_kwargs.get('kind') in ('dashboard', 'purchases', 'stock', 'dre', 'expenses', 'payables', 'sales'))):
             if scope.group or scope.company_ids not in ((1,), (2,)):
                 raise PermissionDenied
@@ -151,7 +159,9 @@ def context_view(request):
         from django.contrib.auth.views import redirect_to_login
         return redirect_to_login(request.get_full_path())
     if request.method == 'POST':
-        selection = request.POST.get('company', '')
+        if len(request.POST.getlist('company')) != 1:
+            raise PermissionDenied('Selecione uma única empresa.')
+        selection = request.POST['company']
         scope = resolve_scope(request.user, selection)
         request.session['company_selection'] = 'group' if scope.group else str(scope.company_ids[0])
         return redirect('company_context')
@@ -167,6 +177,12 @@ def context_view(request):
     except PermissionDenied:
         group_allowed = False
     selection = request.session.get('company_selection','1')
+    try:
+        request.company_scope = resolve_scope(request.user, selection)
+        request.user._mvet_company_scope = request.company_scope
+    except PermissionDenied:
+        selection = ''
+    request.selector_context = selection
     from .company_access import has_company_permission
     return render(request, 'accounts/company_context.html', {
         'scope_companies': companies, 'group_allowed': group_allowed, 'selection': selection,
@@ -243,6 +259,7 @@ def template_context(request):
     from django.conf import settings
     enabled = getattr(settings, 'COMPANY_CONTEXT_ENABLED', False)
     selection = request.session.get('company_selection', '1') if enabled else '1'
+    selection = getattr(request, 'selector_context', selection)
     names = {'1': 'Mercadovet', '2': 'MVet Agro', 'group': 'Grupo MVet'}
     from apps.crm.access import can_operate
     from apps.inventory.planning import planning_access
