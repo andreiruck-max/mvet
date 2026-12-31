@@ -789,3 +789,10 @@ As dez rotas ainda indicadas como parciais ou ausentes são de comissões.
 As alternativas da Agro precisam de conferência por operação. As contagens
 não demonstram homologação real, aprovação de todos os serviços ou
 autorização para sincronização de produção.
+
+A regressão do #292 reproduziu uma recusa indevida na edição de fornecedor
+por comprador autorizado nos dois CNPJs. A correção mantém a sessão na Agro,
+confere o segundo vínculo estrutural separadamente e revalida ambos na
+gravação. O reteste de fornecedores, acesso, concorrência, produtos e matriz
+passou nos 25 casos focados. A regressão completa da revisão anterior não
+vale como aprovação da correção.

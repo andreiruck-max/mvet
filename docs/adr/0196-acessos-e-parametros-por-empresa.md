@@ -54,3 +54,13 @@ URL e revogação. ConcurrentSettings usa duas conexões PostgreSQL independente
 ContextMatrixTests verifica o acesso esperado por rota e contexto. A revisão
 dos serviços e das rotas de comissões continua separada. Esta entrega não
 autoriza acesso a dados reais, alterações de infraestrutura nem implantação.
+
+## Fornecedor comum aos dois CNPJs
+
+A verificação de escopo da sessão impediu a edição por um comprador da Agro
+autorizado nos dois CNPJs. A edição estrutural consulta o segundo vínculo
+com uma instância independente da identidade, como no cadastro compartilhado
+de produtos. O usuário da requisição permanece na Agro. Exigir operação de
+compras e gestão de fornecedores em ambos os CNPJs, revalidar os vínculos
+sob bloqueio e rejeitar marcador de empresa repetido. As anotações privadas
+da Mercadovet continuam fora do formulário e da atualização.
