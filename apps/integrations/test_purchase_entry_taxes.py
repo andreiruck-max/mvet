@@ -85,6 +85,9 @@ class PurchaseEntryTaxTests(Fixture, TestCase):
         purchase=purchases.receive(actor=self.actor,purchase_id=purchase.pk,
             revision=purchase.revision,date=timezone.localdate())
         self.assertEqual(sum(purchase.receipt.movements.values_list('value',flat=True)),D('4305.78'))
+        from apps.inventory.history import position
+        from apps.inventory.test_history import filters
+        self.assertEqual(position(self.actor,filters(timezone.localdate(),ncm='85437092'))['net'],D('3478.03'))
         self.assertEqual([item.movement.value for item in purchase.items.order_by('pk')],
             [D(row[6]) for row in ROWS])
 
@@ -223,6 +226,9 @@ class PurchaseEntryTaxTests(Fixture, TestCase):
         p=purchases.confirm(actor=self.actor,purchase_id=p.pk,revision=p.revision)
         purchases.receive(actor=self.actor,purchase_id=p.pk,revision=p.revision,date=timezone.localdate())
         self.assertFalse(FinancialTitle.objects.exists())
+        from apps.inventory.history import position
+        from apps.inventory.test_history import filters
+        self.assertEqual(position(self.actor,filters(timezone.localdate()))['net'],50)
 
     def test_received_cost_does_not_rewrite_existing_sale_cmv(self):
         sale=self.confirmed()

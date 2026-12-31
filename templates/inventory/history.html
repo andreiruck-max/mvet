@@ -1,0 +1,55 @@
+{% extends 'base.html' %}
+{% block title %}Relatório de estoque{% endblock %}
+{% block content %}
+<section class="compact-report stock-page">
+<div class="page-heading"><h1>Relatório de estoque</h1><a href="{% url 'products' %}">Produtos e estoque</a></div>
+{% if not pk %}
+<form id="inventory-query" method="get" class="panel filter-bar">
+<input type="hidden" name="submitted" value="1">
+{{ form.as_p }}
+<button class="primary">Consultar</button><a href="{% url 'inventory_report' %}">Limpar</a>
+</form>
+{% else %}
+<a href="{% url 'inventory_report' %}">Nova consulta</a>
+<p>Posição salva · versão {{ r.version }} · {{ r.author }} · {{ r.digest|truncatechars:18 }}</p>
+{% endif %}
+{% if saved %}<details class="panel"><summary>Posições salvas</summary>
+{% for s in saved %}<p><a href="{% url 'inventory_saved' s.pk %}">{{ s.day|date:'d/m/Y' }} · versão {{ s.version }}</a> · {{ s.generated|date:'d/m/Y H:i' }} · {{ s.actor }}</p>{% endfor %}
+</details>{% endif %}
+{% if r %}
+<div class="panel">
+<h2>Inventário de {{ r.day|date:'d/m/Y' }} · {{ r.company }}</h2>
+<p>CNPJ {{ r.cnpj }} · Emissão {{ r.generated|date:'d/m/Y H:i' }} · Corte {{ r.cutover }} · {{ r.scope }}</p>
+<p>Livro por data de operação. Cadastro atual na emissão. NCM das compras recebidas até a data-base.</p>
+{% for warning in r.warnings %}<p role="alert"><strong>{{ warning }}</strong></p>{% endfor %}
+<p>{{ r.skus }} SKUs com estoque · {{ r.negative }} com posição negativa · {{ r.issues }} com alertas</p>
+{% if r.costs %}
+<h2>Valor líquido R$ {{ r.net|floatformat:"2g" }}</h2>
+<p>Posições positivas R$ {{ r.positive|floatformat:"2g" }} · Posições negativas R$ {{ r.losses|floatformat:"2g" }}</p>
+<p>{% for name,value in r.deposits.items %}{{ name }} <strong>R$ {{ value|floatformat:"2g" }}</strong> &nbsp; {% endfor %}</p>
+{% endif %}
+<div class="actions">
+{% if perms.core.export_stock %}{% if not pk %}
+<button form="inventory-query" name="export" value="xlsx">Exportar Excel</button>
+<button form="inventory-query" name="export" value="pdf">Exportar PDF</button>
+{% else %}<a class="button" href="{% querystring export='xlsx' page=None %}">Exportar Excel</a>
+<a class="button" href="{% querystring export='pdf' page=None %}">Exportar PDF</a>{% endif %}{% endif %}
+{% if request.user.is_superuser and not pk %}
+<form method="post">{% csrf_token %}{% for field in form %}{{ field.as_hidden }}{% endfor %}
+<button name="save" value="yes">Salvar posição de estoque</button> <small>{{ r.day|date:"d/m/Y" }} · Recalcula os filtros da última consulta.</small></form>{% endif %}
+</div></div>
+<div class="table-wrap"><table><thead><tr><th>SKU</th><th>Produto</th><th>NCM</th><th>Un.</th>
+{% if r.filters.mode == 'detail' %}<th>Depósito</th>{% endif %}
+<th>Mov.</th><th>Quantidade</th>{% if r.costs %}<th>Custo médio</th><th>Valor registrado</th>{% endif %}<th>Conferência</th></tr></thead>
+<tbody>{% for row in page %}<tr><td>{{ row.sku }}</td><td>{{ row.name }}</td><td>{{ row.ncm|default:"—" }}</td><td>{{ row.unit }}</td>
+{% if r.filters.mode == 'detail' %}<td>{{ row.location }}</td>{% endif %}
+<td>{{ row.count }}</td><td>{{ row.quantity|floatformat:"4g" }}</td>
+{% if r.costs %}<td>{{ row.cost|floatformat:"6g"|default:"—" }}</td><td>{{ row.value|floatformat:"6g" }}</td>{% endif %}
+<td>{{ row.alerts|join:" · " }}</td></tr>{% empty %}<tr><td colspan="10">Nenhuma posição para estes filtros.</td></tr>{% endfor %}</tbody></table></div>
+<div class="pagination">
+{% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Anterior</a>{% endif %}
+Página {{ page.number }} de {{ page.paginator.num_pages }} · {{ page.paginator.count }} registros
+{% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Próxima</a>{% endif %}
+</div>
+{% endif %}</section>
+{% endblock %}

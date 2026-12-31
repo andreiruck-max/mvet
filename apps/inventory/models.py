@@ -68,3 +68,16 @@ class InventoryReconciliation(Immutable):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
     report = models.JSONField()
+
+
+class InventorySnapshot(Immutable):
+    day = models.DateField()
+    version = models.PositiveIntegerField()
+    generated = models.DateTimeField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    payload = models.JSONField()
+    digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['day', 'version'], name='inventory_snapshot_version')]
+        ordering = ['-day', '-version']
