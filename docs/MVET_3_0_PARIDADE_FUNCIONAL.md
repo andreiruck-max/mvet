@@ -712,3 +712,38 @@ revisão final e a navegação em Chromium nos checks do PR antes da integraçã
 A próxima revisão funcional é a etapa 10. Ainda dependem de autorização a
 conferência com histórico real, a configuração da origem e a ativação da
 sincronização. Os testes sintéticos não representam aprovação para o corte.
+
+## Etapa 10 — operações e alertas em 31/12/2026
+
+O PR #291 parte da entrega do #290, commit 91e0842f5f0207d4adde3dc2d2fc6482d1f70d17.
+A referência do 2.0 permanece 1f5bdaacc3941f3f66323458bb2a3999cedca4dd.
+Não houve alteração na origem. Ver a decisão e os limites na ADR 0195.
+
+| Área | Implementação revista | Evidência do 3.0 |
+|---|---|---|
+| CRM | PRs #257, #258 e #259. Cadastro, edição, carteira, duplicidade, distribuição, recorrência, importação, histórico, WhatsApp, inativação e indicadores | CompanyOperations, WalletAccessTests e PreferencesTests |
+| Despesas | Plano e regras por empresa, compra de consumo ou mista, competência, recorrência, classificação, pagamento, cancelamento, estorno, relatório e arquivos | AgroChartTests, AgroExpenseTests, ManualPurchaseTests e AgroReviewTests |
+| Planejamento | PR #260 e adaptações de compras. Saldo, demanda, reposição, última compra, fornecedor, preço, seleção e cotação. Abertura do SKU da Agro pelo planejamento | AgroPlanningTests e ManualPurchaseTests.test_manual_supplier_quote |
+| Notificações | PR #264 e ADR 0168. Regras, execução manual, horário, leitura, preferências, API e vínculos por empresa. Backup mantido na administração da Mercadovet | AgroAlerts, NotificationCompanyMigrationTests, AgroTitles e ManualAgroTests.test_agro_negative_margin_notification |
+
+A migration notifications.0004_agro_operational_alerts cria a configuração
+da Agro, com vínculo obrigatório à empresa 2. O processamento periódico
+permanece interno. O Grupo não atualiza alertas nem emite pedidos ou
+cotações. Não há nova tabela legada a transportar nem gravação reversa.
+
+O inventário confronta 165 rotas de origem com 272 no destino e 4.015
+itens técnicos. Ao aplicar as evidências por operação na Agro, são 14
+rotas implementadas, 134 implementadas com homologação pendente, 11
+parciais, 5 ausentes e uma de administração global. Restam rotas a
+classificar em comissões, configurações, acesso inicial, senha e regras
+comerciais e tributárias. Consultar as alternativas existentes antes de
+classificar uma diferença de rota como ausência de funcionalidade.
+
+Em PostgreSQL isolado, passaram os 40 casos focados e 231 da bateria
+ampliada de 242, com 11 reservados ao navegador. A rodada de confirmação
+incluiu instalação vazia, edição, alertas e compras, com 79 aprovados.
+Há sobreposição entre as seleções. O check do Django e a verificação de
+migrations passaram. Exigir regressão completa, navegador, laboratório,
+migração histórica e CDC nos checks do PR. As conferências reais, a
+infraestrutura de origem, a ativação da captura e o corte continuam sem
+autorização. A próxima etapa é a revisão de acessos e configurações.

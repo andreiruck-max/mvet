@@ -108,6 +108,34 @@ class AgroExpenseTests(Fixture, TestCase):
         self.assertEqual(self.client.get(reverse('agro_statement', args=[self.bank.pk]),
             {'start':tomorrow,'end':tomorrow}).context['closing'], 460)
 
+    def test_chart_and_rule_edits_preserve_recognised_expense(self):
+        payload = dict(company='2', name='Aluguel da empresa', category=self.rent.pk, priority=1,
+                       field='description', operator='CONTAINS', value='aluguel', active='on')
+        chart = reverse('agro_chart')
+        self.assertRedirects(self.client.post(reverse('agro_expense_rule_new'), payload), chart)
+        rule = ClassificationRule.objects.get(company_id=2)
+        expense = self.create(category='')
+        before = expense.category_snapshot, expense.rule_snapshot, expense.title_id
+        self.assertEqual(expense.rule_snapshot['id'], rule.pk)
+        category_edit = reverse('agro_chart_edit', args=[self.rent.pk])
+        rule_edit = reverse('agro_expense_rule_edit', args=[rule.pk])
+        change = dict(company='2', code='04', nature='OPERATING', name='Novo nome',
+                      postable='on', active='on')
+        self.assertRedirects(self.client.post(category_edit, change), chart)
+        self.assertEqual(self.client.post(category_edit, dict(change, code='09')).status_code, 200)
+        self.assertEqual(self.client.post(rule_edit, dict(payload, category=self.category.pk)).status_code, 200)
+        self.assertEqual(self.client.post(rule_edit, dict(payload, company=1)).status_code, 409)
+        self.assertRedirects(self.client.post(rule_edit, dict(payload, name='Nova regra', value='locação')), chart)
+        expense.refresh_from_db()
+        self.rent.refresh_from_db()
+        rule.refresh_from_db()
+        self.assertEqual((self.rent.code, self.rent.name), ('04', 'Novo nome'))
+        self.assertEqual((rule.name, rule.category_id), ('Nova regra', self.rent.pk))
+        self.assertEqual((expense.category_snapshot, expense.rule_snapshot, expense.title_id), before)
+        self.assertEqual(FinancialTitle.objects.filter(company_id=2).count(), 1)
+        self.assertEqual(dre(self.period, company_id=2)['expenses']['OPERATING'], 100)
+        self.assertFalse(FinancialEntry.objects.exists())
+
     def test_rule_recurrence_replay_and_stop(self):
         self.rule(value='Aluguel', priority=1)
         data = dict(company='2', name='Aluguel mensal', category=self.rent.pk, priority=2,

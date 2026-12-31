@@ -7,9 +7,9 @@ from django.shortcuts import render, redirect
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from apps.core.services import require
 from . import services
-from .forms import ConfigurationForm, PreferencesForm, ReadForm
-from .models import AlertConfiguration, NotificationPreference, KINDS, BackupEvidence
-from .selectors import visible, allowed_kinds, destination, owner
+from .forms import AgroConfigurationForm, ConfigurationForm, PreferencesForm, ReadForm
+from .models import NotificationPreference, KINDS, BackupEvidence
+from .selectors import visible, allowed_kinds, destination, owner, configuration_for
 
 
 def listing(request):
@@ -29,8 +29,15 @@ def listing(request):
     if due_ids:
         from apps.finance.models import FinancialTitle
         titles = FinancialTitle.objects.filter(company_id=2).only('direction', 'sale_id', 'source').in_bulk(due_ids)
+    individual_sale = request.user.has_perm('core.view_sales')
+    sales = {}
+    if not individual_sale:
+        from apps.sales.models import Sale
+        ids = [n.entity_id for n in page if n.company_id == 2 and n.kind == 'MARGIN']
+        sales = Sale.objects.filter(company_id=2).only('date', 'invoice_number').in_bulk(ids)
     for obj in page:
-        obj.destination = destination(obj, titles)
+        obj.destination = destination(obj, titles, individual_sale=individual_sale, sales=sales,
+                                      scoped=hasattr(request.user, '_mvet_company_scope'))
     return page
 
 
@@ -39,7 +46,7 @@ def listing(request):
 def index(request):
     params = request.GET.copy()
     params.pop('page', None)
-    config = AlertConfiguration.objects.filter(pk=1).first()
+    config = configuration_for(owner(request.user))
     return render(request, 'notifications/index.html', {
         'page': listing(request), 'query': params.urlencode(), 'config': config,
         'kinds': [(k, label) for k, label in KINDS if k in allowed_kinds(request.user)],
@@ -50,8 +57,8 @@ def index(request):
 @require_GET
 def api(request):
     page = listing(request)
-    return JsonResponse({'count': page.paginator.count, 'page': page.number,
-        'pages': page.paginator.num_pages, 'results': [dict(id=n.pk, title=n.title,
+    return JsonResponse({'company_id': owner(request.user), 'count': page.paginator.count, 'page': page.number,
+        'pages': page.paginator.num_pages, 'results': [dict(id=n.pk, company_id=n.company_id, title=n.title,
             description=n.description, severity=n.severity, kind=n.kind, active=n.active,
             read=n.is_read, revision=n.revision, updated_at=n.updated_at.isoformat(),
             url=n.destination) for n in page]})
@@ -84,8 +91,12 @@ def preferences(request):
 @require_http_methods(['GET', 'POST'])
 def configuration(request):
     require(request.user, 'core.manage_alerts')
-    config = AlertConfiguration.objects.filter(pk=1).first() or AlertConfiguration(pk=1)
-    form = ConfigurationForm(request.POST if request.method == 'POST' else None, instance=config)
+    company_id = owner(request.user)
+    config = configuration_for(company_id)
+    form_class = AgroConfigurationForm if company_id == 2 else ConfigurationForm
+    if company_id == 2 and ('backup' in request.POST or 'backup_hours' in request.POST):
+        return HttpResponseBadRequest('Configuração indisponível nesta empresa.')
+    form = form_class(request.POST if request.method == 'POST' else None, instance=config)
     if request.method == 'POST' and form.is_valid():
         try:
             services.configure(actor=request.user, data=form.cleaned_data)
@@ -94,14 +105,14 @@ def configuration(request):
         else:
             messages.success(request, 'Configuração salva. O próximo processamento aplicará as regras.')
             return redirect('notification_configuration')
-    return render(request, 'notifications/form.html', {'form': form, 'title': 'Configuração dos alertas',
-        'configuration': True, 'evidence': BackupEvidence.objects.all()[:10]})
+    return render(request, 'notifications/form.html', {'form': form, 'title': 'Configuração dos alertas' + (' · MVet Agro' if company_id == 2 else ''),
+        'configuration': company_id == 1, 'evidence': BackupEvidence.objects.all()[:10] if company_id == 1 else ()})
 
 
 @login_required
 @require_POST
 def refresh(request):
     require(request.user, 'core.manage_alerts')
-    services.refresh()
+    services.refresh_selected(actor=request.user)
     messages.success(request, 'Alertas atualizados.')
     return redirect('notifications')

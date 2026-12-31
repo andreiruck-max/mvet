@@ -841,3 +841,8 @@ lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sal
 31/12/2026 — MVet 3.0 (#290). DRE individual da Agro com comparação mensal,
 abertura das origens, API e arquivos. Relatórios por canal, competência e
 vencimento por empresa. Renovar os links antigos pela própria DRE. ADR 0194.
+
+31/12/2026 — MVet 3.0 (#291). Configuração de estoque, margem, vencimentos
+e atualização de alertas independentes por empresa. Abertura das origens
+na central e do SKU no planejamento da Agro. Regressão de CRM e despesas.
+Requer notifications.0004_agro_operational_alerts. ADR 0195.

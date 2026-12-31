@@ -72,3 +72,19 @@ class BackupEvidence(models.Model):
     class Meta:
         ordering = ['-occurred_at', '-pk']
         constraints = [models.CheckConstraint(condition=models.Q(success=False, size_bytes=0, sha256='') | (models.Q(success=True, size_bytes__gt=0) & ~models.Q(sha256='')), name='backup_evidence_content')]
+
+
+class AgroAlertConfiguration(models.Model):
+    """Operational rules for the secondary issuer. Backup remains system-wide."""
+    company = models.OneToOneField('core.Company', primary_key=True, editable=False, on_delete=models.PROTECT)
+    stock = models.BooleanField('Estoque mínimo', default=True)
+    margin = models.BooleanField('Margem baixa ou negativa', default=True)
+    due = models.BooleanField('Contas a pagar e receber', default=True)
+    due_days = models.PositiveSmallIntegerField('Antecedência em dias', default=3, validators=[MaxValueValidator(90)])
+    last_refresh = models.DateTimeField(null=True, blank=True, editable=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(company_id=2), name='agro_alert_configuration_owner'),
+            models.CheckConstraint(condition=models.Q(due_days__lte=90), name='agro_alert_configuration_days'),
+        ]

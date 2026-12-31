@@ -37,6 +37,11 @@ class AgroPlanningTests(Fixture, TestCase):
         other = Product.objects.create(sku='OTHER', name='Outro', minimum=99)
         response = self.client.get(self.url, {'history_days': 17})
         self.assertContains(response, 'Produto teste')
+        from urllib.parse import urlencode
+        link = reverse('product_detail', args=[self.product.pk]) + '?' + urlencode(
+            {'next': response.wsgi_request.get_full_path(), 'origin_company':2}, safe='/')
+        self.assertContains(response, link.replace('&', '&amp;'))
+        self.assertEqual(self.client.get(link).status_code, 200)
         self.assertNotContains(response, 'Outro')
         row, = response.context['page'].object_list
         self.assertEqual(row['suggested'], 6)
@@ -45,6 +50,7 @@ class AgroPlanningTests(Fixture, TestCase):
         self.assertEqual(response.context['page'][0]['suggested'], 2)
         self.assertEqual(self.client.get(self.primary).status_code, 403)
         self.select('1')
+        self.assertEqual(self.client.get(link).status_code, 409)
         self.assertEqual(self.client.get(self.url).status_code, 403)
         response = self.client.get(self.primary)
         self.assertEqual(response.context['form'].cleaned_data['history_days'], 30)

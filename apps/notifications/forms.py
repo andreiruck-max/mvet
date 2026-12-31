@@ -1,5 +1,5 @@
 from django import forms
-from .models import AlertConfiguration, KINDS
+from .models import AlertConfiguration, AgroAlertConfiguration, KINDS
 from .selectors import allowed_kinds
 
 
@@ -15,6 +15,12 @@ class ConfigurationForm(forms.ModelForm):
     class Meta:
         model = AlertConfiguration
         fields = ['stock', 'margin', 'due', 'due_days', 'backup', 'backup_hours']
+
+
+class AgroConfigurationForm(forms.ModelForm):
+    class Meta:
+        model = AgroAlertConfiguration
+        fields = ['stock', 'margin', 'due', 'due_days']
 
 
 class ReadForm(forms.Form):

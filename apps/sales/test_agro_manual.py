@@ -74,8 +74,22 @@ class ManualAgroTests(Fixture, TestCase):
         results = self.client.get(api, {'kind':'MARGIN'}).json()['results']
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]['severity'], 'CRITICAL')
-        self.assertEqual(results[0]['url'], reverse('agro_sales_report'))
+        link = reverse('sale_detail', args=[self.sale.pk]) + '?origin_company=2'
+        self.assertEqual(results[0]['url'], link)
+        self.assertEqual(self.client.get(link).status_code, 200)
         self.select('1')
+        self.assertEqual(self.client.get(api, {'kind':'MARGIN'}).json()['count'], 0)
+        self.assertEqual(self.client.get(link).status_code, 409)
+        grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2,
+            rules={'core.view_sales_report':True, 'core.view_margins':True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        report = self.client.get(api, {'kind':'MARGIN'}).json()['results'][0]['url']
+        self.assertTrue(report.startswith(reverse('agro_sales_report') + '?'))
+        self.assertContains(self.client.get(report), self.sale.invoice_number)
+        self.assertEqual(self.client.get(link).status_code, 403)
+        grant.rules = {'core.view_sales_report':True}
+        grant.save()
         self.assertEqual(self.client.get(api, {'kind':'MARGIN'}).json()['count'], 0)
 
     def test_lifecycle(self):

@@ -266,3 +266,18 @@ Repetir a validação de scripts/parity/functional.py com --check sobre a
 main auditada. O inventário da matriz distingue as rotas compartilhadas
 das alternativas da Agro. Conferir os totais em bases sintéticas distintas
 por CNPJ, mantendo os agendamentos e conexões externas desativados.
+
+## Etapa 10 — operações e alertas por empresa
+
+PR #291, após #290 (91e0842f). ADR 0195. Aplicar a migration
+notifications.0004_agro_operational_alerts em laboratório. A tabela é
+local ao 3.0. Conferir a preservação de regras em instalação existente,
+as permissões de processamento e a ausência de parâmetros de backup na Agro.
+
+Exercitar apps.notifications, apps.crm, apps.expenses, apps.inventory.test_agro_planning,
+apps.purchases.test_agro_manual, apps.finance.test_agro_titles,
+apps.integrations.test_agro_review e o teste de margem negativa da Agro.
+Rodar também FoundationTests para a instalação vazia. No Chromium, conferir
+a configuração, a atualização manual e o atalho de produto em tela móvel.
+Manter bloqueadas chamadas externas, importações reais e agendas do laboratório.
+Revisar a matriz por empresa e executar os quatro checks antes da integração.
