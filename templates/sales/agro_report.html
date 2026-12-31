@@ -3,6 +3,7 @@
 {% block content %}
 <a href="{% url 'company_context' %}">Contexto empresarial</a>
 <h1>Relatório de vendas da Agro</h1>
+<a href="{% url 'sales_sheet' %}">Planilha de vendas por canal</a>
 <form method="get" class="panel">
 <div class="form-grid">{{ form.as_p }}</div>
 <button>Filtrar</button> <a href="{% url 'agro_sales_report' %}">Este mês</a>

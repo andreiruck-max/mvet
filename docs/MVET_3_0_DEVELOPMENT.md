@@ -254,3 +254,15 @@ AgroReviewTests, AdapterTests, ScheduleTests, BankTests e BulkTests. Exercitar
 BlingBrowser com Chromium. Conferir o inventário de rotas com --check e o
 arquivo parity_evidence.csv. O ensaio de migração histórica e o de CDC do PR
 não autorizam ativação de captura no banco real. A próxima etapa é a DRE.
+
+## Etapa 9 — DRE, relatórios e exportações
+
+PR #290, base bc30f5c1, ADR 0194. Não requer migration. Exercitar
+apps.reporting, apps.sales.test_agro_manual, apps.sales.test_cost_corrections,
+apps.integrations.test_agro_review, apps.purchases.test_agro_manual,
+apps.expenses, apps.finance.test_agro_parity e apps.crm.test_company_operations.
+No Chromium, navegar da DRE da Agro até o lançamento e voltar à seleção.
+Repetir a validação de scripts/parity/functional.py com --check sobre a
+main auditada. O inventário da matriz distingue as rotas compartilhadas
+das alternativas da Agro. Conferir os totais em bases sintéticas distintas
+por CNPJ, mantendo os agendamentos e conexões externas desativados.

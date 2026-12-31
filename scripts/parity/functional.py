@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Direct access through CompanyContextMiddleware for a master. Tested separately.
 BOTH = set("""
 login logout user_access_list employee_new employee_password user_access
-cash_api dashboard dashboard_api dashboard_order report_evolution sales sale_detail sale_result sale_recover sale_correct sale_correct_cost
+cash_api dre_sources dre_api purchase_payables sales_sheet expense_report expense_report_api dashboard dashboard_api dashboard_order report_evolution sales sale_detail sale_result sale_recover sale_correct sale_correct_cost
 bling_bank_overview bling_bank_statement bling_bank_settings bling_bank_status bling_bank_refresh
 bling_connection bling_connect bling_callback bling_disconnect bling_schedules bling_queue
 bling_bulk bling_purchase_queue bling_query bling_purchase_query notifications notifications_api notification_read
@@ -171,8 +171,8 @@ def route_rows(source, target, tests):
             group = 'Conferir ' + GROUP[name]
         if name == 'report_export':
             agro = PARTIAL
-            issue = 'Rota compartilhada para Dashboard, compras e estoque'
-            action = 'Validar outros relatórios separadamente'
+            issue = 'Caixa e títulos usam rotas próprias na Agro'
+            action = 'Validar exportadores específicos junto da rota comum por relatório e empresa'
         if name in DASH:
             issue = 'Grupo em consulta gerencial' if name in GROUP else 'Sem equivalente no Grupo'
             if name not in GROUP:

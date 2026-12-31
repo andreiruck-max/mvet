@@ -1171,7 +1171,11 @@ class ManualAgroTests(Fixture, TestCase):
             self.assertNotIn(b'Canal teste',sheet)
             self.assertIn(b'FF14532D',book.read('xl/styles.xml'))
         self.assertTrue(self.client.get(reverse('report_export',args=['dashboard','pdf'])).content.startswith(b'%PDF'))
-        self.assertEqual(self.client.get(reverse('report_export',args=['sales','xlsx'])).status_code,403)
+        sales_export = reverse('report_export', args=['sales','xlsx'])
+        self.assertEqual(self.client.get(sales_export, {'report_owner':1}).status_code,409)
+        self.assertEqual(self.client.get(sales_export, {'channel':self.channel.pk, 'period':'month'}).status_code,400)
+        with ZipFile(BytesIO(self.client.get(sales_export, {'report_owner':2, 'period':'month'}).content)) as book:
+            self.assertIn(b'12345678000299', book.read('xl/worksheets/sheet1.xml'))
         self.assertEqual(self.client.get(export,{'period':'month','channel':self.channel.pk}).status_code,400)
         for url in (page, api, evolution):
             self.assertEqual(self.client.get(url, {'period':'month','channel':self.channel.pk}).status_code,400)
@@ -2258,3 +2262,130 @@ class ManualAgroTests(Fixture, TestCase):
             self.assertEqual(sections['Recebimentos do período'].rows[-1][-2], -100)
             self.assertEqual(sections['Parcelas em aberto'].rows[0][-2], 100)
             self.assertEqual(sum(r[1] for r in sections['Conferência do líquido'].rows), 0)
+
+    def test_agro_dre_company_sources_months_and_channel(self):
+        from datetime import timedelta
+        from decimal import Decimal
+        self.create()
+        self.client.post(self.detail, self.post)
+        self.sale.refresh_from_db()
+        start = self.sale.date.replace(day=1) - timedelta(days=1)
+        period = dict(start=start, end=self.sale.date)
+        url = reverse('agro_dre')
+        page = self.client.get(url, period)
+        self.assertContains(page, 'CMV efetivo')
+        self.assertNotContains(page, self.channel.name)
+        self.assertEqual(len(page.context['months']), 2)
+        self.assertEqual(page.context['report']['result'], 70)
+        api = reverse('dre_api')
+        result = self.client.get(api, period)
+        self.assertEqual(Decimal(result.json()['result']), 70)
+        self.assertIn('no-store', result['Cache-Control'])
+        for line in page.context['lines']:
+            self.assertEqual(sum(c['value'] for c in line['months']), line['value'])
+            detail = self.client.get(line['url'])
+            self.assertEqual(detail.context['total'], line['value'], line['label'])
+            if line['value']:
+                self.assertEqual(detail.context['page'][0]['url'], reverse('sale_detail', args=[self.sale.pk]))
+        link = page.context['lines'][-1]['url']
+        self.assertEqual(self.client.get(link + '&start=' + str(self.sale.date)).status_code, 404)
+        self.assertEqual(self.client.get(link + '&channel=' + str(self.sale.channel_id)).status_code, 404)
+        self.assertEqual(self.client.post(link).status_code, 405)
+        channel = dict(period, channel=self.sale.channel_id)
+        filtered = self.client.get(url, channel)
+        self.assertIsNone(filtered.context['report']['result'])
+        self.assertIsNone(self.client.get(api, channel).json()['ebitda'])
+        origin = self.client.get(filtered.context['lines'][0]['url'])
+        self.assertIn('channel='+str(self.sale.channel_id), origin.context['back'])
+        for target in [url, api, reverse('report_export', args=['dre', 'xlsx'])]:
+            self.assertEqual(self.client.get(target, dict(period, channel=self.channel.pk)).status_code, 400)
+        self.select('1')
+        self.assertEqual(self.client.get(link).status_code, 404)
+        self.assertEqual(Decimal(self.client.get(api, period).json()['result']), 0)
+        self.select('group')
+        for target in [api, link, reverse('report_export', args=['dre', 'pdf'])]:
+            self.assertEqual(self.client.get(target, period).status_code, 403)
+        self.select('2')
+        self.client.post(self.detail, dict(self.post, revision=2, action='cancel', reason='Devolução'))
+        self.assertEqual(self.client.get(link).context['total'], 0)
+
+    def test_agro_dre_exports_and_privileges(self):
+        from io import BytesIO
+        from unittest.mock import patch
+        from zipfile import ZipFile
+        from xml.etree import ElementTree as ET
+        from apps.reporting.files import pdf, NS
+        Company.objects.filter(pk=2).update(name='Agro Exemplo')
+        self.commission_sale()
+        params = dict(start=self.sale.date, end=self.sale.date)
+        page = self.client.get(reverse('agro_dre'), params)
+        total = page.context['report']['result']
+        self.assertEqual(total, self.sale.contribution)
+        xlsx = reverse('report_export', args=['dre', 'xlsx'])
+        output = reverse('report_export', args=['dre', 'pdf'])
+        self.assertContains(page, 'report_owner=2')
+        with patch('apps.reporting.exports.pdf', wraps=pdf) as rendered:
+            doc = self.client.get(output, params)
+            self.assertTrue(doc.content.startswith(b'%PDF'))
+            dataset, label = rendered.call_args.args
+            self.assertEqual(dict(dataset.rows)['Resultado gerencial'], total)
+            self.assertEqual(label, 'Agro Exemplo · 12345678000299')
+            self.assertEqual(rendered.call_args.kwargs['brand'], '#14532D')
+        with ZipFile(BytesIO(self.client.get(xlsx, params).content)) as book:
+            self.assertIn(b'FF14532D', book.read('xl/styles.xml'))
+            sheet = book.read('xl/worksheets/sheet1.xml')
+            self.assertIn(b'12345678000299', sheet)
+            rows = ET.fromstring(sheet).findall(f'.//{{{NS}}}row')
+            row = next(row for row in rows if 'Resultado gerencial' in ''.join(row.itertext()))
+            self.assertEqual(total, type(total)(row[1].findtext(f'{{{NS}}}v')))
+        self.select('1')
+        self.assertEqual(self.client.get(output, dict(params, report_owner=2)).status_code, 409)
+        grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2, rules={'core.view_dre': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.get(reverse('dre_api'), params).status_code, 200)
+        self.assertNotContains(self.client.get(reverse('agro_dre'), params), '/dre/lancamentos/')
+        self.assertEqual(self.client.get(page.context['lines'][0]['url']).status_code, 403)
+        self.assertEqual(self.client.get(output, params).status_code, 403)
+        grant.rules = {'core.export_dre':True}
+        grant.save()
+        self.assertEqual(self.client.get(reverse('dre_api'), params).status_code, 403)
+        self.assertEqual(self.client.get(xlsx, params).status_code, 403)
+
+    def test_agro_sales_sheet_channels_cost_access_and_files(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        from unittest.mock import patch
+        from apps.reporting.files import pdf
+        self.commission_sale()
+        url = reverse('sales_sheet')
+        params = {'start':self.sale.date, 'end':self.sale.date, 'channel':self.sale.channel_id}
+        page = self.client.get(url, params)
+        self.assertContains(page, self.sale.channel.name)
+        self.assertNotContains(page, self.channel.name)
+        self.assertEqual(page.context['company_totals']['revenue'], self.sale.revenue)
+        self.assertEqual(page.context['groups'][0]['totals']['contribution'], self.sale.contribution)
+        self.assertEqual(self.client.get(url, dict(params, channel=self.channel.pk)).status_code, 400)
+        xlsx = reverse('report_export', args=['sales','xlsx'])
+        with ZipFile(BytesIO(self.client.get(xlsx, params).content)) as book:
+            sheets = b''.join(book.read(k) for k in book.namelist() if k.startswith('xl/worksheets'))
+            self.assertIn(b'12345678000299', sheets)
+            self.assertIn(b'Loja Agro', sheets)
+            self.assertIn('CMV histórico'.encode(), sheets)
+            self.assertNotIn(self.channel.name.encode(), sheets)
+        with patch('apps.reporting.exports.pdf', wraps=pdf) as rendered:
+            response = self.client.get(reverse('report_export',args=['sales','pdf']), params)
+            self.assertTrue(response.content.startswith(b'%PDF'))
+            self.assertEqual(rendered.call_args.kwargs['brand'], '#14532D')
+            self.assertEqual(rendered.call_args.args[0].totals['revenue'], self.sale.revenue)
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2,
+            rules={'core.view_sales_report':True, 'core.export_sales':True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        page = self.client.get(url, params)
+        self.assertEqual(page.status_code, 200)
+        self.assertFalse({'cmv','margin','commission','contribution'} & {c['key'] for c in page.context['columns']})
+        with ZipFile(BytesIO(self.client.get(xlsx, params).content)) as book:
+            text = b''.join(book.read(k) for k in book.namelist()).decode()
+            for blocked in ('CMV', 'COMISSÃO', 'Contribuição', 'Margem', 'Canal teste'):
+                self.assertNotIn(blocked, text)

@@ -39,9 +39,8 @@ class CostCorrectionTests(Fixture, TestCase):
         d = dict(start=sale.date, end=sale.date, status='CONFIRMED')
         self.assertEqual(sales_summary(Sale.objects.all())['cmv'], D(3))
         self.assertEqual(channel_summary(d)[0]['cmv'], D(3))
-        from django.core import signing
-        from apps.reporting.drilldown import sources
-        token = signing.dumps({'kind': 'sale', 'field': 'cmv', 'label': 'CMV'}, salt='dre-source-v1')
+        from apps.reporting.drilldown import signed_source, sources
+        token = signed_source({'kind': 'sale', 'field': 'cmv', 'label': 'CMV'}, d)
         self.assertEqual(sources(token, d)[2], D(3))
         from apps.reporting.sales_sheet import cells
         self.assertEqual(cells(result, [{'key': 'cmv'}])[0]['value'], D(3))

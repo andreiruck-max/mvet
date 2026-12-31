@@ -156,7 +156,7 @@ def pdf(dataset, company, *, brand=None):
         return render(dataset, company)
     if hasattr(dataset, 'groups'):
         from .sales_pdf import render
-        return render(dataset, company)
+        return render(dataset, company, brand=brand)
     from reportlab.platypus import Spacer
     from .pdf_layout import Report, p, HEADING, SECTION, SMALL, HEADER, NUMBER, table, dataset_table
     report = Report(dataset.title, company, wide=len(dataset.headers) > 4, brand=brand)

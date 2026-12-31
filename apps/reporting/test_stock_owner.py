@@ -5,7 +5,7 @@ from uuid import uuid4
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 from django.contrib.auth.models import Permission, User
-from django.core import signing
+from django.http import Http404
 from django.test import TestCase
 from django.urls import reverse
 from apps.core.models import Company
@@ -44,7 +44,13 @@ class StockOwnerConsumerTests(StockFixtures, TestCase):
         result=selectors.dre(self.period)
         self.assertEqual(selectors.dre(self.period, company_id=2)["expenses"]["OPERATING"], D("999"))
         self.assertEqual(result['expenses']['OPERATING'],D('0'))
-        token=signing.dumps({'kind':'inventory','label':'Estoque'},salt=drilldown.SALT)
+        spec = {'kind':'inventory','label':'Estoque'}
+        token = drilldown.signed_source(spec, self.period)
+        with self.assertRaises(Http404):
+            drilldown.sources(token, self.period, company_id=2)
+        secondary = drilldown.signed_source(spec, self.period, company_id=2)
+        _, owned, value = drilldown.sources(secondary, self.period, company_id=2)
+        self.assertEqual((len(owned), value), (1, D('999')))
         _, rows, total=drilldown.sources(token,self.period)
         self.assertEqual(rows,[])
         self.assertEqual(total,D('0'))

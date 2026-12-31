@@ -1,9 +1,17 @@
 {% extends 'base.html' %}{% block title %}DRE gerencial{% endblock %}{% block content %}
 <section class="compact-report dre-page">
-<header class="page-heading"><h1>DRE gerencial por competência</h1>{% include 'reporting/export_buttons.html' with kind='dre' allowed=perms.core.export_dre %}</header>
-<details class="page-tools"><summary>Outros relatórios e critérios da DRE</summary>{% include 'reporting/nav.html' %}<p>Receitas e despesas reconhecidas por competência. Compras de estoque, aberturas, transferências e principal de dívida não são resultado.</p></details>
+<header class="page-heading"><h1>DRE gerencial por competência{% if agro %} · MVet Agro{% endif %}</h1>{% if report %}{% include 'reporting/export_buttons.html' with kind='dre' allowed=perms.core.export_dre %}{% endif %}</header>
+<details class="page-tools"><summary>Outros relatórios e critérios da DRE</summary>{% if agro %}
+<nav class="actions report-nav" aria-label="Consultas gerenciais">
+{% if perms.core.view_dashboard %}<a href="{% url 'dashboard' %}">Dashboard</a>{% endif %}
+{% if perms.core.view_sales_report %}<a href="{% url 'agro_sales_report' %}">Relatório de vendas</a>{% endif %}
+{% if perms.core.view_finance %}<a href="{% url 'agro_cash_flow' %}">Caixa por dia</a>
+<a href="{% url 'purchase_payables' %}">Compras a pagar</a>{% endif %}
+</nav>
+{% else %}{% include 'reporting/nav.html' %}{% endif %}<p>Receitas e despesas reconhecidas por competência. Compras de estoque, aberturas, transferências e principal de dívida não são resultado.</p></details>
 {% include 'reporting/filter.html' %}
 {% if report %}
+{% if agro %}<p>CMV efetivo na competência de cada venda, incluindo as correções auditadas.</p>{% endif %}
 {% include 'reporting/internal_docs.html' with internal=report.internal %}
 {% if report.channel_only %}<p class="notice">Canal selecionado: apresentamos sua contribuição. Despesas e resultado financeiro são comuns à empresa; não há EBITDA ou resultado líquido por canal sem política de rateio.</p>{% endif %}
 {% if report.provisional %}<p class="notice" role="alert"><strong>RESULTADO PARCIAL — pendências de conferência.</strong> Despesas a classificar: R$ {{ report.expenses.NONE|floatformat:2 }}. Títulos manuais sem competência de despesa validada: R$ {{ report.financial.unresolved|floatformat:2 }}. Abatimentos/estornos a conferir: R$ {{ report.financial.discounts|floatformat:2 }}. Não incluídos automaticamente no resultado.</p>{% endif %}

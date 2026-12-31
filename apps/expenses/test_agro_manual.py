@@ -324,3 +324,74 @@ class AgroExpenseTests(Fixture, TestCase):
         refresh()
         self.assertEqual(self.client.get(api, {'kind':'DUE'}).json()['count'], 0)
         self.assertEqual(self.client.get(api, {'kind':'DUE','state':'resolved'}).json()['count'], 1)
+
+    def test_agro_dre_manual_origin_keeps_competence_after_payment(self):
+        obj = self.create()
+        self.settle(obj)
+        page = self.client.get(reverse('agro_dre'), self.period)
+        group, = page.context['report']['groups']
+        self.assertEqual((group['amount'], page.context['report']['result']), (100, -100))
+        detail = self.client.get(group['url'])
+        self.assertEqual(detail.context['total'], 100)
+        row, = detail.context['page']
+        self.assertEqual(row['url'], reverse('agro_expense_detail', args=[obj.pk]))
+        self.assertEqual(self.client.get(row['url']).status_code, 200)
+        self.assertEqual(self.client.get(detail.context['new_expense']).context['form'].initial['category'], self.rent.pk)
+        self.assertEqual(self.client.get(page.context['lines'][-1]['url']).context['total'], -100)
+
+    def test_agro_accrual_report_api_and_exports(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        from decimal import Decimal
+        self.create(description='Locação teste', amount='21.70')
+        self.create(description='Fora do filtro', amount='15.60')
+        url = reverse('expense_report')
+        api = reverse('expense_report_api')
+        params = dict(self.period, q='Locação', category=self.rent.pk)
+        page = self.client.get(url, params)
+        self.assertContains(page, 'Locação Agro')
+        self.assertContains(page, reverse('agro_expenses')+'?')
+        self.assertEqual(page.context['totals']['OPERATING'], Decimal('21.70'))
+        self.assertEqual(self.client.get(api, params).json()['totals']['OPERATING'], '21.70')
+        self.assertEqual(self.client.post(api, params).status_code, 405)
+        query = page.context['export_query']
+        self.assertIn('accrual=1', query)
+        file = reverse('report_export', args=['expenses','xlsx']) + '?' + query
+        with ZipFile(BytesIO(self.client.get(file).content)) as book:
+            sheet = book.read('xl/worksheets/sheet1.xml').decode()
+            self.assertIn('12345678000299', sheet)
+            self.assertIn('Locação Agro', sheet)
+            self.assertIn('21.70', sheet)
+            self.assertNotIn('15.60', sheet)
+            self.assertIn('21.70', book.read('xl/worksheets/sheet2.xml').decode())
+        pdf = reverse('report_export', args=['expenses','pdf']) + '?' + query
+        self.assertTrue(self.client.get(pdf).content.startswith(b'%PDF'))
+        listing = self.client.get(reverse('agro_expenses'), dict(params, status='active'))
+        self.assertNotIn('accrual=', listing.context['export_query'])
+        path = reverse('report_export', args=['expenses','xlsx']) + '?' + listing.context['export_query']
+        with ZipFile(BytesIO(self.client.get(path).content)) as book:
+            sheet = book.read('xl/worksheets/sheet1.xml').decode()
+            self.assertIn('Locação teste', sheet)
+            self.assertNotIn('Fora do filtro', sheet)
+        other = ChartOfAccount.objects.filter(company_id=1).first()
+        for target in [api, url, reverse('report_export', args=['expenses','xlsx'])]:
+            self.assertEqual(self.client.get(target, dict(params, category=other.pk)).status_code, 400)
+        self.select('1')
+        self.assertEqual(self.client.get(file).status_code, 409)
+        self.assertNotContains(self.client.get(url), 'Locação Agro')
+        self.select('group')
+        for target in [api, url, file]:
+            self.assertEqual(self.client.get(target).status_code, 403)
+
+    def test_agro_expense_view_permission_does_not_export(self):
+        grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2, rules={'core.view_expense_reports':True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.get(reverse('expense_report_api')).status_code, 200)
+        self.assertNotContains(self.client.get(reverse('expense_report')), 'Exportar Excel')
+        file = reverse('report_export', args=['expenses','pdf'])
+        self.assertEqual(self.client.get(file).status_code, 403)
+        grant.rules = {'core.export_expenses':True}
+        grant.save()
+        self.assertEqual(self.client.get(reverse('expense_report')).status_code, 403)
+        self.assertEqual(self.client.get(file).status_code, 403)

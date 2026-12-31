@@ -837,3 +837,7 @@ lucro. Bloqueia histórico financeiro e vínculos incompatíveis. Migração sal
 30/12/2026 — MVet 3.0. Financeiro da Agro com lançamentos diretos, previsão por conta, reclassificação auditada, cancelamento de parcelas, detalhe diário, API e exportações. ADR 0192.
 
 30/12/2026 — MVet 3.0, etapa 8 (#289, ADR 0193). Conferência do Bling em lote por CNPJ, prévia assinada, histórico por fila, rejeição e reabertura de compras da Agro e configuração independente de canais e depósitos. Renovação de credenciais e confirmação individual protegidas por empresa.
+
+31/12/2026 — MVet 3.0 (#290). DRE individual da Agro com comparação mensal,
+abertura das origens, API e arquivos. Relatórios por canal, competência e
+vencimento por empresa. Renovar os links antigos pela própria DRE. ADR 0194.

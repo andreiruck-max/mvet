@@ -1,6 +1,6 @@
 # Paridade funcional do MVet 3.0
 
-Main auditada em 30/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
+Main auditada em 31/12/2026 — `1f5bdaacc3941f3f66323458bb2a3999cedca4dd`
 
 O ensaio da ADR 0138 verifica o transporte com tabelas sintéticas. Não certifica a migração do ERP.
 
@@ -649,3 +649,66 @@ e seleção expirada, 152 testes direcionados aprovados. Verificações Django
 e de geração de migrations sem pendências. A regressão geral e os ensaios
 de navegador, migração histórica e CDC ficam registrados no PR. O laboratório
 não utiliza o Bling real nem o banco operacional.
+
+## Etapa 9 — DRE e relatórios em 31/12/2026
+
+O PR #289 foi integrado em bc30f5c1b6978a7117995466fd1c814622714039.
+As quatro verificações passaram, com 1.331 testes distintos, incluindo
+75 executados na etapa de navegador. A main permaneceu em
+1f5bdaacc3941f3f66323458bb2a3999cedca4dd. O PR #290 dá continuidade à
+base do Bling e não copia migrations do 2.0. Ver ADR 0194.
+
+A DRE da Agro passou a usar comparação mensal, acumulado e filtros da DRE
+individual. As aberturas verificam empresa, datas, linha e canal. Os testes
+FinancialSources.test_income_interest_and_reversal_are_scoped e
+ManualAgroTests.test_agro_dre_company_sources_months_and_channel conferem
+a soma e a autorização. ManualAgroTests.test_agro_dre_exports_and_privileges
+cobre a exportação individual. A conferência do Grupo inclui regularização
+parcial, devolução, custo de origem, eliminação da receita interna e manutenção
+do tributo externo em IntercompanyTests.test_tax_elimination_and_undo,
+test_partial_return_restores_original_spread e
+AgroReviewTests.test_dre_coverage_competence_and_group.
+
+### Inventário da referência do 2.0 e cobertura na Agro
+
+A tabela reúne o que já existia e as adaptações deste PR. Uma evidência de
+operação não substitui a conferência visual e financeira com a mesma base
+histórica. Os novos arquivos reproduzem as modalidades PDF e Excel da
+referência. Caixa e títulos conservam rotas próprias da Agro.
+
+| Área | Correspondência no 3.0 | Teste de referência |
+|---|---|---|
+| Vendas | Consulta por cliente e SKU, totais e filtros | AgroReviewTests.test_agro_report_isolated_totals_filters_and_exports |
+| Canal | Planilha, cartões e arquivos por titular, com acesso a custos e margens | ManualAgroTests.test_agro_sales_sheet_channels_cost_access_and_files |
+| Compras | Consulta e exportação filtradas | ManualPurchaseTests.test_filtered_exports |
+| Compras a pagar | Vencimento vigente, fornecedor, mês e parcela | ManualPurchaseTests.test_agro_payables_filters_current_schedule_and_files |
+| Contas a receber | Agenda e arquivos por empresa | ManualAgroTests.test_agenda_exports_respect_company_permission_and_filter |
+| Estoque | Saldo do titular, filtros e custo restrito | AgroStockTests.test_stock_exports_match_owner_filters_and_cost_access |
+| Custos | CMV corrigido, resultado e histórico preservado | CostCorrectionTests.test_cost_changes_all_results_but_preserves_stock_and_snapshots |
+| Despesas | Competência, categoria, API e arquivos | AgroExpenseTests.test_agro_accrual_report_api_and_exports |
+| Comissões | Demonstrativos por titular e modalidade | ManualAgroTests.test_agro_statement_commercial_parts |
+| Retiradas | Movimento financeiro e estorno | AgroBank.test_withdrawal_and_reversal |
+| Fluxo de caixa | Arquivos próprios da Agro | ManualAgroTests.test_agro_cash_export |
+| Indicadores | Dashboard, filtros, API, arquivos e consolidação | ManualAgroTests.test_dashboard_company e IntercompanyTests.test_group_dashboard_eliminations |
+| Evolução | Períodos da empresa e visão gerencial | ManualAgroTests.test_dashboard_company e IntercompanyTests.test_group_commercial |
+| CRM | Relatório de interações por empresa | CompanyOperations.test_release_interaction_report_and_request |
+| Planejamento de compras | Emissor, permissões e ausência de movimentos | AgroPlanningTests.test_exports_permissions_issuer_and_no_movements |
+
+### Verificação e pendências
+
+O gerador comparou 165 rotas de origem, 272 rotas de destino e 4.011 itens
+técnicos. Após aplicar parity_evidence.csv às rotas da Agro, há 14
+implementadas, 118 implementadas com homologação pendente, 25 parciais,
+7 ausentes e 1 de administração global. São classificações de rotas.
+A matriz bruta permanece reproduzível com --check. O inventário técnico
+ainda exige revisão por operação e contexto.
+
+No laboratório, check passou e makemigrations --check --dry-run não indicou
+alterações. A regressão intermediária de 384 casos teve 369 aprovados e 15
+reservados ao navegador. A leitura dos PDFs e das planilhas sintéticas da
+DRE confirmou CNPJ e resultado de cada titular. Repetir a regressão da
+revisão final e a navegação em Chromium nos checks do PR antes da integração.
+
+A próxima revisão funcional é a etapa 10. Ainda dependem de autorização a
+conferência com histórico real, a configuração da origem e a ativação da
+sincronização. Os testes sintéticos não representam aprovação para o corte.

@@ -28,6 +28,23 @@ def period_dates(data):
     return start,end
 
 
+def export_query(params, owner, *, accrual=False):
+    from urllib.parse import urlencode
+    filters = dict(params.items())
+    filters.pop('page', None)
+    filters.pop('accrual', None)
+    if accrual:
+        filters['accrual'] = '1'
+        filters.setdefault('status', 'active')
+        if not params:
+            filters['period'] = 'month'
+    else:
+        filters = list_filters(filters)
+    start, end = period_dates(filters)
+    filters.update(report_owner=owner, period='', start=start or '', end=end or '')
+    return urlencode(filters)
+
+
 def expenses(data, *, company_id=1):
     rows=Expense.objects.filter(company_id=company_id).select_related('category','title','supplier')
     if data.get('origin') == 'Compra' or data.get('invoice'):

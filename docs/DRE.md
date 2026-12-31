@@ -49,3 +49,14 @@ A coluna de soma gerencial usa valores sem arredondamento intermediário. Transf
 No contexto individual da emitente, o master abre **Conferência interempresas**, informa o imposto próprio apurado na nota e a evidência. O valor é o total da nota referente ao imposto da fornecedora, sem repetir despesas. Para corrigir, registrar outra versão. Em Vendas manuais sem chave, selecionar o período e justificar a classificação externa ou vincular a duplicidade a um fornecimento ativo. Corrigir duplicidades na origem.
 
 Em **Grupo → DRE do grupo**, comparar as empresas, a soma, as eliminações e o consolidado. Abrir a memória por emitente e verificar as pendências. A consolidação substitui a soma simples da ADR 0124 quando não houver impedimentos. O imposto permanece no resultado e a diferença realizada corrige o custo da venda ao cliente, inclusive em mês anterior.
+
+## DRE individual e consulta das origens no 3.0
+
+Na Mercadovet e na MVet Agro, selecione o período e abra o valor do mês
+ou do acumulado com perfil de administrador. A página lista os registros
+e a participação de cada um no total. O retorno preserva a consulta.
+Se a empresa mudar ou o link for antigo, abra a DRE novamente.
+
+A análise de canal termina na contribuição. Remova o filtro para conferir
+despesas, EBITDA e resultado líquido. O PDF e o Excel usam o acumulado
+do período. As eliminações da visão Grupo continuam gerenciais. Ver ADR 0194.

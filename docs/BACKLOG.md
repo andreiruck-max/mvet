@@ -774,4 +774,13 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Segregar lojas, canais e sugestões de depósito. Revalidar classificação, comprador, CFOP e vínculos na conferência.
 - [ ] Homologar com cópia isolada autorizada. Manter rede e agendamentos externos bloqueados no laboratório.
 - [ ] Infraestrutura e sincronização continuam sob o plano de transição. Não ativar a origem real nem duplicar agendas.
-- [ ] Etapa 9 — abertura dos lançamentos da DRE da Agro, API, relatórios e exportações.
+- [x] Etapa 9 — abertura dos lançamentos da DRE da Agro, API, relatórios e exportações.
+
+### Etapa 9 — DRE e relatórios (#290, ADR 0194)
+
+- [x] Compartilhar comparação mensal e acumulado, API, filtros e origens da DRE individual.
+- [x] Conferir a composição das linhas financeiras e interempresas, inclusive juros e estornos.
+- [x] Adaptar a planilha de canais, despesas por competência, compras a pagar e arquivos por titular.
+- [ ] Homologar legibilidade e indicadores em cópia real isolada no mesmo ponto de sincronização, após autorização.
+- [ ] Manter pendentes a configuração de infraestrutura e a ativação da captura real até a liberação específica.
+- [ ] Etapa 10 — CRM, despesas, planejamento de compras e notificações.
