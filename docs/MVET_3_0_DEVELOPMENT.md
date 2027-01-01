@@ -300,3 +300,6 @@ contextos. Conferir no Chromium a abertura de uma venda com recebimento
 integral e o retorno aos filtros. Verificar que o teste de fornecedor
 compartilhado do #292 permanece aprovado. Rodar regressão completa,
 histórico, laboratório e CDC em bancos sintéticos.
+
+## 31/12/2026 — Inventário histórico
+Ver ADR 0198 e docs/INVENTORY.md. Validar os três escopos no laboratório antes de qualquer habilitação operacional.

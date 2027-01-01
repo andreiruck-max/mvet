@@ -258,3 +258,13 @@ O SKU no planejamento abre a posição do produto na empresa selecionada.
 Reabra o planejamento depois de trocar de empresa. Para cotar, mantenha
 os filtros da titular e a seleção dos produtos elegíveis. A cotação não
 movimenta estoque nem cria pedido. Ver ADRs 0164 e 0195.
+
+## Relatório de estoque histórico por titular (3.0)
+
+Escolha a empresa ou o Grupo e acesse Estoque → Relatório de estoque. Selecione a data-base e os depósitos, filtros cadastrais e sinais desejados. A consulta usa a data efetiva de cada operação até o dia inclusive. O cadastro aparece como conhecido na emissão e o NCM vem das compras do titular até o corte. O depósito identifica o local físico. A empresa do movimento identifica o proprietário. Depósitos e produtos inativos com histórico participam da apuração. Valores patrimoniais usam seis casas e quantidades usam quatro. Sem quantidade, o custo médio fica em branco.
+
+No Grupo, SKU e SKU por depósito apresentam valor econômico após as eliminações da DRE. As aberturas por empresa preservam os valores escriturados. A diferença aparece no resumo e na aba de eliminações. Por exemplo, R$ 2.055,00 e R$ 1.626,00 menos R$ 15,00 de margem interna dão R$ 3.666,00. O filtro de sinal é aplicado na granularidade escolhida. Para investigar uma regularização, consulte SKU, empresa e depósito com os três sinais. As pendências de documentos são gerais para o período. Não use o resultado para encerramento enquanto houver divergências sem explicação.
+
+A quantidade consolidada é a soma algébrica dos livros. As verificações comparam saldos, contagens registradas, vínculos e pares de transferência. Sem contagem independente, uma diferença física fora dos livros não é detectável. Uma saída negativa requer conferência do custo provisório. Nenhum lançamento é corrigido por este relatório.
+
+Custos, exportação e estoque exigem autorização no escopo consultado. A consulta conjunta exige os dois acessos. O administrador pode salvar a posição recalculada e acessar Posições salvas para reemitir o conteúdo original. O PDF e a planilha incluem todas as linhas filtradas. A versão da origem 2.0 é identificada separadamente em caso de coincidência com versão local.

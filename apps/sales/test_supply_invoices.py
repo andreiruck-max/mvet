@@ -156,6 +156,10 @@ class SupplyInvoiceTests(SupplyInvoiceFixture, TestCase):
         self.make_invoice()
         match = confirm_match(self.actor, self.sale.pk, self.origin.pk,
                               match_token(self.actor, self.preview(), self.invoice.access_key))
+        def inventory(day):
+            from apps.inventory.history_group import consolidate
+            return consolidate([self.company,self.supplier_company],
+                dict(day=day,mode='owners',sku=self.component.sku,signs=['positive','negative','zero']),True)
         def quantity(owner):
             return StockBalance.objects.get(company=owner, product=self.component, location=self.location).quantity
         def results():
@@ -172,6 +176,10 @@ class SupplyInvoiceTests(SupplyInvoiceFixture, TestCase):
             docs = invoices()
             self.assertEqual(docs[self.invoice.access_key].seller, 2)
             self.assertEqual(trace(docs).realized[self.sold_on], 6)
+            past = inventory(self.sold_on)
+            current = inventory(self.invoiced_on)
+            self.assertEqual((past['quantity'],past['negative'],past['net']), (1,1,50))
+            self.assertEqual((current['quantity'],current['negative'],current['net']), (1,0,50))
             self.sale.refresh_from_db()
             self.assertEqual(self.sale.cmv, 50)
             with self.assertRaises(ValidationError):
@@ -181,6 +189,8 @@ class SupplyInvoiceTests(SupplyInvoiceFixture, TestCase):
             self.assertEqual((quantity(self.company), quantity(self.supplier_company)), (-1, 2))
             self.assertEqual(results(), (50, 0))
             self.assertFalse(invoices())
+            restored = inventory(self.invoiced_on)
+            self.assertEqual((restored['quantity'],restored['negative'],restored['net']), (1,1,50))
             self.assertFalse(FinancialEntry.objects.exists())
 
     def test_payables_require_entire_invoice_and_survive_stock_reversal(self):

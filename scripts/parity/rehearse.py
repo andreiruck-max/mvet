@@ -23,6 +23,9 @@ def seed():
     from apps.purchases.expense_classification import correct
     fixture = ReportingFixture()
     fixture.setUp()
+    if os.environ.get("CHECK_CDC_SCHEMA") == "1":
+        fixture.company.cutover_date = date(2026,9,15)
+        fixture.company.save(update_fields=["cutover_date"])
     from apps.integrations.models import BlingSchedule
     BlingSchedule.objects.create(kind='SALE', actor=fixture.actor, enabled=False,
                                  interval_hours=6, revision=3,
@@ -51,6 +54,56 @@ def seed():
     if os.environ.get('CHECK_CDC_SCHEMA') == '1':
         from bling_copy_scenario import exercise_copy
         exercise_copy(fixture)
+
+
+def inventory_evidence(source):
+    """Compare projections on the same disposable copy before and after migration."""
+    from django.contrib.auth.models import User
+    from apps.inventory.history import position, restore
+    from apps.inventory.models import InventorySnapshot
+    from apps.core.models import Company
+    from apps.inventory.services import execute
+    from apps.products.models import Product
+    from apps.inventory.models import StockLocation
+    actor = User.objects.get(username='owner')
+    product = Product.objects.get(sku='HIST-REF') if not source else Product.objects.create(sku='HIST-REF',name='Referência')
+    location = StockLocation.objects.order_by('pk').first()
+    start = Company.objects.get(pk=1).cutover_date
+    days = [start,date(2026,9,30),date(2026,10,31),date(2026,11,30),date(2026,12,31),date(2027,1,5)]
+    if source:
+        for index,qty,cost in [(0,100,10),(2,50,16),(2,30,None),(3,80,17),(4,40,None),(5,100,20)]:
+            execute(actor=actor,key=uuid4(),kind='RECEIPT' if cost else 'ISSUE',date=days[index],
+                    product_id=product.pk,location_id=location.pk,quantity=Decimal(qty),
+                    cost=Decimal(cost) if cost else None,reason='Referência de inventário')
+        product.active = False
+        product.save(update_fields=['active'])
+    results = []
+    for day in days:
+        filters = dict(day=day,mode='detail',signs=['positive','negative','zero'])
+        data = position(actor,filters)
+        if not source:
+            from apps.inventory.history_group import consolidate
+            from django.db import transaction
+            with transaction.atomic():
+                agro, _ = Company.objects.get_or_create(pk=2, defaults={'name':'Agro sintética'})
+                group = consolidate([Company.objects.get(pk=1), agro], filters, True)
+                def cells(report):
+                    return sorted(tuple(r[k] for k in ('sku','location_id','quantity','cost','value','count','active'))
+                                  for r in report['detail'])
+                if cells(group) != cells(data) or group['net'] != data['net'] or group['agro'] or group['elimination']:
+                    raise RuntimeError(f'Inventário do Grupo diverge da titular em {day}')
+                transaction.set_rollback(True)
+        if day==days[4] and source:
+            for _ in range(2):
+                position(actor,filters,save=True)
+        active = dict(Product.objects.values_list('sku','active'))
+        rows = [[active[r['sku']]] + [r[k] for k in ('sku','location_id','quantity','cost','value','count','alerts')]
+                for r in data['detail']]
+        results.append([day,sorted(rows),data['negative'],data['net'],data['warnings']])
+    for saved in InventorySnapshot.objects.order_by('pk'):
+        restored = restore(saved,actor)
+        results.append([saved.pk,saved.version,saved.digest,restored['net']])
+    return json.loads(json.dumps(results,default=str))
 
 
 def metrics():
@@ -106,6 +159,10 @@ def run():
             (args.evidence / 'schema.json').write_text(json.dumps(source_schema()))
             with transaction.atomic():
                 seed()
+                if os.environ.get('CHECK_CDC_SCHEMA') == '1':
+                    with patch('django.utils.timezone.localdate', return_value=date(2027,1,5)):
+                        evidence = inventory_evidence(True)
+                        (args.evidence / 'inventory.json').write_text(json.dumps(evidence))
             path = ROOT / 'apps/core/management/commands/check_company_history.py'
             spec = importlib.util.spec_from_file_location('history_command', path)
             module = importlib.util.module_from_spec(spec)
@@ -120,6 +177,10 @@ def run():
                 from bling_copy_scenario import verify_upgrade
                 verify_upgrade()
             call_command('check_company_history',compare=baseline)
+            if (args.evidence / 'inventory.json').exists():
+                with patch('django.utils.timezone.localdate', return_value=date(2027,1,5)):
+                    if inventory_evidence(False) != json.loads((args.evidence / 'inventory.json').read_text()):
+                        raise RuntimeError('Divergência de inventário por data, SKU, depósito ou versão.')
             actual = json.loads(json.dumps(metrics(),default=str))
             expected = json.loads(output.read_text())
             if actual != expected:

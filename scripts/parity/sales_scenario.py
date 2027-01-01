@@ -26,6 +26,9 @@ def seed(src):
                     'buyer_check','supplier_document_snapshot','credit_evidence','receipt_number','credit_title_id','commission_payment_id')
                 ORDER BY attnum""", (table,))
             types = dict(cur.fetchall())
+        if table == 'inventory_inventorysnapshot':
+            types.pop('legacy')
+            types.pop('source_id')
         if table == COMPANY:
             for field in NEW_COMPANY_FIELDS:
                 types.pop(field)

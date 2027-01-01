@@ -854,3 +854,5 @@ e revisão concorrente dos parâmetros. ADR 0196.
 31/12/2026 — MVet 3.0 (#293). Conferência de comissões da Agro por venda,
 detalhe do plano e histórico paginado de pagamentos e estornos por parceiro.
 Minhas comissões mostra os vencimentos vigentes. ADR 0197.
+
+31/12/2026 — Inventário histórico por titular e consolidado com reemissão de posições e comparação de migração (ADR 0198).

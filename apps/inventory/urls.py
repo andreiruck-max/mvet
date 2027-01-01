@@ -2,6 +2,7 @@ from django.urls import path
 from . import views
 from .group_stock import group_stock
 from apps.integrations.stock_views import comparison, catalog
+from .history_views import inventory_report
 urlpatterns=[
  path('agro/estoque/', views.agro_inventory, name='agro_inventory'),
  path("grupo/posicao/", group_stock, name="group_stock"),
@@ -22,4 +23,6 @@ urlpatterns=[
  path('movimentos/',views.operations,name='operations'),path('movimentos/novo/',views.operation_new,name='operation_new'),
  path('movimentos/<int:pk>/',views.operation_detail,name='operation_detail'),
  path('cadastros/<str:kind>/',views.named,name='named'),path('cadastros/<str:kind>/<int:pk>/',views.named,name='named_edit'),
+ path("relatorio/", inventory_report, name="inventory_report"),
+ path("relatorio/<int:pk>/", inventory_report, name="inventory_saved"),
 ]

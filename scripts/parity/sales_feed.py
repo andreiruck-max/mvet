@@ -36,7 +36,9 @@ OPERATION = 'finance_financialoperation'
 ENTRY = 'finance_financialentry'
 DUE = 'finance_duepayment'
 ARCHIVE = 'lab_duepayment'
+SNAPSHOT = 'inventory_inventorysnapshot'
 INVENTORY_HISTORY = {
+    SNAPSHOT: ('id','day','version','generated','payload','digest','actor_id'),
     'inventory_openingimport': ('id', 'digest', 'created_at', 'report', 'actor_id'),
     'inventory_inventoryreconciliation': ('id', 'base_date', 'digest', 'created_at', 'report', 'actor_id'),
 }
@@ -189,6 +191,26 @@ def write_sale(table, old, new, database, position):
                 raise conflict
         cur.execute("SET LOCAL mvet.lab_apply='on'")
         if not old:
+            if table == SNAPSHOT:
+                import json
+                from apps.inventory.services import _fingerprint
+                payload = json.loads(new[4])
+                if (_fingerprint(payload) != new[5] or str(payload.get('day')) != str(new[1])
+                        or str(payload.get('version')) != str(new[2]) or payload.get('owner',1) != 1):
+                    raise conflict
+                cur.execute('SELECT id,digest FROM inventory_inventorysnapshot WHERE legacy AND company_id=1 AND coalesce(source_id,id)=%s', (key,))
+                existing = cur.fetchone()
+                if existing:
+                    if existing[1] != new[5]:
+                        raise conflict
+                    return 'unchanged'
+                fields = (*fields, 'legacy', 'source_id')
+                new = (*new, True, key)
+                cur.execute('SELECT 1 FROM inventory_inventorysnapshot WHERE id=%s', (key,))
+                if cur.fetchone():
+                    cur.execute("SELECT nextval(pg_get_serial_sequence('inventory_inventorysnapshot','id'))")
+                    key = cur.fetchone()[0]
+                    new = (key, *new[1:])
             if table == TITLE:
                 fields = (*fields, 'receipt_plan')
                 new = (*new, '[]')

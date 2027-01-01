@@ -116,10 +116,15 @@ class IntercompanyTests(Fixture, TestCase):
         self.assertEqual(page.context['display'][-1][1], [D('12.5'), 0, D('12.5'), -15, D('-2.5')])
         row = self.client.get(reverse('group_stock'), {'location':self.location.pk}).context['page'][0]
         self.assertEqual((row['spread'], row['net'], row['total']), (15, 50, 10))
+        historical = self.client.get(reverse('inventory_report')).context['r']
+        self.assertEqual((historical['gross'],historical['elimination'],historical['net'],historical['quantity']),
+                         (65,-15,50,10))
         transfer(self.actor, self.doc.pk, reverse=True, reason='Estorno integral')
         self.assertEqual(self.group().context['display'][-1][1][-1], 0)
         self.assertEqual(GroupReview.objects.count(), 1)
         self.assertFalse(invoices())
+        restored = self.client.get(reverse('inventory_report')).context['r']
+        self.assertEqual((restored['net'],restored['elimination']), (50,0))
         self.select('1')
         self.assertEqual(self.client.post(self.url, self.tax_data).status_code, 400)
 
@@ -142,6 +147,8 @@ class IntercompanyTests(Fixture, TestCase):
         for location, quantity, net in [(self.location, 9, 45), (other, 1, 5)]:
             row = self.client.get(reverse('group_stock'), {'location':location.pk}).context['page'][0]
             self.assertEqual((row['total'], row['spread'], row['net']), (quantity, D('7.50'), net))
+            report = self.client.get(reverse('inventory_report'), {'location':location.pk}).context['r']
+            self.assertEqual((report['quantity'],report['elimination'],report['net']), (quantity,D('-7.50'),net))
         self.assertEqual(self.group().context['display'][-1][1][-1], result)
         with self.assertRaises(ValidationError):
             undo(actor=self.actor, company_id=2, operation_id=self.transfer.incoming_id,
@@ -167,6 +174,9 @@ class IntercompanyTests(Fixture, TestCase):
         ledger = trace(invoices())
         cell = (2, self.product.pk, self.location.pk)
         self.assertEqual(ledger.balances[cell], D('11.25'))
+        self.select('group')
+        report = self.client.get(reverse('inventory_report')).context['r']
+        self.assertEqual(report['elimination'], D('-11.25'))
         self.assertEqual(ledger.realized[timezone.localdate()], D('3.75'))
         move('SALE_RETURN', 1, 10, issue)
         ledger = trace(invoices())
