@@ -822,3 +822,11 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [x] Exigir evidência para cada rota de comissões da origem.
 - [ ] Validar as cinco diferenças de cadastro, painel, ações, pagamento e apuração mensal descritas na matriz.
 - [ ] Concluir a conferência dos perfis e da navegação por empresa. Homologação real ainda depende de autorização.
+
+### Etapa 11 — fechamento mensal e navegação por perfil (#297, ADR 0200)
+
+- [x] Comparar cadastro, painel, ações, pagamentos e apuração da Agro com a origem. Ver os limites na matriz.
+- [x] Apurar em lote por parceiro e reutilizar a posição na visão do Grupo. Separar consulta pessoal e gestão.
+- [x] Restringir os atalhos de recebimento, título, estorno bancário e inventário consolidado.
+- [ ] Homologar as diferenças de operação descritas na matriz com dados autorizados e no mesmo ponto de sincronização.
+- [ ] Prosseguir na conferência das demais telas e perfis, incluindo navegação em telas pequenas e contraste.

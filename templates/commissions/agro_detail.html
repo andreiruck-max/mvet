@@ -22,6 +22,7 @@
   <p class="muted">A liberação considera o principal efetivado até hoje, descontados os estornos. O pagamento é registrado por parceiro.</p>
   <div class="actions">
     {% if manager %}<a href="{% url 'agro_commission_partner' row.plan.rule.partner_id %}">Ver saldo e pagamentos</a>
+    {% if can_collect %}<a href="{% url 'agro_receivable' row.sale.pk %}">Recebimentos e estornos</a>{% endif %}
     <a href="{% url 'agro_commission_adjust' row.plan.pk %}">Histórico do plano</a>
     {% if row.sale.status == 'CONFIRMED' %}<a href="{% url 'agro_commission_schedule' row.plan.pk %}">Reprogramar parcelas</a>{% endif %}
     {% else %}<a href="{% url 'agro_commission_mine' %}">Minhas comissões e pagamentos</a>{% endif %}

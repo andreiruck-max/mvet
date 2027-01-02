@@ -20,9 +20,16 @@ ZERO = Decimal('0.00')
 
 
 def as_of(partner, end, *, contracts=None, cash=None):
+    rows, paid = _cutoff([partner.pk], end, contracts=contracts, cash=cash)
+    return rows[partner.pk], paid.get(partner.pk, ZERO)
+
+
+def _cutoff(ids, end, *, contracts=None, cash=None):
+    """Reconstruct a set of partners in a fixed number of queries, keyed by owner."""
     # Cash must have been both recorded and effective before closing.
     receipts = FinancialOperation.objects.filter(
-        company_id=2, title__company_id=2, title__sale__agro_plan__rule__partner=partner,
+        company_id=2, title__company_id=2, title__sale__company_id=2,
+        title__sale__agro_plan__rule__partner_id__in=ids,
         kind='SETTLEMENT', status='POSTED', created_at__date__lte=end, date__lte=end
     ).filter(Q(reversal=None) | Q(reversal__date__gt=end) | Q(reversal__created_at__date__gt=end))
     totals = dict(receipts.order_by().values('title__sale_id').annotate(
@@ -33,11 +40,11 @@ def as_of(partner, end, *, contracts=None, cash=None):
         cash.update(totals)
     changes = {}
     for pk, before in SaleCorrection.objects.filter(
-            company_id=2, sale__agro_plan__rule__partner=partner, created_at__date__gt=end
+            company_id=2, sale__company_id=2, sale__agro_plan__rule__partner_id__in=ids, created_at__date__gt=end
     ).order_by('pk').values_list('sale_id', 'before'):
         changes.setdefault(pk, before)
-    rows = {}
-    plans = AgroPlan.objects.filter(rule__partner=partner, sale__company_id=2,
+    rows = defaultdict(dict)
+    plans = AgroPlan.objects.filter(rule__partner_id__in=ids, sale__company_id=2,
         sale__confirmed_at__date__lte=end).filter(
         Q(assigned_at__isnull=True) | Q(assigned_at__date__lte=end)
     ).select_related('sale', 'rule').order_by('pk')
@@ -55,17 +62,28 @@ def as_of(partner, end, *, contracts=None, cash=None):
         received = totals.get(sale.pk, ZERO)
         if contracts is not None:
             contracts.append((sale, contract, received))
-        rows[sale.pk] = (sale.reference, received, release(sale, received, contract.basis, terms=contract.terms))
-    paid = AgroPayment.objects.filter(partner=partner, created_at__date__lte=end).aggregate(
-        total=Sum('amount'))['total'] or ZERO
+        rows[plan.rule.partner_id][sale.pk] = (sale.reference, received, release(sale, received, contract.basis, terms=contract.terms))
+    paid = dict(AgroPayment.objects.filter(partner_id__in=ids, created_at__date__lte=end).order_by()
+                .values('partner_id').annotate(total=Sum('amount')).values_list('partner_id', 'total'))
     return rows, paid
 
 
 def calculate(partner, month):
+    return _calculate_many([partner.pk], month)[partner.pk]
+
+
+def _calculate_many(ids, month):
+    if not ids:
+        return {}
     end = min(timezone.localdate(), (month + timedelta(days=32)).replace(day=1) - timedelta(days=1))
     prior_cash = {}
-    prior, paid_before = as_of(partner, month - timedelta(days=1), cash=prior_cash)
-    current, paid_total = as_of(partner, end)
+    prior, paid_before = _cutoff(ids, month - timedelta(days=1), cash=prior_cash)
+    current, paid_total = _cutoff(ids, end)
+    return {pk: _summary(prior[pk], paid_before.get(pk, ZERO), current[pk], paid_total.get(pk, ZERO),
+                         prior_cash, end) for pk in ids}
+
+
+def _summary(prior, paid_before, current, paid_total, prior_cash, end):
     opening = sum((row[2] for row in prior.values()), ZERO) - paid_before
     positive = negative = ZERO
     lines = []
@@ -81,6 +99,25 @@ def calculate(partner, month):
     paid = paid_total - paid_before
     return dict(opening=str(opening), positive=str(positive), negative=str(negative), paid=str(paid),
                 balance=str(opening + positive + negative - paid), lines=lines, end=end.isoformat())
+
+
+def portfolio(people, month):
+    """Call under domain_lock with the caller's authorized partners only."""
+    partners = list(people)
+    ids = [p.pk for p in partners]
+    saved = dict(AgroClosing.objects.filter(partner_id__in=ids, month=month)
+                 .values_list('partner_id', 'snapshot'))
+    pending = _calculate_many([pk for pk in ids if pk not in saved], month)
+    result = []
+    for partner in partners:
+        closed = partner.pk in saved
+        data = saved[partner.pk] if closed else pending[partner.pk]
+        amounts = {key: Decimal(data[key]) for key in ('opening','positive','negative','paid','balance')}
+        balance = amounts['balance']
+        # Never combine one partner's prior debt with another partner's credit.
+        result.append(dict(partner=partner, closed=closed, due=max(balance, ZERO), debt=max(-balance, ZERO),
+                           lines=data['lines'], **amounts))
+    return result
 
 
 @transaction.atomic

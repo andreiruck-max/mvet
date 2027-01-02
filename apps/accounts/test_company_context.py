@@ -105,3 +105,30 @@ class CompanySessionTests(CompanyContextTests):
         self.assertNotContains(page, reverse('agro_sales_report'))
         self.client.post(url, {'company': '1'})
         self.assertContains(self.client.get(url), reverse('sale_new'))
+
+    def test_inventory_navigation_and_revocation(self):
+        Company.objects.filter(pk=2).update(active=True, cnpj='12345678000299')
+        rules = {'core.view_stock': True}
+        agro = UserCompanyAccess.objects.create(user=self.user, company_id=2, can_view_group=True, rules=rules)
+        self.client.force_login(self.user)
+        selector = reverse('company_context')
+        report = reverse('inventory_report')
+        self.client.post(selector, {'company': '2'})
+        page = self.client.get(selector)
+        self.assertContains(page, 'data-company="2"')
+        self.assertContains(page, f'href="{report}"')
+        self.assertNotContains(page, reverse('agro_commission_monthly'))
+        self.client.post(selector, {'company': 'group'})
+        self.assertNotContains(self.client.get(reverse('group_stock')), report)
+        self.assertEqual(self.client.get(report).status_code, 403)
+        UserCompanyAccess.objects.create(user=self.user, company_id=1, can_view_group=True,
+                                         inherit_legacy=False, rules=rules)
+        page = self.client.get(selector)
+        self.assertContains(page, 'data-company="group"')
+        self.assertContains(page, f'href="{report}"')
+        self.assertContains(self.client.get(reverse('group_stock')), report)
+        self.assertEqual(self.client.get(report, {'export': 'xlsx'}).status_code, 403)
+        agro.rules = {}
+        agro.save()
+        self.assertNotContains(self.client.get(reverse('group_stock')), report)
+        self.assertEqual(self.client.get(report).status_code, 403)

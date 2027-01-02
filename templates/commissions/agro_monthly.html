@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}Apuração mensal · MVet Agro{% endblock %}
+{% block content %}
+<header class="page-heading"><div>
+  <p class="eyebrow">MVet Agro · {% if manager %}Comissões{% else %}Minhas comissões{% endif %}</p>
+  <h1>Apuração mensal</h1>
+</div>
+{% if manager %}<a href="{% url 'agro_commissions' %}">Posição atual</a>
+{% else %}<a href="{% url 'agro_commission_mine' %}">Minhas comissões</a>{% endif %}
+</header>
+<form method="get" class="panel">
+  {% if not manager %}<input type="hidden" name="mine" value="1">{% endif %}
+  <div class="form-grid">{{ form.as_p }}</div>
+  <div class="actions">
+    <button class="primary">Consultar</button>
+    <button name="export" value="pdf">Exportar PDF</button>
+    <button name="export" value="xlsx">Exportar Excel</button>
+  </div>
+  <p class="muted">Os arquivos incluem todas as páginas da seleção.</p>
+</form>
+{% if month %}
+<h2>{{ month|date:'m/Y' }} · {{ page.paginator.count }} comissionado{{ page.paginator.count|pluralize }}</h2>
+<div class="commission-cards">
+  <div class="panel"><small>{% if manager %}A pagar{% else %}A receber{% endif %}</small><strong>R$ {{ totals.due|floatformat:'2g' }}</strong></div>
+  <div class="panel"><small>A compensar</small><strong>R$ {{ totals.debt|floatformat:'2g' }}</strong></div>
+  <div class="panel"><small>Pago líquido no mês</small><strong>R$ {{ totals.paid|floatformat:'2g' }}</strong></div>
+</div>
+<p>O saldo inicial recebe os créditos e débitos do mês e desconta o pagamento líquido de estornos. Cada comissionado compensa apenas o próprio saldo. Os fechamentos preservam a posição registrada.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Comissionado</th><th>Saldo inicial</th><th>Créditos</th><th>Débitos</th><th>Pago líquido</th><th>Saldo final</th><th>Consulta</th></tr></thead>
+<tbody>
+{% for row in page %}
+<tr>
+  <td>{{ row.partner.name }}<br><small>{% if row.closed %}Fechado{% else %}Prévia{% endif %}</small></td>
+  <td>{{ row.opening|floatformat:'2g' }}</td><td>{{ row.positive|floatformat:'2g' }}</td>
+  <td>{{ row.negative|floatformat:'2g' }}</td><td>{{ row.paid|floatformat:'2g' }}</td>
+  <td><strong>R$ {{ row.balance|floatformat:'2g' }}</strong>{% if row.debt %} · A compensar{% endif %}</td>
+  <td>{% if manager %}
+    <a href="{% url 'agro_commission_closing' row.partner.pk %}?month={{ month|date:'Y-m' }}">Fechamento e demonstrativos</a><br>
+    <a href="{% url 'agro_commission_partner' row.partner.pk %}">Saldo atual e pagamentos</a>
+  {% else %}<a href="{% url 'agro_commission_payments' %}?mine=1">Histórico de pagamentos</a>{% endif %}</td>
+</tr>
+{% if row.lines %}<tr><td colspan="7"><details>
+  <summary>Variações por venda · {{ row.partner.name }}</summary>
+  <table><thead><tr><th>Venda</th><th>Liberado antes</th><th>Liberado no corte</th><th>Variação</th></tr></thead>
+  <tbody>{% for item in row.lines %}<tr><td>{{ item.reference }}</td><td>{{ item.previous|floatformat:'2g' }}</td>
+    <td>{{ item.released|floatformat:'2g' }}</td><td>{{ item.difference|floatformat:'2g' }}</td></tr>{% endfor %}</tbody></table>
+</details></td></tr>{% endif %}
+{% empty %}<tr><td colspan="7">Nenhum comissionado nesta seleção.</td></tr>{% endfor %}
+</tbody></table></div>
+{% include 'finance/pagination.html' %}
+{% endif %}
+{% endblock %}

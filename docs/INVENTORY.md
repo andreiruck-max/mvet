@@ -268,3 +268,9 @@ No Grupo, SKU e SKU por depósito apresentam valor econômico após as eliminaç
 A quantidade consolidada é a soma algébrica dos livros. As verificações comparam saldos, contagens registradas, vínculos e pares de transferência. Sem contagem independente, uma diferença física fora dos livros não é detectável. Uma saída negativa requer conferência do custo provisório. Nenhum lançamento é corrigido por este relatório.
 
 Custos, exportação e estoque exigem autorização no escopo consultado. A consulta conjunta exige os dois acessos. O administrador pode salvar a posição recalculada e acessar Posições salvas para reemitir o conteúdo original. O PDF e a planilha incluem todas as linhas filtradas. A versão da origem 2.0 é identificada separadamente em caso de coincidência com versão local.
+
+Em Estoque → Relatório de estoque, a Mercadovet e a MVet Agro consultam cada
+uma o seu livro. No menu do Grupo, o atalho do relatório exige consulta de
+estoque das duas empresas. Um usuário com acesso parcial ainda pode ver o
+subtotal autorizado em Estoque do grupo. O acesso ao relatório, a custos e a
+exportações é validado novamente a cada requisição.

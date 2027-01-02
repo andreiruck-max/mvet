@@ -63,6 +63,10 @@ def configure_profile(actor, person, *, name, kind, active, user, percent, revis
         profile = AgroProfile(partner=person, kind=kind)
     if profile.revision != revision:
         raise ValidationError('Cadastro alterado. Reabra a página.')
+    if (profile.kind if profile.pk else 'PARTNER_PROFIT') != kind:
+        from .agro_obligations import outstanding
+        if outstanding(person).exists():
+            raise ValidationError('Concilie o título de comissão em aberto antes de trocar a categoria.')
     if user != profile.user:
         if profile.user_id and AgroPlan.objects.filter(rule__partner=person).exists():
             raise ValidationError('Preserve o usuário vinculado ao histórico de comissões.')

@@ -2,6 +2,7 @@
 {% block title %}Minhas comissões · MVet Agro{% endblock %}
 {% block content %}
 <header class="page-heading"><div><p class="eyebrow">MVet Agro · {{ person.name }}</p><h1>Minhas comissões</h1></div>
+<a class="button" href="{% url 'agro_commission_monthly' %}?mine=1">Minha apuração mensal</a>
 <a class="button" href="{% url 'agro_commission_review' %}?mine=1">Conferência de comissões</a></header>
 <section class="panel"><h2>{% if balance < 0 %}Saldo a compensar{% else %}Saldo a receber{% endif %} · R$ {{ balance|floatformat:'2g' }}</h2>
 <p>A liberar R$ {{ pending|floatformat:'2g' }} · Liberado R$ {{ released|floatformat:'2g' }} · Pago líquido R$ {{ paid|floatformat:'2g' }}</p></section>

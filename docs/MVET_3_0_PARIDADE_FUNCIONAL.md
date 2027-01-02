@@ -1,6 +1,6 @@
 # Paridade funcional do MVet 3.0
 
-Main auditada em 31/12/2026 — `fa805778e30b352166cd33e92fe073a2738119fb`
+Main auditada em 02/01/2027 — `fa805778e30b352166cd33e92fe073a2738119fb`
 
 O ensaio da ADR 0138 verifica o transporte com tabelas sintéticas. Não certifica a migração do ERP.
 
@@ -852,3 +852,34 @@ execução do PR. Na cópia de fa805778 a comparação de 86 modelos retornou
 zero diferenças. A captura lógica e o painel passaram em 30 testes. No
 cenário de navegador a consulta final ao banco deve ocorrer depois da saída
 do Playwright, mantendo a conferência do valor e da data de vínculo.
+
+## Etapa 11 — apuração mensal e navegação, 02/01/2027
+
+PR #297 sobre da4368bf76c2f581a1e0fd38b1f23c6b552c4ff3. A main permanece
+em fa805778e30b352166cd33e92fe073a2738119fb. Mantidas as regras dos PRs
+#279 a #282, #293 e #296. Ver ADR 0200. A conferência contra a árvore da
+origem encontrou 167 rotas no 2.0, 280 no 3.0 e 4.069 itens técnicos de
+origem. A matriz gerada identifica rotas. A classificação revisada, com
+evidências de testes, é a de docs/parity_evidence.csv.
+
+| Comparação na Agro | Resultado | Limite |
+|---|---|---|
+| Painel | Indicadores acumulados por parceiro e acesso pessoal pelo perfil ativo | Homologar apresentação e valores no mesmo corte |
+| Mensal | Gestor e funcionário, seleção por situação, PDF e Excel, prévias e fechamentos em lote | Os três modelos completos ficam no fechamento individual do gestor |
+| Cadastro | Bloqueio de troca de categoria com título aberto | Parcial. Contratos anteriores mantêm a base original |
+| Ações | Acesso ao recebível conforme as permissões e revisão do plano | Parcial. Recebimentos e estornos têm origem única no Financeiro |
+| Pagamento | Título vinculado, limite pelo saldo e permissão de estorno bancário | Parcial. Sem rateio de pagamentos por NF ou parcela |
+
+Das 14 rotas de comissões, quatro estão implementadas, sete aguardam
+homologação e três continuam parciais. A operação com dados reais permanece
+bloqueada. O relatório do #295 passa a ter acesso direto pelo menu da Agro
+e do Grupo. Na visão parcial do Grupo o acesso é restrito ao subtotal das
+empresas autorizadas.
+
+A execução local em PostgreSQL passou nos cinco primeiros cenários da
+carteira, incluindo a comparação de uma consulta de um parceiro com outra
+de 36 sem aumentar o número de consultas SQL, os valores do Grupo, o
+isolamento pessoal, as exportações e a proteção do título aberto. O teste de
+estorno bancário por permissão também passou. A matriz foi regenerada e
+validada com --check. Conferir os resultados da regressão geral, Chromium,
+laboratório, histórico e captura no commit do PR antes da integração.
