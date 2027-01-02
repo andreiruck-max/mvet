@@ -19,7 +19,7 @@ from .models import AgroClosing, AgroPayment, AgroPlan
 ZERO = Decimal('0.00')
 
 
-def as_of(partner, end, *, contracts=None):
+def as_of(partner, end, *, contracts=None, cash=None):
     # Cash must have been both recorded and effective before closing.
     receipts = FinancialOperation.objects.filter(
         company_id=2, title__company_id=2, title__sale__agro_plan__rule__partner=partner,
@@ -27,6 +27,10 @@ def as_of(partner, end, *, contracts=None):
     ).filter(Q(reversal=None) | Q(reversal__date__gt=end) | Q(reversal__created_at__date__gt=end))
     totals = dict(receipts.order_by().values('title__sale_id').annotate(
         total=Sum('principal')).values_list('title__sale_id', 'total'))
+    # A sale may have receipts before a plan exists. Keep that principal
+    # separate from the commission opening balance, which is still zero.
+    if cash is not None:
+        cash.update(totals)
     changes = {}
     for pk, before in SaleCorrection.objects.filter(
             company_id=2, sale__agro_plan__rule__partner=partner, created_at__date__gt=end
@@ -34,10 +38,14 @@ def as_of(partner, end, *, contracts=None):
         changes.setdefault(pk, before)
     rows = {}
     plans = AgroPlan.objects.filter(rule__partner=partner, sale__company_id=2,
-        sale__confirmed_at__date__lte=end).select_related('sale', 'rule').order_by('pk')
+        sale__confirmed_at__date__lte=end).filter(
+        Q(assigned_at__isnull=True) | Q(assigned_at__date__lte=end)
+    ).select_related('sale', 'rule').order_by('pk')
     from .agro_contracts import with_conditions
     for plan in with_conditions(plans, end):
         sale = copy(plan.sale)
+        if plan.assigned_customer:
+            sale.customer_name = plan.assigned_customer
         contract = plan.contract
         if sale.cancelled_at and timezone.localtime(sale.cancelled_at).date() > end:
             sale.status = 'CONFIRMED'
@@ -55,13 +63,14 @@ def as_of(partner, end, *, contracts=None):
 
 def calculate(partner, month):
     end = min(timezone.localdate(), (month + timedelta(days=32)).replace(day=1) - timedelta(days=1))
-    prior, paid_before = as_of(partner, month - timedelta(days=1))
+    prior_cash = {}
+    prior, paid_before = as_of(partner, month - timedelta(days=1), cash=prior_cash)
     current, paid_total = as_of(partner, end)
     opening = sum((row[2] for row in prior.values()), ZERO) - paid_before
     positive = negative = ZERO
     lines = []
     for pk, (reference, principal, released) in current.items():
-        _, old_principal, previous = prior.get(pk, ('', ZERO, ZERO))
+        _, old_principal, previous = prior.get(pk, ('', prior_cash.get(pk, ZERO), ZERO))
         difference = released - previous
         if not difference and principal == old_principal:
             continue

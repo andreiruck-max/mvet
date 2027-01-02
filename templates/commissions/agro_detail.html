@@ -13,6 +13,7 @@
 </div>
 <section class="panel">
   <h2>Condições da comissão</h2>
+  {% if row.plan.assigned_at %}<p>Plano vinculado após a confirmação em {{ row.plan.assigned_at|date:'d/m/Y H:i' }}.</p>{% endif %}
   <p>{% include 'commissions/agro_basis.html' %}</p>
   <p>Recebimento da venda · {{ row.receipt_label }}{% if manager %} · R$ {{ row.principal|floatformat:'2g' }} de principal{% endif %}</p>
   {% if terms %}<h3>Vencimentos vigentes</h3>

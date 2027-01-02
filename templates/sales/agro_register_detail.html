@@ -8,6 +8,7 @@
 <a href="{% url 'sales' %}?{{ request.GET.urlencode }}">Voltar às vendas</a>
 {% if sale.source == 'manual' %}<a class="button" href="{% url 'agro_manual_detail' sale.pk %}">Abrir venda manual</a>
 {% elif invoice %}<a class="button" href="{% url 'bling_agro_review' 'venda' invoice.pk %}">Abrir nota do Bling</a>{% endif %}
+{% include 'commissions/agro_sale_link.html' %}
 {% if show_agro_returns and sale.status == 'CONFIRMED' %}<a href="{% url 'agro_return' sale.pk %}">Devoluções</a>{% endif %}
 {% if user.is_superuser and sale.status == 'CONFIRMED' %}
 <a class="button" href="{% url 'sale_correct' sale.pk %}">Corrigir venda</a>

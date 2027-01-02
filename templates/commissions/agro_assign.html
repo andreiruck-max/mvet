@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Definir comissão · {{ sale.reference }} · MVet Agro{% endblock %}
+{% block content %}
+<header class="page-heading">
+  <div><p class="eyebrow">MVet Agro · {{ sale.date|date:'d/m/Y' }}</p><h1>Definir comissão · {{ sale.reference }}</h1></div>
+  <a href="{% url 'agro_commission_new' %}{% querystring %}">Voltar às vendas sem plano</a>
+</header>
+<section class="panel">
+  <p>As parcelas devem somar R$ {{ face|floatformat:'2g' }}. O custo atual de comissão na venda é R$ {{ sale.commission|floatformat:'2g' }}.</p>
+  <p>O novo plano substitui esse custo na DRE. O valor manual, inclusive zero, tem prioridade sobre o percentual.</p>
+  <p>Os recebimentos já efetivados entram no cálculo da liberação. Um título de comissão já vinculado ao parceiro pode ter o saldo atualizado.
+     Esta ação preserva fechamentos anteriores e não cria recebimentos, pagamentos ou movimentos de estoque.</p>
+</section>
+<form method="post" class="panel form-grid">{% csrf_token %}
+  <input type="hidden" name="sales_company" value="2">
+  {{ form.as_p }}
+  <div class="actions"><button class="primary">Vincular plano à venda</button></div>
+</form>
+{% endblock %}

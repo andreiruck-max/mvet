@@ -78,8 +78,10 @@ class ReviewFilter(FilterForm):
                 continue
             for row in position['rows']:
                 sale = row['sale']
+                if self.customers:
+                    row['customer'] = row['plan'].assigned_customer or sale.customer_name
                 if q and q != str(sale.pk) and q not in sale.reference.casefold() and not (
-                        self.customers and q in sale.customer_name.casefold()):
+                        self.customers and q in row['customer'].casefold()):
                     continue
                 if (data['start'] and sale.date < data['start']) or (data['end'] and sale.date > data['end']):
                     continue

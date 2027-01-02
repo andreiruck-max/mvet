@@ -43,6 +43,8 @@ def conditions(plan):
         fixed = state['fixed_total']
         return Contract(plan.rule.basis, Decimal(state['percent']), Decimal(fixed) if fixed is not None else None,
                         state['terms'], latest.revision, state['adjusted'])
+    if plan.assigned_at:
+        return Contract(plan.rule.basis, plan.rule.percent, plan.rule.fixed_total, plan.assigned_terms)
     # Preserve the legacy tie-break for installments due on the same day.
     terms = sorted(plan.sale.commission_installments, key=lambda t: (t['due_date'], Decimal(t['amount'])))
     return Contract(plan.rule.basis, plan.rule.percent, plan.rule.fixed_total, terms)

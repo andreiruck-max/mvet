@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}Definir comissão · MVet Agro{% endblock %}
+{% block content %}
+<header class="page-heading"><div><p class="eyebrow">MVet Agro · Comissões</p>
+  <h1>Vendas sem plano de comissão</h1></div><a href="{% url 'agro_commissions' %}">Comissões da Agro</a></header>
+<form class="panel filter-bar" method="get">
+  <label>Venda ou NF{% if customers %} ou cliente{% endif %} <input name="q" value="{{ q }}"></label>
+  <button>Pesquisar</button><a href="{{ request.path }}">Limpar filtros</a>
+</form>
+<div class="table-wrap"><table>
+  <thead><tr><th>Venda confirmada</th><th>Data</th>{% if customers %}<th>Cliente</th>{% endif %}<th>Custo de comissão atual</th><th></th></tr></thead>
+  <tbody>{% for sale in page %}
+  <tr><td>{{ sale.reference }}</td><td>{{ sale.date|date:'d/m/Y' }}</td>
+    {% if customers %}<td>{{ sale.customer_name|default:'—' }}</td>{% endif %}
+    <td>R$ {{ sale.commission|floatformat:'2g' }}</td>
+    <td><a href="{% url 'agro_commission_sale' sale.pk %}{% querystring %}">Definir comissão</a></td></tr>
+  {% empty %}<tr><td colspan="{% if customers %}5{% else %}4{% endif %}">Nenhuma venda confirmada sem plano.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% include 'finance/pagination.html' %}
+{% endblock %}

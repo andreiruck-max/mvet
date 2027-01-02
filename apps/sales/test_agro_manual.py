@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 
 from apps.accounts.models import UserCompanyAccess
@@ -11,8 +11,7 @@ from .models import Sale, SalesChannel, TaxRule
 from .tests import Fixture
 
 
-@override_settings(COMPANY_CONTEXT_ENABLED=True)
-class ManualAgroTests(Fixture, TestCase):
+class ManualAgroSetup(Fixture):
     def setUp(self):
         super().setUp()
         Company.objects.update_or_create(pk=2, defaults={'active': True, 'cnpj': '12345678000299'})
@@ -44,6 +43,9 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertRedirects(response, self.detail)
         self.post = {'sales_company': '2', 'revision': 1, 'action': 'confirm'}
 
+
+@override_settings(COMPANY_CONTEXT_ENABLED=True)
+class ManualAgroTests(ManualAgroSetup, TestCase):
     def test_agro_cash_export(self):
         from io import BytesIO
         from zipfile import ZipFile
@@ -706,6 +708,9 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertFalse(AgroClosing.objects.exists())
         later = timezone.make_aware(datetime.combine(following, time(12)))
         with patch('django.utils.timezone.now', return_value=later):
+            # The first session may have expired by the next monthly close.
+            self.client.force_login(self.actor)
+            self.select('2')
             self.finish_return()
             for _ in range(2):
                 self.assertEqual(self.client.post(route, close).status_code, 302)
@@ -2183,7 +2188,7 @@ class ManualAgroTests(Fixture, TestCase):
         partner = self.plan.rule.partner
         month = month or self.sale.date.replace(day=1)
         summary = calculate(partner, month)
-        return project(partner, month, summary, None, mode, options, show_tax=costs)
+        return project(partner, month, summary, None, mode, options, show_tax=costs, show_customers=True)
 
     def test_agro_statement_commercial_parts(self):
         from decimal import Decimal as D
@@ -2577,3 +2582,304 @@ class ManualAgroTests(Fixture, TestCase):
         self.assertEqual(self.client.get(url).status_code, 403)
         self.assertEqual(FinancialOperation.objects.count(), 1)
         self.assertEqual(AgroPayment.objects.count(), 2)
+
+    def unassigned_agro_sale(self, *, cost=None):
+        self.person = self.register_agro()
+        self.data.update(customer_name='Comprador de teste')
+        if cost is not None:
+            self.data.update(agro_fixed=cost, agro_fix='on')
+        self.create()
+        self.assertRedirects(self.client.post(self.detail, self.post), self.detail)
+        self.sale.refresh_from_db()
+        self.new_plan = reverse('agro_commission_new')
+        self.assign_url = reverse('agro_commission_sale', args=[self.sale.pk])
+        self.receivable = reverse('agro_receivable', args=[self.sale.pk])
+
+    def assignment_data(self, **changes):
+        page = self.client.get(self.assign_url)
+        self.assertContains(page, 'Vincular plano à venda')
+        form = page.context['form']
+        data = dict(sales_company='2', sale=self.sale.pk, key=form['key'].value(), target=form['target'].value(),
+                    payee=self.person.pk, reason='Vínculo complementar', first_date=self.sale.date,
+                    count=1, days=30, customer='Comprador de teste')
+        return dict(data, **changes)
+
+    def test_agro_assignment_existing_receipt_and_replay(self):
+        from decimal import Decimal
+        from datetime import timedelta
+        from django.db import connection, transaction, DatabaseError
+        from apps.commissions.models import AgroPlan, AgroRule, AgroPayment
+        from apps.commissions.agro import statement
+        from apps.finance.models import FinancialOperation
+        from .models import SaleCorrection
+        self.unassigned_agro_sale()
+        self.client.post(self.receivable, dict(sales_company=2, action='register',
+                         revision=self.sale.revision, due_date=self.sale.date))
+        self.receive_agro(10)
+        opening = list(StockMovement.objects.values()), list(FinancialTitle.objects.values()), list(FinancialOperation.objects.values())
+        self.assertContains(self.client.get(self.new_plan, {'q':'Comprador'}), self.assign_url)
+        pages = (self.detail, reverse('sale_detail',args=[self.sale.pk]))
+        for url in pages:
+            self.assertContains(self.client.get(url), self.assign_url)
+        due = self.sale.date + timedelta(days=20)
+        data = self.assignment_data(schedule=f'{self.sale.date:%d/%m/%Y};20,00\n{due:%d/%m/%Y};80,00')
+        first = self.client.post(self.assign_url, data)
+        plan = AgroPlan.objects.get()
+        for response in (first, self.client.post(self.assign_url, data)):
+            self.assertRedirects(response, reverse('agro_commission_detail', args=[plan.pk]))
+        connection.check_constraints()
+        self.sale.refresh_from_db()
+        self.assertEqual((self.sale.commission, plan.original), (7, 7))
+        self.assertEqual((plan.rule.source, plan.contract.terms[1]['due_date']), ('PAYEE', str(due)))
+        self.assertEqual(statement(self.person)['balance'], Decimal('1.75'))
+        self.assertEqual(self.sale.commission_installments, [])
+        self.assertEqual(SaleCorrection.objects.get().after['commission_trigger'], 'PLAN')
+        self.assertFalse(AgroPayment.objects.exists())
+        self.assertEqual(AgroRule.objects.count(), 1)
+        self.assertEqual(opening, (list(StockMovement.objects.values()), list(FinancialTitle.objects.values()),
+                                   list(FinancialOperation.objects.values())))
+        self.assertNotContains(self.client.get(self.new_plan), self.assign_url)
+        for url in pages:
+            page = self.client.get(url)
+            self.assertContains(page, reverse('agro_commission_detail', args=[plan.pk]))
+            self.assertNotContains(page, self.assign_url)
+        self.assertEqual(self.client.get(self.assign_url).status_code, 404)
+        self.assertContains(self.client.post(self.assign_url, dict(data, rate=9)), 'Envio já utilizado')
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            AgroPlan.objects.update(assigned_customer='Outra pessoa')
+        self.receive_agro(90)
+        self.assertEqual(statement(self.person)['balance'], 7)
+
+    def test_agro_assignment_zero_and_preexisting_cost(self):
+        from apps.commissions.models import AgroPlan
+        from apps.commissions.agro import statement
+        self.unassigned_agro_sale(cost='12')
+        self.assertEqual(self.client.get(self.assign_url).context['form']['override_total'].value(), 12)
+        data = self.assignment_data(override_total='0', rate=9)
+        self.assertEqual(self.client.post(self.assign_url, data).status_code, 302)
+        plan = AgroPlan.objects.get()
+        self.sale.refresh_from_db()
+        self.assertEqual((plan.rule.source, plan.contract.fixed_total, self.sale.commission), ('FIXED', 0, 0))
+        self.assertEqual(statement(self.person)['balance'], 0)
+        self.assertFalse(FinancialTitle.objects.exists())
+        self.assertEqual(list(self.sale.corrections.order_by('pk').values_list('after__commission_trigger', flat=True)),
+                         ['MANUAL_COST', 'PLAN'])
+
+    def test_agro_assignment_scopes_and_stale_data(self):
+        from apps.commissions.models import AgroPlan, AgroRule
+        self.unassigned_agro_sale()
+        data = self.assignment_data()
+        for query in (dict(target='inválido'), dict(sales_company=['1', '2']), dict(sale=self.sale.pk+1),
+                      dict(key=uuid4()), dict(sales_company='1'), dict(payee=[self.person.pk, self.person.pk]),
+                      dict(override_total=['0', '10'])):
+            self.assertEqual(self.client.post(self.assign_url, dict(data, **query)).status_code, 409)
+        path = reverse('agro_commission_sale', args=[self.sale.pk+1])
+        self.assertEqual(self.client.post(path, data).status_code, 409)
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertContains(self.client.post(self.assign_url, dict(data, schedule=f'{self.sale.date:%d/%m/%Y};30')),
+                            'devem somar')
+        self.assertContains(self.client.post(self.assign_url, dict(data, payee=99999)), 'errorlist')
+        for company in ('group','1'):
+            self.select(company)
+            self.assertEqual(self.client.get(self.new_plan).status_code, 403)
+            self.assertEqual(self.client.post(self.assign_url, data).status_code, 403)
+        self.select('2')
+        self.register_agro(name='Adicional')
+        self.assertContains(self.client.post(self.assign_url, data), 'Cadastro ou percentual alterado')
+        fresh = self.assignment_data()
+        self.client.post(self.detail, dict(self.post, revision=self.sale.revision, action='cancel', reason='Cancelar'))
+        self.assertContains(self.client.post(self.assign_url, fresh), 'Venda alterada')
+        self.assertFalse(AgroPlan.objects.exists())
+        self.assertFalse(AgroRule.objects.exists())
+
+    def test_agro_assignment_grants_and_private_customer(self):
+        self.unassigned_agro_sale()
+        forged = self.assignment_data()
+        grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2,
+            rules={'core.view_own_commissions': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.post(self.assign_url, forged).status_code, 403)
+        self.assertEqual(self.client.get(self.new_plan).status_code, 403)
+        grant.rules = {'core.manage_commissions': True}
+        grant.save()
+        self.assertEqual(self.client.post(self.assign_url, forged).status_code, 409)
+        self.assertNotContains(self.client.get(self.new_plan), 'Comprador de teste')
+        self.assertNotContains(self.client.get(self.assign_url), 'Comprador de teste')
+        self.assertNotContains(self.client.get(self.new_plan, {'q':'Comprador'}), self.assign_url)
+        data = self.assignment_data()
+        grant.active = False
+        grant.save()
+        self.assertEqual(self.client.post(self.assign_url, data).status_code, 403)
+
+    def test_agro_assignment_reversal_and_account_permissions(self):
+        from apps.commissions.models import AgroPayment
+        from apps.finance.models import FinancialAccount, FinancialEntry
+        self.unassigned_agro_sale()
+        self.client.post(self.receivable, dict(sales_company=2, action='register',
+                         revision=self.sale.revision, due_date=self.sale.date))
+        self.receive_agro(50)
+        self.assertEqual(self.client.post(self.assign_url, self.assignment_data()).status_code, 302)
+        route = reverse('agro_commission_partner', args=[self.person.pk])
+        bank = FinancialAccount.objects.get(company_id=2)
+        payment = dict(sales_company=2, action='pay', reason='Pagamento confirmado',
+                       bank_account=bank.pk, amount='3.50', key=uuid4())
+        for malformed in [dict(amount=['1','2']),dict(bank_account=[bank.pk,'']),dict(action=['undo','pay'])]:
+            self.assertEqual(self.client.post(route, dict(payment, **malformed)).status_code, 409)
+        self.assertFalse(AgroPayment.objects.exists())
+        for _ in range(2):
+            self.assertRedirects(self.client.post(route, payment), route)
+        paid = AgroPayment.objects.get()
+        self.assertEqual(FinancialEntry.objects.count(), 2)
+        undo = dict(sales_company=2, action='undo', key=uuid4(), reverse_id=paid.pk, reason='Reverter')
+        grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2,
+            rules={'core.manage_commissions':True, 'core.view_finance':True, 'core.operate_finance':True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertEqual(self.client.post(route, undo).status_code, 403)
+        self.assertEqual(AgroPayment.objects.count(), 1)
+        self.assertEqual(FinancialEntry.objects.count(), 2)
+        grant.rules['core.reverse_finance'] = True
+        grant.save()
+        for _ in range(2):
+            self.assertRedirects(self.client.post(route, undo), route)
+        self.assertEqual(FinancialEntry.objects.count(), 3)
+        self.assertEqual(AgroPayment.objects.count(), 2)
+        self.assertEqual(sum(FinancialEntry.objects.values_list('amount', flat=True)), 50)
+        self.assertEqual(self.client.get(route).context['balance'], paid.amount)
+
+    def test_agro_assignment_customer_export_scope(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        self.unassigned_agro_sale()
+        self.client.post(self.receivable, dict(sales_company=2, action='register',
+                         revision=self.sale.revision, due_date=self.sale.date))
+        self.receive_agro(50)
+        data = self.assignment_data(customer='Cliente de repasse')
+        self.assertEqual(self.client.post(self.assign_url, data).status_code, 302)
+        route = reverse('agro_commission_closing', args=[self.person.pk])
+
+        def sheets():
+            response = self.client.get(route, {'report_type':'audit', 'export':'xlsx', 'products':'on'})
+            self.assertEqual(response.status_code, 200)
+            with ZipFile(BytesIO(response.content)) as book:
+                return b''.join(book.read(path) for path in book.namelist())
+        self.assertIn(b'Cliente de repasse', sheets())
+        self.sale.refresh_from_db()
+        self.assertEqual(self.sale.customer_name, 'Comprador de teste')
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2, rules={'core.manage_commissions':True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        private = sheets()
+        self.assertNotIn(b'Cliente de repasse', private)
+        self.assertNotIn(b'Comprador de teste', private)
+
+    def test_agro_assignment_default_dre_and_rollback(self):
+        from django.core.exceptions import ValidationError
+        from unittest.mock import patch
+        from apps.commissions.models import AgroPlan, AgroRule
+        from apps.reporting.selectors import dre
+        from .models import SaleCorrection
+        self.unassigned_agro_sale()
+        partner = self.register_agro(name='Vendedor individual', percent='', kind='EMPLOYEE')
+        default = {'action': 'default', 'sales_company': 2, 'general-previous': 0,
+                   'general-percent': 6, 'general-reason': 'Padrão por produto'}
+        self.assertRedirects(self.client.post(self.settings_url, default), reverse('agro_commissions'))
+        data = self.assignment_data(payee=partner.pk, count=3)
+        period = dict(start=self.sale.date, end=self.sale.date)
+        before = dre(period, company_id=2)['result']
+        primary = dre(period, company_id=1)['result']
+        with patch('apps.commissions.agro_assignment.reconcile_sale', side_effect=ValidationError('Falha simulada')):
+            self.assertContains(self.client.post(self.assign_url, data), 'Falha simulada')
+        self.assertFalse(AgroRule.objects.exists())
+        self.assertFalse(SaleCorrection.objects.exists())
+        self.assertEqual(dre(period, company_id=2)['result'], before)
+        for _ in range(2):
+            self.assertEqual(self.client.post(self.assign_url, data).status_code, 302)
+        plan = AgroPlan.objects.get()
+        self.assertEqual((plan.rule.source, plan.rule.basis, plan.original), ('DEFAULT', 'PRODUCTS', 6))
+        self.assertEqual([part['amount'] for part in plan.contract.terms], ['33.33', '33.34', '33.33'])
+        self.assertEqual(dre(period, company_id=2)['result'], before - 6)
+        self.assertEqual(dre(period, company_id=1)['result'], primary)
+        self.assertFalse(FinancialTitle.objects.exists())
+
+    def test_agro_assignment_historical_cutoff(self):
+        from datetime import datetime, time, timedelta
+        from decimal import Decimal
+        from unittest.mock import patch
+        from django.utils import timezone
+        from apps.commissions.agro_closing import calculate
+        from apps.commissions.agro_statements import project
+        from apps.commissions.models import AgroClosing, AgroPlan
+        self.unassigned_agro_sale()
+        self.client.post(self.receivable, dict(sales_company=2, action='register',
+                         revision=self.sale.revision, due_date=self.sale.date))
+        self.receive_agro(50)
+        month = self.sale.date.replace(day=1)
+        following = (month + timedelta(days=32)).replace(day=1)
+        later = timezone.make_aware(datetime.combine(following, time(12)))
+        with patch('django.utils.timezone.now', return_value=later):
+            self.client.force_login(self.actor)
+            self.select('2')
+            route = reverse('agro_commission_closing', args=[self.person.pk])
+            self.client.post(route, dict(month=month.strftime('%Y-%m'), sales_company='2'))
+            snapshot = AgroClosing.objects.get()
+            args = self.person, month, snapshot.snapshot, snapshot, 'audit', {}
+            sections = [section.rows for section in project(*args, show_tax=True)[2]]
+            response = self.client.post(self.assign_url, self.assignment_data(rate=5))
+            self.assertEqual(response.status_code, 302)
+            plan = AgroPlan.objects.get()
+            self.assertEqual((plan.rule.source, plan.original), ('MANUAL', Decimal('3.50')))
+            self.assertEqual(calculate(self.person, month), snapshot.snapshot)
+            self.assertEqual([section.rows for section in project(*args, show_tax=True)[2]], sections)
+            current = calculate(self.person, following)
+            self.assertEqual(Decimal(current['opening']), 0)
+            self.assertEqual(Decimal(current['balance']), Decimal('1.75'))
+            self.assertEqual(len(current['lines']), 1)
+            self.assertEqual(Decimal(current['lines'][0]['principal']), 0)
+            self.assertEqual(Decimal(current['lines'][0]['difference']), Decimal('1.75'))
+            self.assertEqual(AgroClosing.objects.get().snapshot, snapshot.snapshot)
+
+
+@override_settings(COMPANY_CONTEXT_ENABLED=True)
+class AgroAssignmentConcurrency(ManualAgroSetup, TransactionTestCase):
+    def test_one_plan_for_two_submissions(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from decimal import Decimal
+        from threading import Barrier
+        from django.contrib.auth import get_user_model
+        from django.core.exceptions import ValidationError
+        from django.db import close_old_connections, connections
+        from apps.accounts.company_context import CompanyScope
+        from apps.commissions.agro_assignment import assign, version
+        from apps.commissions.models import AgroPartner, AgroPlan, AgroProfile, AgroRule
+        from .models import SaleCorrection
+        partner = AgroPartner.objects.create(name='Parceiro concorrente')
+        AgroProfile.objects.create(partner=partner, kind='PARTNER_PROFIT', percent=10)
+        self.create()
+        self.assertRedirects(self.client.post(self.detail, self.post), self.detail)
+        self.sale.refresh_from_db()
+        registry = version()
+        gate = Barrier(2)
+
+        def submit(amount):
+            close_old_connections()
+            try:
+                actor = get_user_model().objects.get(pk=self.actor.pk)
+                actor._mvet_company_scope = CompanyScope((2,))
+                gate.wait(timeout=10)
+                assign(actor, self.sale.pk, key=uuid4(), revision=self.sale.revision, registry=registry,
+                       partner_id=partner.pk, rate=None, override_total=Decimal(amount),
+                       installments=[(self.sale.date, Decimal('100'))], reason='Acordo posterior')
+                return True
+            except ValidationError:
+                return False
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertCountEqual(pool.map(submit, [5, 6]), [True, False])
+        self.assertEqual((AgroRule.objects.count(), SaleCorrection.objects.count()), (1, 1))
+        self.sale.refresh_from_db()
+        self.assertEqual(AgroPlan.objects.get().original, self.sale.commission)
+        self.assertFalse(FinancialTitle.objects.exists())

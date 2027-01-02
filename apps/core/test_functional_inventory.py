@@ -43,6 +43,17 @@ class ContextMatrixTests(SimpleTestCase):
                 self.assertIn(name,target)
                 self.assertTrue(self.allowed(name,scope),name)
 
+    def test_agro_commission_routes_have_explicit_evidence(self):
+        # A mapped URL alone cannot establish parity for a financial action.
+        with (ROOT / 'docs/MVET_3_0_ROTAS.csv').open(encoding='utf8') as matrix:
+            source = {row['ID'] for row in csv.DictReader(matrix) if row['Módulo'] == 'commissions'}
+        with (ROOT / 'docs/parity_evidence.csv').open(encoding='utf8') as evidence:
+            covered = {row['ID'] for row in csv.DictReader(evidence)
+                       if row['Contexto'] == 'Agro 3.0' and row['ID'] in source
+                       and row['PR'].startswith('#') and '.test_' in row['Teste'] and row['Resultado'].strip()}
+        self.assertIn('rota.commission_new', source)
+        self.assertEqual(source, covered)
+
     def test_reject_untraceable_reviews(self):
         row = ('item',) * 13
         entry = dict(ID='item',Contexto='Grupo',Situação='Ausente',PR='#1',Teste='teste',Resultado='bloqueio')

@@ -1,0 +1,7 @@
+{% if show_agro_commissions and sale.status == 'CONFIRMED' %}
+  {% if sale.agro_plan %}
+    <a class="button" href="{% url 'agro_commission_detail' sale.agro_plan.pk %}">Ver plano de comissão</a>
+  {% else %}
+    <a class="button" href="{% url 'agro_commission_sale' sale.pk %}">Definir comissão</a>
+  {% endif %}
+{% endif %}

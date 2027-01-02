@@ -814,3 +814,11 @@ Disponíveis em laboratório a conciliação por arquivo, contagem por SKU, cust
 - [ ] Revalidar perfis e serviços antes de concluir a etapa de acessos.
 
 - Inventário histórico (#295, ADR 0198). Pendente homologação contábil em cópia autorizada, no mesmo checkpoint, incluindo contagens físicas independentes.
+
+### Etapa 11 — vínculo após confirmação (#296, ADR 0199)
+
+- [x] Criar o primeiro plano de venda confirmada da Agro e manter os cortes históricos.
+- [x] Revisar as seis comparações da carteira e registrar as diferenças nas duas empresas.
+- [x] Exigir evidência para cada rota de comissões da origem.
+- [ ] Validar as cinco diferenças de cadastro, painel, ações, pagamento e apuração mensal descritas na matriz.
+- [ ] Concluir a conferência dos perfis e da navegação por empresa. Homologação real ainda depende de autorização.

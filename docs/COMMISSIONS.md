@@ -180,3 +180,27 @@ O histórico de pagamentos e estornos usa a data de registro no livro.
 Quando há vínculo financeiro, a gestão também vê a data da operação.
 Clique no parceiro para abrir o registro correspondente. O funcionário
 vê apenas os próprios registros, sem motivos internos ou contas bancárias.
+
+### MVet Agro — definir comissão depois da confirmação
+
+Acesse **Comissões → Definir comissão de venda** ou abra uma venda da Agro
+confirmada e sem plano. Pesquise pelo número da venda ou da NF. Consultar
+o cliente exige acesso às vendas. A escolha exige gestão de comissões na
+Agro. O Grupo e a consulta pessoal continuam sem autorização para gravar.
+
+Selecione um comissionado ativo, confira o valor atual, os vencimentos e
+o motivo. Um valor fixo preenchido, inclusive zero, prevalece. Para usar
+percentual, deixe o valor fixo em branco. O percentual manual tem prioridade
+sobre o individual e o padrão da Agro. O nome informado identifica o cliente
+no plano e no demonstrativo. O cadastro da venda permanece inalterado.
+
+A comissão substitui o custo anterior na DRE da venda. A liberação ocorre
+a partir do vínculo e considera o principal já efetivado. Se uma venda de
+dezembro foi recebida em dezembro e vinculada em janeiro, a comissão
+liberada entra em janeiro. O principal recebido em dezembro continua em
+dezembro. Confira o resultado na memória de cálculo e no saldo do parceiro.
+
+As parcelas do plano não criam um recebível. Quando houver título de comissão
+em aberto vinculado ao parceiro, confira o novo saldo no Financeiro. Faça
+a baixa pelo título. Para corrigir uma condição já registrada use o histórico
+do plano. Nunca reconfirme a venda para atribuir a comissão.

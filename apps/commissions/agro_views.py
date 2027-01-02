@@ -35,7 +35,7 @@ class PaymentForm(forms.Form):
 
 class UndoForm(forms.Form):
     key = forms.UUIDField(widget=forms.HiddenInput, initial=uuid4)
-    reverse_id = forms.IntegerField(min_value=1)
+    reverse_id = forms.IntegerField(min_value=1, max_value=2**63 - 1)
     reason = forms.CharField(label='Motivo do estorno', max_length=500)
 
 
@@ -160,6 +160,9 @@ def partner(request, pk):
                    for code in ('view_finance', 'operate_finance', 'pay_titles'))
     accounts = FinancialAccount.objects.filter(company_id=2, active=True) if can_bank else []
     if request.method == 'POST':
+        if any(len(request.POST.getlist(field)) > 1 for field in
+               ('action', 'key', 'amount', 'bank_account', 'reverse_id', 'reason')):
+            return HttpResponse('Confira o pagamento e envie cada campo uma única vez.', status=409)
         undo = request.POST.get('action') == 'undo'
         form = (UndoForm if undo else PaymentForm)(request.POST)
         if form.is_valid() and request.POST.get('action') in ('pay', 'undo'):

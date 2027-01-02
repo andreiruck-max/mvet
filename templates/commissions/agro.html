@@ -3,6 +3,7 @@
 {% block content %}
 <p class="eyebrow">MVet Agro · Posição atual</p>
 <header class="page-heading"><h1>Comissões</h1>
+<a class="button" href="{% url 'agro_commission_new' %}">Definir comissão de venda</a>
 <a class="button" href="{% url 'agro_commission_payments' %}">Pagamentos e estornos</a>
 <a class="button" href="{% url 'agro_commission_review' %}">Conferência de comissões</a>
 <a class="button primary" href="{% url 'agro_commission_settings' %}">Novo comissionado e percentual geral</a></header>

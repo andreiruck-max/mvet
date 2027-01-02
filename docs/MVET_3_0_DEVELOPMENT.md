@@ -303,3 +303,11 @@ histórico, laboratório e CDC em bancos sintéticos.
 
 ## 31/12/2026 — Inventário histórico
 Ver ADR 0198 e docs/INVENTORY.md. Validar os três escopos no laboratório antes de qualquer habilitação operacional.
+
+### Etapa 11 — primeiro plano da Agro após a venda (#296)
+
+Executar a migration commissions 0015 no laboratório e consultar a ADR 0199.
+Verificar o vínculo, o saldo do parceiro e a DRE com recebimentos anteriores
+e posteriores ao corte. A regressão inclui versões simultâneas, repetição
+da chave, cancelamento, acesso ao cliente, falha transacional e estorno.
+O roteiro pelo navegador é AgroManualBrowser.test_agro_late_assignment.
