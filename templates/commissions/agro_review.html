@@ -30,7 +30,7 @@
     {% for row in page %}
     <tr><td>{{ row.sale.date|date:'d/m/Y' }}</td>
       <td><a href="{% url 'agro_commission_detail' row.plan.pk %}{% querystring %}">{{ row.sale.reference }}</a>
-        {% if form.customers and row.sale.customer_name %}<br>{{ row.sale.customer_name }}{% endif %}</td>
+        {% if form.customers and row.customer %}<br>{{ row.customer }}{% endif %}</td>
       {% if manager %}<td><a href="{% url 'agro_commission_partner' row.plan.rule.partner_id %}">{{ row.plan.rule.partner }}</a></td>{% endif %}
       <td>{{ row.receipt_label }}</td><td>{{ row.state_label }}</td>
       <td>R$ {{ row.current|floatformat:'2g' }}</td><td>R$ {{ row.credit|floatformat:'2g' }}</td>

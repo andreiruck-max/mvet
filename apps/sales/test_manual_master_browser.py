@@ -315,6 +315,12 @@ class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
         self.assertEqual(Sale.objects.get(company_id=2).cmv, 10)
 
     def test_agro_explicit_zero(self):
+        self.exercise_individual_plan(late=False)
+
+    def test_agro_late_assignment(self):
+        self.exercise_individual_plan(late=True)
+
+    def exercise_individual_plan(self, late):
         from django.urls import reverse
         from playwright.sync_api import sync_playwright
         from apps.core.models import Company
@@ -346,16 +352,31 @@ class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
             page.locator('#id_channel').select_option(str(channel.pk))
             page.locator('#id_location').select_option(str(self.location.pk))
             page.locator('#id_products_amount').fill('100')
-            page.locator('#id_agro_partner').select_option(label='Parceiro direto')
-            page.locator('#id_agro_fix').check()
-            page.locator('#id_agro_fixed').fill('0')
+            if not late:
+                page.locator('#id_agro_partner').select_option(label='Parceiro direto')
+                page.locator('#id_agro_fix').check()
+                page.locator('#id_agro_fixed').fill('0')
             page.get_by_role('searchbox', name='Produto', exact=True).fill('TEST-1')
             page.get_by_role('button', name='TEST-1 · Produto teste', exact=True).click()
             page.get_by_role('button', name='Salvar e revisar').click()
-            page.get_by_text('Comissão fixa de R$', exact=False).wait_for()
+            if not late:
+                page.get_by_text('Comissão fixa de R$', exact=False).wait_for()
             page.get_by_role('button', name='Confirmar venda', exact=True).click()
             page.get_by_text('CMV original', exact=False).wait_for()
             page.goto(self.live_server_url + reverse('agro_commissions'))
+            if late:
+                page.get_by_role('link', name='Definir comissão de venda', exact=True).click()
+                page.get_by_role('link', name='Definir comissão', exact=True).click()
+                page.locator('#id_payee').select_option(label='Parceiro direto')
+                page.locator('#id_override_total').fill('6,00')
+                page.locator('#id_reason').fill('Acordo posterior')
+                page.get_by_role('button', name='Vincular plano à venda').click()
+                page.get_by_text('Plano vinculado à venda da Agro.', exact=True).wait_for()
+                page.get_by_text('Plano vinculado após a confirmação', exact=False).wait_for()
+                browser.close()
+                sale = Sale.objects.get(company_id=2)
+                self.assertEqual((sale.commission, sale.agro_plan.rule.fixed_total), (6, 6))
+                return
             page.get_by_role('link', name='Parceiro direto', exact=True).click()
             page.get_by_role('link', name='Ajustar comissão').click()
             page.locator('#id_override_total').fill('6,00')

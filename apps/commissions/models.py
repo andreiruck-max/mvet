@@ -194,7 +194,7 @@ class AgroSaleChoice(Immutable):
 class AgroRule(Immutable):
     source = models.CharField(max_length=12, default='CHANNEL', choices=[
         ('CHANNEL', 'Canal'), ('INHERIT', 'Cadastro'), ('PAYEE', 'Individual'),
-        ('DEFAULT', 'Geral da Agro'), ('FIXED', 'Fixa')])
+        ('DEFAULT', 'Geral da Agro'), ('FIXED', 'Fixa'), ('MANUAL', 'Percentual manual')])
     fixed_total = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     channel = models.ForeignKey('sales.SalesChannel', on_delete=models.PROTECT)
     partner = models.ForeignKey(AgroPartner, null=True, on_delete=models.PROTECT)
@@ -212,7 +212,7 @@ class AgroRule(Immutable):
         ) & models.Q(basis__in=('PROFIT', 'PRODUCTS')), name='agro_rule_rate'),
             models.CheckConstraint(condition=(
                 models.Q(source='FIXED', fixed_total__isnull=False, fixed_total__gte=0, partner__isnull=False)
-                | models.Q(source__in=('PAYEE','DEFAULT','INHERIT'), fixed_total=None, partner__isnull=False)
+                | models.Q(source__in=('PAYEE','DEFAULT','INHERIT','MANUAL'), fixed_total=None, partner__isnull=False)
                 | models.Q(source='CHANNEL', fixed_total=None)
             ), name='agro_rule_source')]
 
@@ -221,9 +221,22 @@ class AgroPlan(Immutable):
     sale = models.OneToOneField('sales.Sale', on_delete=models.PROTECT, related_name='agro_plan')
     rule = models.ForeignKey(AgroRule, on_delete=models.PROTECT)
     original = money()
+    # Null on plans bound at confirmation, including all existing plans.
+    assigned_at = models.DateTimeField(null=True, editable=False)
+    assignment_key = models.UUIDField(null=True, unique=True, editable=False)
+    assignment_fingerprint = models.CharField(max_length=64, null=True, editable=False)
+    assigned_terms = models.JSONField(null=True, editable=False)
+    assigned_customer = models.CharField(max_length=240, null=True, editable=False)
 
     class Meta:
         default_permissions = ()
+        constraints = [models.CheckConstraint(condition=(
+            models.Q(assigned_at=None, assignment_key=None, assignment_fingerprint=None,
+                     assigned_terms__isnull=True, assigned_customer=None)
+            | models.Q(assigned_at__isnull=False, assignment_key__isnull=False,
+                       assignment_fingerprint__isnull=False, assigned_terms__isnull=False,
+                       assigned_customer__isnull=False)
+        ), name='agro_assignment_complete')]
 
     @property
     def contract(self):

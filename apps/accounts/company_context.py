@@ -131,6 +131,7 @@ class CompanyContextMiddleware:
             if not scope.group:
                 raise PermissionDenied('Selecione o contexto Grupo para esta consulta.')
         elif name in {'agro_commission_link_title', 'agro_commission_schedule', 'agro_commission_adjust', 'agro_commission_check_history',
+                       'agro_commission_new', 'agro_commission_sale',
                        'agro_commission_payments', 'agro_commission_mine', 'agro_commission_review', 'agro_commission_detail', 'agro_commission_settings', 'agro_commission_edit',
                        'agro_purchases', 'agro_purchase_products', 'agro_purchase_new', 'agro_purchase_edit',
                        'agro_purchase_detail', 'agro_purchase_tax', 'agro_purchase_action', 'agro_suppliers', 'agro_supplier_detail', 'agro_supplier_summary', 'agro_supplier_new', 'agro_supplier_edit',

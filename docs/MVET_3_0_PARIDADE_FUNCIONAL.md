@@ -819,3 +819,28 @@ confirmada. A revisão de equivalência funcional continua aberta.
 ## Inventário histórico — 31/12/2026
 
 Origem #294 (6ed6d991fef31309765b47913614cc046b8e6dd0), integrada em fa805778e30b352166cd33e92fe073a2738119fb. Adaptação #295 sobre 14391a79bd61c58940c845b20ac8a3f77956b35a. ADR 0198. Livro por CNPJ e depósito, Grupo com a margem da DRE, documentos imutáveis, PDF, Excel e captura incremental de versões. Ensaio sintético de 86 modelos sem diferenças e 28 testes focados aprovados (incluindo carga com 1.001 SKUs, confronto físico, fornecimento entre competências e estorno). A validação com dados operacionais continua bloqueada.
+
+## Etapa 11 — Vínculo de comissão após a venda, 01/01/2027
+
+PR #296 sobre ff96f0412aef6a79b32035f990fce12272481adb. Referência da
+main fa805778e30b352166cd33e92fe073a2738119fb. A ADR 0199 complementa os
+PRs #279, #280, #281, #282 e #293. O inventário do #295 está preservado.
+
+A comparação encontrou 167 rotas na origem, 279 no destino e 4.069 itens
+técnicos de origem. A seleção de venda e a criação do primeiro plano ganharam
+equivalentes da Agro. A ausência de rotas sem mapeamento não demonstra
+equivalência integral. A verificação em ContextMatrixTests exige registro
+de PR, teste e resultado para cada rota de comissões da origem.
+
+| Fluxo revisado | Comportamento da Agro | Limite da comparação |
+|---|---|---|
+| Cadastro | Perfil, percentual e vínculo com usuário ativo da empresa | Alterar categoria preserva contratos anteriores conforme ADR 0183 |
+| Painel | Saldo, débitos e pagamentos separados por parceiro | Indicadores acumulados e filtros de conferência têm apresentação própria |
+| Condições e estornos | Ajustes registrados por revisão com liberação pelo principal efetivo | Recebimento e estorno são feitos no Financeiro |
+| Pagamentos | Controle por parceiro com crédito, débito e saída bancária opcional | Sem rateio fictício de pagamentos por nota ou parcela |
+| Mensal | Pagamento, completo e auditoria por parceiro e competência | A revisão por parceiro segue a ADR 0186 |
+| Vínculo posterior | Contrato por venda, fechamento por data de registro e DRE por titular | Aguardando homologação em base autorizada |
+
+A matriz de evidências mantém as cinco primeiras comparações como parciais.
+Pendentes a homologação dos perfis e das diferenças funcionais com dados
+autorizados. Nenhuma ativação de sincronização ou agendamento foi realizada.

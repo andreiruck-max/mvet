@@ -22,10 +22,13 @@ def enabled(options, name):
     return str(options.get(name, '')).lower() in ('1', 'true', 'on', 'yes')
 
 
-def project(partner, month, summary, saved, mode, options, *, show_tax=False):
+def project(partner, month, summary, saved, mode, options, *, show_tax=False, show_customers=False):
     end = date.fromisoformat(summary['end'])
     position = D(summary['balance'])
     sales, indicators = commercial(partner, month, end)
+    if not show_customers:
+        for row in sales.values():
+            row['customer'] = ''
     detailed = enabled(options, 'parts')
     received = receipts(sales, detailed, show_tax)
     revised = received.rows[-1][-1] if received.rows else D(0)
@@ -43,12 +46,13 @@ def project(partner, month, summary, saved, mode, options, *, show_tax=False):
     finance = Section('Composição do pagamento', ['Descrição','Valor'], list(zip(LABELS, values)), [3,1],
         'Liberações líquidas de estornos nas condições do corte. A compensação do débito anterior '
         'já está incluída no saldo e não deve ser descontada novamente.')
-    scope = dict(company_id=2, sale__company_id=2, sale__agro_plan__rule__partner=partner)
-    changes = SaleCorrection.objects.filter(**scope, created_at__date__range=(month,end)).select_related('sale').order_by('pk')
+    scope = Q(company_id=2, sale__company_id=2, sale__agro_plan__rule__partner=partner) & (
+        Q(sale__agro_plan__assigned_at__isnull=True) | Q(sale__agro_plan__assigned_at__date__lte=end))
+    changes = SaleCorrection.objects.filter(scope, created_at__date__range=(month,end)).select_related('sale').order_by('pk')
     # Fold each sale separately before grouping equal rate paths by month.
     rates = {}
     if show_tax:
-        revisions = SaleTaxRevision.objects.filter(**scope, change__company_id=2,
+        revisions = SaleTaxRevision.objects.filter(scope, change__company_id=2,
             change__created_at__date__range=(month,end)).order_by('change_id','pk')
         for revision in revisions:
             before, after = [rate(D(snapshot['rate'])) if snapshot.get('rate') is not None else None
@@ -92,10 +96,10 @@ def project(partner, month, summary, saved, mode, options, *, show_tax=False):
     if enabled(options, 'products') or mode=='audit':
         selected = {r['sale'] for r in lines} | {pk for pk, row in sales.items()
             if row['days'] or (mode != 'payment' and (row['in_period'] or row['outstanding']))}
-        items = SaleItem.objects.filter(**scope,sale_id__in=selected).select_related('sale').order_by('pk')
+        items = SaleItem.objects.filter(scope,sale_id__in=selected).select_related('sale').order_by('pk')
         if items:
             sections.append(Section('Produtos vendidos',['Venda','Cliente','SKU','Produto','Quantidade'],
-                [[i.sale.reference,i.sale.customer_name,i.sku_snapshot,i.name_snapshot,str(i.quantity)]
+                [[i.sale.reference,sales[i.sale_id]['customer'],i.sku_snapshot,i.name_snapshot,str(i.quantity)]
                  for i in items],[2,3,1,5,1]))
     if mode == 'audit':
         linked = []
@@ -110,16 +114,24 @@ def project(partner, month, summary, saved, mode, options, *, show_tax=False):
                 'Referências dos pagamentos e estornos já incluídos no fechamento.'))
         plans = AgroPlan.objects.filter(rule__partner=partner, sale__company_id=2,
             sale__confirmed_at__date__lte=end).filter(
-                Q(sale__confirmed_at__date__gte=month) | Q(sale_id__in=[r['sale'] for r in lines])
+                Q(assigned_at__isnull=True, sale__confirmed_at__date__gte=month)
+                | Q(assigned_at__date__range=(month, end)) | Q(sale_id__in=[r['sale'] for r in lines])
             ).select_related('sale', 'rule').order_by('sale__date', 'pk')
         rules = []
+        heading = 'Condições na confirmação'
+        note = 'Vendas confirmadas ou com movimento no período. Valores iniciais, antes de revisões.'
         for plan in plans:
             rule = plan.rule
             condition = ('Valor fixo' if rule.fixed_total is not None else
                          f'{rate(rule.percent)} · {rule.get_basis_display()}')
-            rules.append([plan.sale.reference, rule.get_source_display(), condition, plan.original])
-        sections.append(Section('Condições na confirmação', ['Venda', 'Origem', 'Cálculo', 'Comissão inicial'],
-            rules, [2, 2, 4, 2], 'Vendas confirmadas ou com movimento no período. Valores iniciais, antes de revisões.'))
+            origin = rule.get_source_display()
+            if plan.assigned_at:
+                heading = 'Condições iniciais do plano'
+                note = 'Planos registrados ou com movimento no período. Valores iniciais, antes de revisões.'
+                origin += f' · {timezone.localdate(plan.assigned_at):%d/%m/%Y}'
+            rules.append([plan.sale.reference, origin, condition, plan.original])
+        sections.append(Section(heading, ['Venda', 'Origem', 'Cálculo', 'Comissão inicial'],
+            rules, [2, 2, 4, 2], note))
         from .models import AgroPlanRevision
         changes = AgroPlanRevision.objects.filter(plan__rule__partner=partner, plan__sale__company_id=2,
             created_at__date__range=(month, end)).select_related('plan__sale').order_by('pk')
@@ -151,7 +163,8 @@ def download(request, partner, month, summary, saved):
     company = Company.objects.get(pk=2)
     from apps.accounts.company_access import has_company_permission
     show_tax = all(has_company_permission(request.user,2,code) for code in ('core.view_costs','core.view_margins'))
-    report = project(partner,month,summary,saved,mode,request.GET,show_tax=show_tax)
+    report = project(partner, month, summary, saved, mode, request.GET, show_tax=show_tax,
+                     show_customers=has_company_permission(request.user, 2, 'core.view_sales'))
     if sum(len(s.rows) for s in report[2]) > (2000 if fmt=='pdf' else 10000):
         return HttpResponseBadRequest('Limite de linhas excedido. Reduza os detalhes.')
     content = (workbook if fmt=='xlsx' else render)([report],issuer(company),brand='#14532D')
