@@ -844,3 +844,11 @@ de PR, teste e resultado para cada rota de comissões da origem.
 A matriz de evidências mantém as cinco primeiras comparações como parciais.
 Pendentes a homologação dos perfis e das diferenças funcionais com dados
 autorizados. Nenhuma ativação de sincronização ou agendamento foi realizada.
+
+No PostgreSQL sintético passaram 215 testes locais de vendas, comissões e
+contexto empresarial. Os dois testes de navegador desse recorte são executados
+na integração contínua. As quatro origens históricas passaram na primeira
+execução do PR. Na cópia de fa805778 a comparação de 86 modelos retornou
+zero diferenças. A captura lógica e o painel passaram em 30 testes. No
+cenário de navegador a consulta final ao banco deve ocorrer depois da saída
+do Playwright, mantendo a conferência do valor e da data de vínculo.

@@ -319,6 +319,9 @@ class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
 
     def test_agro_late_assignment(self):
         self.exercise_individual_plan(late=True)
+        sale = Sale.objects.get(company_id=2)
+        self.assertEqual((sale.commission, sale.agro_plan.rule.fixed_total), (6, 6))
+        self.assertIsNotNone(sale.agro_plan.assigned_at)
 
     def exercise_individual_plan(self, late):
         from django.urls import reverse
@@ -374,8 +377,6 @@ class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
                 page.get_by_text('Plano vinculado à venda da Agro.', exact=True).wait_for()
                 page.get_by_text('Plano vinculado após a confirmação', exact=False).wait_for()
                 browser.close()
-                sale = Sale.objects.get(company_id=2)
-                self.assertEqual((sale.commission, sale.agro_plan.rule.fixed_total), (6, 6))
                 return
             page.get_by_role('link', name='Parceiro direto', exact=True).click()
             page.get_by_role('link', name='Ajustar comissão').click()
