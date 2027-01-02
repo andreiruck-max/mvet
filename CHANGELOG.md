@@ -858,3 +858,8 @@ Minhas comissões mostra os vencimentos vigentes. ADR 0197.
 31/12/2026 — Inventário histórico por titular e consolidado com reemissão de posições e comparação de migração (ADR 0198).
 
 01/01/2027 — MVet 3.0. Vínculo de comissão em venda confirmada da Agro com controle de versão, liberação por principal efetivo, proteção dos fechamentos e identificação do cliente por permissão. ADR 0199.
+
+02/01/2027 — MVet 3.0 · Apuração mensal da Agro por comissionado ou perfil
+pessoal, PDF e Excel, indicadores por parceiro e acessos financeiros por
+permissão. O Grupo usa os mesmos fechamentos e só oferece o relatório de
+estoque consolidado com os dois acessos. PR #297 e ADR 0200.

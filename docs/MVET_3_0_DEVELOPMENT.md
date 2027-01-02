@@ -311,3 +311,14 @@ Verificar o vínculo, o saldo do parceiro e a DRE com recebimentos anteriores
 e posteriores ao corte. A regressão inclui versões simultâneas, repetição
 da chave, cancelamento, acesso ao cliente, falha transacional e estorno.
 O roteiro pelo navegador é AgroManualBrowser.test_agro_late_assignment.
+
+### Etapa 11 — carteira mensal e navegação por perfil (#297)
+
+Ver ADR 0200. Sem migration. No PostgreSQL isolado, executar os módulos
+apps.sales.test_agro_manual, apps.accounts, apps.commissions,
+apps.core.test_functional_inventory, apps.inventory.test_group_stock,
+apps.inventory.test_history e apps.inventory.test_history_owners.
+No Chromium conferir EmployeeAccessBrowser.test_context_brand_and_inventory_menu
+e AgroManualBrowser.test_agro_late_assignment. Regenerar a matriz contra
+a cópia de fa805778 e conferir com scripts/parity/functional.py --check.
+Manter bloqueados os serviços externos e a origem operacional.

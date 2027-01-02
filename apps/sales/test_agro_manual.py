@@ -2736,11 +2736,13 @@ class ManualAgroTests(ManualAgroSetup, TestCase):
             rules={'core.manage_commissions':True, 'core.view_finance':True, 'core.operate_finance':True})
         self.client.force_login(self.operator)
         self.select('2')
+        self.assertNotContains(self.client.get(route), 'Estornar registro e movimento financeiro')
         self.assertEqual(self.client.post(route, undo).status_code, 403)
         self.assertEqual(AgroPayment.objects.count(), 1)
         self.assertEqual(FinancialEntry.objects.count(), 2)
         grant.rules['core.reverse_finance'] = True
         grant.save()
+        self.assertContains(self.client.get(route), 'Estornar registro e movimento financeiro')
         for _ in range(2):
             self.assertRedirects(self.client.post(route, undo), route)
         self.assertEqual(FinancialEntry.objects.count(), 3)
@@ -2839,6 +2841,182 @@ class ManualAgroTests(ManualAgroSetup, TestCase):
             self.assertEqual(Decimal(current['lines'][0]['principal']), 0)
             self.assertEqual(Decimal(current['lines'][0]['difference']), Decimal('1.75'))
             self.assertEqual(AgroClosing.objects.get().snapshot, snapshot.snapshot)
+
+    def test_portfolio_balances_and_exports(self):
+        from decimal import Decimal
+        from io import BytesIO
+        from zipfile import ZipFile
+        from apps.commissions.models import AgroClosing, AgroPartner, AgroPayment, Payee
+        from apps.finance.models import FinancialEntry
+        self.commission_sale()
+        self.receive_agro(50)
+        person = self.plan.rule.partner
+        self.assertRedirects(self.client.post(self.partner_url, dict(sales_company=2, action='pay',
+            reason='Pagamento único', amount='1.25', key=uuid4())), self.partner_url)
+        Payee.objects.create(name='Apenas primária')
+        for number in range(30):
+            AgroPartner.objects.create(name=f'Parceiro Z{number:02d}')
+        monthly = reverse('agro_commission_monthly')
+        summary = self.client.get(reverse('agro_commission_closing', args=[person.pk])).context['summary']
+        page = self.client.get(monthly)
+        self.assertContains(page, self.sale.reference)
+        self.assertNotContains(page, 'Apenas primária')
+        self.assertEqual(len(page.context['page']), 25)
+        self.assertEqual(page.context['totals']['due'], Decimal('2.25'))
+        self.assertEqual(page.context['totals']['paid'], Decimal('1.25'))
+        row = page.context['page'][0]
+        self.assertEqual(row['lines'], summary['lines'])
+        self.assertEqual(row['balance'], Decimal(summary['balance']))
+        self.assertEqual(self.client.get(reverse('agro_commissions')).context['totals']['due'], row['balance'])
+        self.assertEqual(self.client.get(monthly, dict(status='due')).context['page'].paginator.count, 1)
+        self.assertEqual(self.client.get(monthly, dict(status='zero')).context['totals']['due'], 0)
+        pdf = self.client.get(monthly, dict(export='pdf', payee=person.pk))
+        self.assertTrue(pdf.content.startswith(b'%PDF'))
+        self.assertIn('no-store', pdf['Cache-Control'])
+        with ZipFile(BytesIO(self.client.get(monthly, dict(export='xlsx', page=2)).content)) as book:
+            self.assertIn(b'FF14532D', book.read('xl/styles.xml'))
+            sheet = book.read('xl/worksheets/sheet1.xml')
+            self.assertIn(b'12345678000299', sheet)
+            self.assertIn(b'Parceiro Z29', sheet)
+            self.assertIn(b'Parceiro Agro', sheet)
+            self.assertNotIn(b'Apenas prim', sheet)
+            self.assertIn(self.sale.reference.encode(), book.read('xl/worksheets/sheet2.xml'))
+        self.assertEqual(AgroPayment.objects.count(), 1)
+        self.assertEqual(FinancialEntry.objects.count(), 1)
+        self.assertFalse(AgroClosing.objects.exists())
+        self.assertEqual(self.client.post(monthly, {}).status_code, 405)
+        for params in [dict(month='2025-12'), dict(month='9999-01'), dict(export='txt'), dict(status='unknown'),
+                       dict(payee=[person.pk, person.pk]), dict(payee=2**64), dict(mine=['0','1'])]:
+            self.assertEqual(self.client.get(monthly, params).status_code, 400)
+        for context in ('1', 'group'):
+            self.select(context)
+            self.assertEqual(self.client.get(monthly, dict(export='xlsx')).status_code, 403)
+
+    def test_portfolio_closed_and_group(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.commissions.models import AgroClosing, AgroPartner
+        month = (timezone.localdate().replace(day=1) - timedelta(days=1)).replace(day=1)
+        for name, amount in [('A crédito', 10), ('B débito', -3)]:
+            person = AgroPartner.objects.create(name=name)
+            snapshot = dict(opening=str(amount), positive='0', negative='0', paid='0', balance=str(amount),
+                            lines=[], end=(month + timedelta(days=27)).isoformat())
+            AgroClosing.objects.create(partner=person, month=month, actor=self.actor, snapshot=snapshot)
+        AgroPartner.objects.create(name='Outra prévia')
+        url = reverse('agro_commission_monthly')
+        query = dict(month=month.strftime('%Y-%m'))
+        page = self.client.get(url, dict(query, status='closed'))
+        self.assertEqual(len(page.context['page']), 2)
+        self.assertEqual(page.context['totals']['due'], 10)
+        self.assertEqual(page.context['totals']['debt'], 3)
+        self.assertEqual(self.client.get(url, dict(query, status='debt')).context['totals']['due'], 0)
+        self.assertEqual(self.client.get(url, dict(query, payee=person.pk)).context['totals']['debt'], 3)
+        self.assertEqual(self.client.get(url, dict(query, status='preview')).context['page'].paginator.count, 1)
+        self.select('group')
+        rows = self.client.get(reverse('group_commissions'), query).context['groups'][1][1]
+        self.assertEqual([(r[2], r[3]) for r in rows], [(10, 0), (0, 3), (0, 0)])
+
+    def test_portfolio_personal_permissions(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        from apps.commissions.models import AgroProfile
+        grant = UserCompanyAccess.objects.create(user=self.operator, company_id=2,
+            rules={'core.view_own_commissions': True})
+        person = self.register_agro(user=self.operator.pk)
+        self.commission_sale()
+        self.receive_agro(100)
+        self.client.force_login(self.operator)
+        self.select('2')
+        url = reverse('agro_commission_monthly')
+        self.assertContains(self.client.get(reverse('agro_commission_mine')), url + '?mine=1')
+        for dual in (False, True):
+            if dual:
+                grant.rules['core.manage_commissions'] = True
+                grant.save()
+                self.assertContains(self.client.get(url), self.sale.reference)
+            else:
+                self.assertNotContains(self.client.get(url), self.sale.reference)
+                self.assertEqual(self.client.get(self.partner_url).status_code, 403)
+            page = self.client.get(url, dict(mine=1))
+            self.assertContains(page, person.name)
+            self.assertNotContains(page, self.sale.reference)
+            self.assertNotContains(page, 'Fechamento e demonstrativos')
+            self.assertNotContains(page, 'id_payee')
+            self.assertEqual(self.client.get(url, dict(mine=1, payee=self.plan.rule.partner_id,
+                                                       export='pdf')).status_code, 400)
+            with ZipFile(BytesIO(self.client.get(url, dict(export='xlsx', mine=1)).content)) as book:
+                self.assertNotIn(b'Parceiro Agro', book.read('xl/worksheets/sheet1.xml'))
+                self.assertNotIn(self.sale.reference.encode(), book.read('xl/worksheets/sheet2.xml'))
+        AgroProfile.objects.filter(partner=person).update(active=False)
+        self.assertEqual(self.client.get(url, dict(mine=1, export='pdf')).status_code, 404)
+
+    def test_portfolio_personal_sale_without_financial_data(self):
+        from decimal import Decimal
+        from io import BytesIO
+        from zipfile import ZipFile
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2,
+            rules={'core.view_own_commissions': True})
+        self.register_agro(name='Parceiro Agro', user=self.operator.pk)
+        self.commission_sale()
+        self.receive_agro(50)
+        self.client.post(self.partner_url, dict(sales_company=2, action='pay', reason='Motivo interno',
+                                               amount='1.00', key=uuid4()))
+        self.client.force_login(self.operator)
+        self.select('2')
+        url = reverse('agro_commission_monthly')
+        page = self.client.get(url)
+        self.assertContains(page, self.sale.reference)
+        self.assertEqual(page.context['totals']['due'], Decimal('2.50'))
+        self.assertNotContains(page, 'Motivo interno')
+        self.assertNotContains(page, 'Principal')
+        self.assertNotContains(page, self.receivable)
+        with ZipFile(BytesIO(self.client.get(url, dict(export='xlsx')).content)) as book:
+            sheet = book.read('xl/worksheets/sheet2.xml')
+            self.assertIn(self.sale.reference.encode(), sheet)
+            self.assertNotIn(b'Principal', sheet)
+            self.assertNotIn(b'Motivo interno', sheet)
+        route = reverse('agro_commission_closing', args=[self.plan.rule.partner_id])
+        self.assertEqual(self.client.get(route, dict(export='pdf', report_type='audit')).status_code, 403)
+
+    def test_portfolio_title_category_and_receipt_permissions(self):
+        from apps.commissions.models import AgroProfile
+        self.commission_payable()
+        self.bind_commission()
+        self.assertContains(self.client.get(self.partner_url), self.bill_url)
+        edit = reverse('agro_commission_edit', args=[self.plan.rule.partner_id])
+        denied = self.client.post(edit, dict(sales_company=2, kind='EMPLOYEE', active='on',
+            revision=0, reason='Troca de categoria'))
+        self.assertFormError(denied.context['form'], None,
+            'Concilie o título de comissão em aberto antes de trocar a categoria.')
+        self.assertFalse(AgroProfile.objects.exists())
+        detail = reverse('agro_commission_detail', args=[self.plan.pk])
+        self.assertContains(self.client.get(detail), self.receivable)
+        UserCompanyAccess.objects.create(user=self.operator, company_id=2, rules={'core.manage_commissions': True})
+        self.client.force_login(self.operator)
+        self.select('2')
+        self.assertNotContains(self.client.get(self.partner_url), self.bill_url)
+        self.assertNotContains(self.client.get(detail), self.receivable)
+        self.assertEqual(self.client.get(self.receivable).status_code, 403)
+
+    def test_portfolio_bulk_queries(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from django.utils import timezone
+        from apps.commissions.agro_closing import portfolio
+        from apps.commissions.models import AgroPartner
+        from apps.inventory.services import domain_lock
+        self.commission_sale()
+        self.receive_agro(100)
+        domain_lock()
+        month = timezone.localdate().replace(day=1)
+        with CaptureQueriesContext(connection) as first:
+            portfolio(AgroPartner.objects.all(), month)
+        for i in range(35):
+            AgroPartner.objects.create(name=f'Extra {i}')
+        with self.assertNumQueries(len(first)):
+            rows = portfolio(AgroPartner.objects.all(), month)
+        self.assertEqual(len(rows), 36)
+        self.assertEqual(sum(r['due'] for r in rows), 7)
 
 
 @override_settings(COMPANY_CONTEXT_ENABLED=True)

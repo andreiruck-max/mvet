@@ -122,3 +122,34 @@ class EmployeeAccessBrowser(StaticLiveServerTestCase):
             page.get_by_role('heading', name='Alterar senha', exact=True).wait_for()
             browser.close()
         self.assertEqual(Company.objects.get(pk=2).minimum_margin, 7.5)
+
+    @override_settings(COMPANY_CONTEXT_ENABLED=True)
+    def test_context_brand_and_inventory_menu(self):
+        from playwright.sync_api import sync_playwright
+        Company.objects.update_or_create(pk=1, defaults={'active': True})
+        Company.objects.update_or_create(pk=2, defaults={'active': True, 'cnpj': '12345678000299'})
+        master = User.objects.create_superuser('navegacao-titulares')
+        sessions = []
+        for selection, brand in [('1', 'rgb(27, 28, 74)'), ('2', 'rgb(20, 83, 45)'), ('group', 'rgb(51, 65, 85)')]:
+            client = Client()
+            client.force_login(master)
+            session = client.session
+            session['company_selection'] = selection
+            session.save()
+            sessions.append((client.cookies['sessionid'].value, selection, brand))
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            for cookie, selection, brand in sessions:
+                with self.subTest(selection=selection):
+                    context = browser.new_context(viewport={'width': 1366, 'height': 900}, locale='pt-BR')
+                    context.add_cookies([{'name': 'sessionid', 'value': cookie, 'url': self.live_server_url}])
+                    page = context.new_page()
+                    page.goto(self.live_server_url + reverse('company_context'))
+                    self.assertEqual(page.locator('html').get_attribute('data-company'), selection)
+                    self.assertEqual(page.locator('.sidebar').evaluate('e => getComputedStyle(e).backgroundColor'), brand)
+                    nav = page.locator('#main-navigation')
+                    self.assertEqual(nav.locator(f'a[href="{reverse("inventory_report")}"]').count(), 1)
+                    self.assertEqual(nav.locator(f'a[href="{reverse("agro_commission_monthly")}"]').count(),
+                                     int(selection == '2'))
+                    context.close()
+            browser.close()

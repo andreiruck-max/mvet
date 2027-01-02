@@ -2,7 +2,7 @@
 {% block title %}Estoque por empresa e depósito{% endblock %}
 {% block content %}
 <section class="compact-report stock-page">
-<div class="page-heading"><h1>{% if complete %}Estoque físico do grupo{% else %}Estoque das empresas autorizadas{% endif %}</h1><a class="button" href="{% url 'inventory_report' %}">Relatório de estoque</a></div>
+<div class="page-heading"><h1>{% if complete %}Estoque físico do grupo{% else %}Estoque das empresas autorizadas{% endif %}</h1>{% if show_group_history %}<a class="button" href="{% url 'inventory_report' %}">Relatório de estoque</a>{% endif %}</div>
 {% if complete %}<p class="muted">O físico é a soma das quantidades de cada empresa no depósito. Saldos negativos entram na conta. Kits virtuais aparecem pelos seus componentes.</p>
 {% else %}<p class="notice">O subtotal soma apenas as empresas às quais você tem acesso. Ele não representa todo o estoque físico do grupo.</p>{% endif %}
 {% if has_location %}

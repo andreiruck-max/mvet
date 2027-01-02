@@ -376,6 +376,17 @@ class AgroManualBrowser(Fixture, StaticLiveServerTestCase):
                 page.get_by_role('button', name='Vincular plano à venda').click()
                 page.get_by_text('Plano vinculado à venda da Agro.', exact=True).wait_for()
                 page.get_by_text('Plano vinculado após a confirmação', exact=False).wait_for()
+                page.goto(self.live_server_url + reverse('agro_commissions'))
+                page.get_by_role('link', name='Apuração mensal', exact=True).click()
+                page.get_by_role('heading', name='Apuração mensal', exact=True).wait_for()
+                page.locator('#id_payee').select_option(label='Parceiro direto')
+                page.get_by_role('button', name='Consultar', exact=True).click()
+                page.get_by_role('link', name='Fechamento e demonstrativos', exact=True).wait_for()
+                with page.expect_download() as exported:
+                    page.get_by_role('button', name='Exportar Excel', exact=True).click()
+                self.assertTrue(exported.value.suggested_filename.endswith('.xlsx'))
+                page.get_by_role('link', name='Fechamento e demonstrativos', exact=True).click()
+                page.get_by_role('heading', name='Parceiro direto', exact=False).first.wait_for()
                 browser.close()
                 return
             page.get_by_role('link', name='Parceiro direto', exact=True).click()

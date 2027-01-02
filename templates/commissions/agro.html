@@ -3,6 +3,7 @@
 {% block content %}
 <p class="eyebrow">MVet Agro · Posição atual</p>
 <header class="page-heading"><h1>Comissões</h1>
+<a class="button" href="{% url 'agro_commission_monthly' %}">Apuração mensal</a>
 <a class="button" href="{% url 'agro_commission_new' %}">Definir comissão de venda</a>
 <a class="button" href="{% url 'agro_commission_payments' %}">Pagamentos e estornos</a>
 <a class="button" href="{% url 'agro_commission_review' %}">Conferência de comissões</a>
@@ -13,6 +14,13 @@
 {% for row in partners %}<option value="{{ row.person.pk }}">{{ row.person }}</option>{% endfor %}</select></label>
 <button>Conferir histórico</button></form>{% endif %}
 <p>Padrão da Agro · {% if general %}{{ general.percent|floatformat:'-4' }}%{% else %}não definido{% endif %}</p>
+<div class="commission-cards">
+  <div class="panel"><small>A pagar</small><strong>R$ {{ totals.due|floatformat:'2g' }}</strong></div>
+  <div class="panel"><small>A compensar</small><strong>R$ {{ totals.debt|floatformat:'2g' }}</strong></div>
+  <div class="panel"><small>A liberar</small><strong>R$ {{ totals.pending|floatformat:'2g' }}</strong></div>
+  <div class="panel"><small>Liberado acumulado</small><strong>R$ {{ totals.released|floatformat:'2g' }}</strong></div>
+  <div class="panel"><small>Pago líquido acumulado</small><strong>R$ {{ totals.paid|floatformat:'2g' }}</strong></div>
+</div>
 <p>O saldo soma as liberações dos recebimentos efetivos e desconta os pagamentos. Saldos negativos compensam as próximas liberações do mesmo comissionado.</p>
 <div class="table-wrap"><table><thead><tr><th>Comissionado</th><th>A liberar</th><th>Liberado acumulado</th><th>Pago líquido</th><th>Saldo</th></tr></thead>
 <tbody>{% for row in partners %}

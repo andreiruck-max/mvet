@@ -116,7 +116,11 @@ def index(request):
         latest.setdefault(rule.channel_id, rule)
     channels = [(c, latest.get(c.pk)) for c in SalesChannel.objects.filter(company_id=2, active=True)]
     partners = agro.positions(AgroPartner.objects.select_related('profile').order_by('name')).values()
-    return render(request, 'commissions/agro.html', {'channels': channels, 'partners': partners, 'general': general})
+    totals = {key: sum(row[key] for row in partners) for key in ('paid', 'released', 'pending')}
+    totals['due'] = sum(row['balance'] for row in partners if row['balance'] > 0)
+    totals['debt'] = -sum(row['balance'] for row in partners if row['balance'] < 0)
+    return render(request, 'commissions/agro.html', dict(channels=channels, partners=partners,
+                                                        general=general, totals=totals))
 
 
 @login_required
@@ -183,7 +187,11 @@ def partner(request, pk):
         return redirect('agro_commission_partner', pk=pk)
     from .agro_obligations import outstanding, partners
     state = agro.statement(obj)
-    state['linked'] = outstanding(obj).exists()
+    title = outstanding(obj).first()
+    state['linked'] = bool(title)
+    state['payable'] = title if can_bank else None
+    state['can_reverse_bank'] = all(has_company_permission(request.user, 2, 'core.' + code)
+                                    for code in ('view_finance', 'operate_finance', 'reverse_finance'))
     state['can_link'] = request.user.is_superuser and (state['linked'] or partners().filter(pk=pk).exists())
     filter_rows(request, state)
     changes = {}
@@ -233,15 +241,13 @@ def closing(request, pk):
 @require_GET
 def group(request):
     from datetime import date
-    from decimal import Decimal
     from django.core.exceptions import PermissionDenied
     from django.db import transaction
     from django.utils import timezone
     from apps.accounts.company_context import can_read_group_commissions
     from apps.core.models import Company
     from apps.inventory.services import domain_lock
-    from .agro_closing import calculate
-    from .models import AgroClosing
+    from .agro_closing import portfolio
     from .selectors import monthly
     if not can_read_group_commissions(request.user, request.company_scope):
         raise PermissionDenied
@@ -256,12 +262,8 @@ def group(request):
         domain_lock()
         primary = monthly(request.user,month,status='all',group=True)[0]
         rows = [(r['payee'].name, r['paid'], r['settlement'][-2][1], r['settlement'][-1][1]) for r in primary]
-        secondary = []
-        saved = dict(AgroClosing.objects.filter(month=month).values_list('partner_id','snapshot'))
-        for partner in AgroPartner.objects.order_by('name'):
-            summary = saved.get(partner.pk) or calculate(partner,month)
-            balance = Decimal(summary['balance'])
-            secondary.append((partner.name,Decimal(summary['paid']),max(balance,0),max(-balance,0)))
+        secondary = [(row['partner'].name, row['paid'], row['due'], row['debt'])
+                     for row in portfolio(AgroPartner.objects.order_by('name'), month)]
         companies = Company.objects.in_bulk([1,2])
     return render(request,'commissions/group.html',dict(month=month,
         groups=[(companies[1],rows),(companies[2],secondary)]))

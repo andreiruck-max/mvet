@@ -6,8 +6,10 @@
 {% if show_group_commissions %}<a href="{% url 'group_commissions' %}">Comissões do grupo</a>{% endif %}
 {% if show_group_cash %}<a href="{% url 'group_cash' %}">Caixa do grupo</a>{% endif %}
 {% if show_group_stock %}<a href="{% url 'group_stock' %}">Estoque do grupo</a>{% endif %}
+{% if show_group_history %}<a href="{% url 'inventory_report' %}">Relatório de estoque do grupo</a>{% endif %}
 {% if show_agro_own %}<a href="{% url 'agro_commission_mine' %}">Minhas comissões</a>{% endif %}
 {% if show_agro_commissions %}<a href="{% url 'agro_commissions' %}">Comissões</a>{% endif %}
+{% if show_agro_commissions or show_agro_own %}<a href="{% url 'agro_commission_monthly' %}{% if not show_agro_commissions %}?mine=1{% endif %}">Apuração mensal da Agro</a>{% endif %}
 {% if show_agro_manual or show_agro_sales or show_agro_bling or show_agro_channels or show_agro_taxes %}
 <details class="nav-submenu" data-menu="sales"><summary>Vendas</summary>
 {% if show_agro_manual %}<a href="{% url 'sales' %}">Todas as vendas</a><a href="{% url 'agro_manual' %}">Vendas manuais</a>{% endif %}
@@ -19,6 +21,7 @@
 {% endif %}
 {% if show_agro_inventory %}<details class="nav-submenu" data-menu="inventory"><summary>Estoque</summary>
 <a href="{% url 'agro_inventory' %}">Saldos e preços</a>
+<a href="{% url 'inventory_report' %}">Relatório de estoque</a>
 {% if perms.core.operate_stock %}<a href="{% url 'operations' %}">Movimentações</a>
 <a href="{% url 'operation_new' %}">Movimentar estoque</a>{% endif %}
 {% if user.is_superuser %}<a href="{% url 'inventory_reconcile' %}">Conciliar inventário</a>

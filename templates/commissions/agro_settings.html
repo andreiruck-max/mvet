@@ -5,7 +5,7 @@
 <h1>{{ person|default:'Novo comissionado' }}</h1></div>
 <a href="{% url 'agro_commissions' %}">Voltar às comissões</a></header>
 <form method="post" class="panel">{% csrf_token %}<input type="hidden" name="sales_company" value="2">
-<p>A regra vale para novas confirmações. Um funcionário vinculado também precisa da permissão de consultar as próprias comissões na Agro.</p>
+<p>A nova categoria preserva os contratos anteriores. Concilie o título de comissão em aberto antes de trocar de categoria. A regra vale para novas confirmações. Um funcionário vinculado também precisa da permissão de consultar as próprias comissões na Agro.</p>
 <div class="form-grid">{{ form.as_p }}</div><button class="primary" name="action" value="profile">Salvar cadastro</button></form>
 {% if person %}<details class="panel"><summary>Histórico do cadastro</summary>
 {% for entry in history %}<p>{{ entry.occurred_at|date:'d/m/Y H:i' }} · {{ entry.actor }} · {{ entry.after.kind }} ·

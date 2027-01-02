@@ -204,3 +204,22 @@ As parcelas do plano não criam um recebível. Quando houver título de comissã
 em aberto vinculado ao parceiro, confira o novo saldo no Financeiro. Faça
 a baixa pelo título. Para corrigir uma condição já registrada use o histórico
 do plano. Nunca reconfirme a venda para atribuir a comissão.
+
+## Apuração mensal da MVet Agro
+
+Em Comissões, a posição atual mostra os valores acumulados. Em **Apuração
+mensal**, escolha a competência, o comissionado e a situação. Crédito aumenta
+o saldo e débito o reduz. O pago líquido desconta os estornos de pagamento.
+Um valor negativo só compensa créditos do mesmo comissionado na Agro.
+
+Abra **Variações por venda** para conferir o liberado antes e no corte.
+**Fechamento e demonstrativos** abre a mesma competência do parceiro, com
+pagamento, completo e memória de cálculo. A prévia do mês em curso continua
+aberta. Gerar o resumo em PDF ou Excel inclui todos os resultados filtrados.
+O limite é de 2.000 linhas em PDF ou 10.000 em Excel. Se necessário,
+selecione um parceiro. Nenhuma linha é descartada para caber no arquivo.
+
+Em **Minhas comissões**, a apuração pessoal usa o perfil ativo do usuário e
+permite baixar apenas o seu resumo. Recebimentos e estornos financeiros
+exigem as permissões próprias. Se houver título vinculado em aberto, efetue
+a baixa pelo Financeiro e confira a conciliação antes de trocar a categoria.

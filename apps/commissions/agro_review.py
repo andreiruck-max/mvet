@@ -146,7 +146,16 @@ def detail(request, pk):
     decorate(row)
     sale, contract = row['sale'], row['contract']
     terms = agro.effective_terms(sale, contract.terms) if sale.status == 'CONFIRMED' else []
+    can_collect = False
+    if manager and sale.status == 'CONFIRMED' and all(
+            has_company_permission(request.user, 2, 'core.' + code) for code in ('view_finance', 'view_sales')):
+        from apps.finance.receivables import titles
+        can_collect = titles().filter(sale_id=sale.pk).exists() or (
+            sale.products_amount - sale.discount + sale.shipping_received > 0 and all(
+                has_company_permission(request.user, 2, 'core.' + code)
+                for code in ('operate_finance', 'receive_titles')))
     return render(request, 'commissions/agro_detail.html', {
+        'can_collect': can_collect,
         'row': row, 'terms': terms, 'manager': manager,
         'history': row['plan'].revisions.order_by('-revision').only('created_at', 'kind', 'revision'),
     })
